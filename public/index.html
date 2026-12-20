@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Dinh dưỡng 7 Ngày — Đi chợ &amp; Thực đơn</title>
+  <meta name="description" content="Danh sách đi chợ gọn nhẹ theo tuần, thực đơn 7 ngày cân bằng dinh dưỡng, hướng dẫn sơ chế nhanh và tạp chí sức khỏe." />
+  <meta name="theme-color" id="meta-theme-color" content="#f6f5f1" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Dinh dưỡng 7N" />
+
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon-180.png" />
+
+  <!-- Non-blocking Editorial Typography (falls back cleanly to system fonts offline) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" media="print" onload="this.media='all'" />
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" /></noscript>
+
+  <!-- FOUC guard: apply persisted or OS dark mode before first paint -->
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('meal_plan_vn_v6');
+        var saved = raw ? JSON.parse(raw) : null;
+        var dark = saved && typeof saved.darkMode === 'boolean'
+          ? saved.darkMode
+          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', !!dark);
+        var meta = document.getElementById('meta-theme-color');
+        if (meta) meta.setAttribute('content', dark ? '#0b0d10' : '#f6f5f1');
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Crisp 1.8px Stroke Inline SVG Symbol Sprite -->
+  <svg hidden width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+    <symbol id="ico-basket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 11h14l-1.4 7.5a2 2 0 0 1-2 1.5H8.4a2 2 0 0 1-2-1.5L5 11Z"/><path d="M9 11V7a3 3 0 0 1 6 0v4"/><path d="M3 11h18"/>
+    </symbol>
+    <symbol id="ico-utensils" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 3v6a3 3 0 0 0 6 0V3"/><path d="M7 3v18"/><path d="M18 21V3c-2.5 1-3.5 3.8-3.5 7.5V13H18"/>
+    </symbol>
+    <symbol id="ico-timer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10 2h4"/><path d="M12 14l3-3"/><circle cx="12" cy="14" r="8"/>
+    </symbol>
+    <symbol id="ico-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l1.9 5.3L19 10l-5.1 1.7L12 17l-1.9-5.3L5 10l5.1-1.7L12 3Z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/>
+    </symbol>
+    <symbol id="ico-rotate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+    </symbol>
+    <symbol id="ico-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4-4"/>
+    </symbol>
+    <symbol id="ico-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2 12s3.8-7 10-7 10 7 10 7-3.8 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
+    </symbol>
+    <symbol id="ico-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10.7 5.1A10.7 10.7 0 0 1 12 5c6.2 0 10 7 10 7a17 17 0 0 1-3.2 4.1"/><path d="M6.6 6.6A17 17 0 0 0 2 12s3.8 7 10 7a10.4 10.4 0 0 0 5.4-1.5"/><path d="M14.1 14.1a3 3 0 0 1-4.2-4.2"/><path d="m3 3 18 18"/>
+    </symbol>
+    <symbol id="ico-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20 6 9 17l-5-5"/>
+    </symbol>
+    <symbol id="ico-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m9 6 6 6-6 6"/>
+    </symbol>
+    <symbol id="ico-chevron-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m6 15 6-6 6 6"/>
+    </symbol>
+    <symbol id="ico-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m6 9 6 6 6-6"/>
+    </symbol>
+    <symbol id="ico-fridge" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="5" y="2.5" width="14" height="19" rx="3"/><path d="M5 9.5h14"/><path d="M9 6v1.5"/><path d="M9 12.5v3"/>
+    </symbol>
+    <symbol id="ico-package" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5"/><path d="M12 12v9"/>
+    </symbol>
+    <symbol id="ico-bulb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 21.5h4"/>
+    </symbol>
+    <symbol id="ico-play" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M7 4.5a1 1 0 0 1 1.5-.86l12 7.5a1 1 0 0 1 0 1.72l-12 7.5A1 1 0 0 1 7 19.5v-15Z"/>
+    </symbol>
+    <symbol id="ico-pause" viewBox="0 0 24 24" fill="currentColor">
+      <rect x="6" y="4" width="4.5" height="16" rx="1.2"/><rect x="13.5" y="4" width="4.5" height="16" rx="1.2"/>
+    </symbol>
+    <symbol id="ico-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+    </symbol>
+    <symbol id="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="4"/><path d="M12 2.5v2"/><path d="M12 19.5v2"/><path d="m4.9 4.9 1.4 1.4"/><path d="m17.7 17.7 1.4 1.4"/><path d="M2.5 12h2"/><path d="M19.5 12h2"/><path d="m4.9 19.1 1.4-1.4"/><path d="m17.7 6.3 1.4-1.4"/>
+    </symbol>
+    <symbol id="ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/>
+    </symbol>
+    <symbol id="ico-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>
+    </symbol>
+    <symbol id="ico-flame" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3s5 4.2 5 9a5 5 0 0 1-10 0c0-1.9.8-3.6 1.8-5 0 2 1.7 3 2.7 3-.7-2.2-.5-4.8.5-7Z"/>
+    </symbol>
+    <symbol id="ico-droplet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3s6 6.7 6 11a6 6 0 0 1-12 0c0-4.3 6-11 6-11Z"/>
+    </symbol>
+    <symbol id="ico-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2.5 4.5 5.8v5.7c0 4.9 3.2 8.7 7.5 10 4.3-1.3 7.5-5.1 7.5-10V5.8L12 2.5Z"/><path d="m9 12 2 2 4-4"/>
+    </symbol>
+  </svg>
+
+  <div id="phone-shell" class="phone-shell">
+    <div id="scroll-viewport" class="scroll-viewport">
+      <!-- Sticky Frosted Editorial Topbar -->
+      <header class="app-topbar">
+        <div class="topbar-left">
+          <h1 id="header-title" class="app-page-heading" tabindex="-1">Đi chợ siêu thị</h1>
+        </div>
+        <div class="topbar-actions">
+          <button id="btn-theme-toggle" type="button" class="app-icon-btn" aria-label="Đổi giao diện sáng tối">
+            <svg class="svg-icon" aria-hidden="true"><use href="#ico-moon"></use></svg>
+          </button>
+          <button id="btn-reset-open" type="button" class="app-cta-pill" aria-label="Bắt đầu tuần mới">
+            <svg class="svg-icon" style="inline-size:14px;block-size:14px" aria-hidden="true"><use href="#ico-rotate"></use></svg>
+            <span>Tuần mới</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Bento Scroll Content -->
+      <main id="main-content" class="main-pane"></main>
+    </div>
+
+    <!-- Concentric Floating Bottom Dock with Sliding Active Pill -->
+    <nav class="app-dock" aria-label="Điều hướng chính" style="--dock-idx: 0">
+      <span id="dock-active-pill" class="app-dock-slider" aria-hidden="true"></span>
+      <button data-nav="shop" data-idx="0" type="button" class="app-dock-btn">
+        <span class="app-dock-item-inner">
+          <svg class="svg-icon" aria-hidden="true"><use href="#ico-basket"></use></svg>
+          <span class="app-dock-label">Đi chợ</span>
+          <span class="dock-badge tabular-nums" hidden>0</span>
+        </span>
+      </button>
+      <button data-nav="menu" data-idx="1" type="button" class="app-dock-btn">
+        <span class="app-dock-item-inner">
+          <svg class="svg-icon" aria-hidden="true"><use href="#ico-utensils"></use></svg>
+          <span class="app-dock-label">Thực đơn</span>
+        </span>
+      </button>
+      <button data-nav="prep" data-idx="2" type="button" class="app-dock-btn">
+        <span class="app-dock-item-inner">
+          <svg class="svg-icon" aria-hidden="true"><use href="#ico-timer"></use></svg>
+          <span class="app-dock-label">Sơ chế</span>
+        </span>
+      </button>
+      <button data-nav="guide" data-idx="3" type="button" class="app-dock-btn">
+        <span class="app-dock-item-inner">
+          <svg class="svg-icon" aria-hidden="true"><use href="#ico-sparkles"></use></svg>
+          <span class="app-dock-label">Cẩm nang</span>
+        </span>
+      </button>
+    </nav>
+
+    <!-- Floating Toast Layer above Dock -->
+    <div class="app-toast-layer">
+      <output id="toast" class="app-toast-pill" role="status" aria-live="polite"></output>
+    </div>
+  </div>
+
+  <!-- Live Region for Screen Readers -->
+  <p id="live-status" role="status" class="visually-hidden"></p>
+
+  <!-- Native <dialog> Bottom Sheet 1: Meal Macro Breakdown -->
+  <dialog id="meal-dialog" class="bottom-sheet" closedby="any" aria-labelledby="meal-dialog-title">
+    <div class="sheet-grabber" aria-hidden="true"><span class="sheet-grabber-bar"></span></div>
+    <div id="meal-dialog-body" class="sheet-scroll"></div>
+    <div class="sheet-footer">
+      <button id="btn-meal-dialog-close" type="button" class="app-btn-primary" autofocus>Đóng</button>
+    </div>
+  </dialog>
+
+  <!-- Native <dialog> Bottom Sheet 2: Grocery Item Detail -->
+  <dialog id="item-dialog" class="bottom-sheet" closedby="any" aria-labelledby="item-dialog-title">
+    <div class="sheet-grabber" aria-hidden="true"><span class="sheet-grabber-bar"></span></div>
+    <div id="item-dialog-body" class="sheet-scroll"></div>
+    <div class="sheet-footer sheet-footer--stack">
+      <button id="btn-item-dialog-toggle" type="button" class="app-btn-accent">Đánh dấu đã bỏ giỏ</button>
+      <button id="btn-item-dialog-close" type="button" class="app-btn-secondary" autofocus>Đóng</button>
+    </div>
+  </dialog>
+
+  <!-- Native <dialog> Bottom Sheet 3: Reset Week Confirmation -->
+  <dialog id="reset-dialog" class="bottom-sheet" closedby="any" aria-labelledby="reset-dialog-title">
+    <div class="sheet-grabber" aria-hidden="true"><span class="sheet-grabber-bar"></span></div>
+    <div class="reset-sheet-body">
+      <div class="reset-sheet-head">
+        <span class="reset-sheet-icon" aria-hidden="true">
+          <svg class="svg-icon"><use href="#ico-rotate"></use></svg>
+        </span>
+        <div>
+          <h1 id="reset-dialog-title" class="sheet-title">Bắt đầu tuần mới?</h1>
+          <p class="sheet-subtitle">Bỏ chọn toàn bộ danh sách đi chợ và các bước sơ chế để bắt đầu tuần mới.</p>
+        </div>
+      </div>
+      <div class="reset-sheet-actions">
+        <button id="btn-reset-cancel" type="button" class="app-btn-secondary" autofocus>Hủy</button>
+        <button id="btn-reset-confirm" type="button" class="app-btn-primary">Đặt lại ngay</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script defer src="./data.js"></script>
+  <script defer src="./app.js"></script>
+</body>
+</html>

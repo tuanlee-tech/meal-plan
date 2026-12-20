@@ -1,0 +1,55 @@
+{
+  "id": "./index.html",
+  "name": "Dinh dưỡng 7 Ngày — Đi chợ & Thực đơn",
+  "short_name": "Dinh dưỡng 7N",
+  "description": "Danh sách đi chợ gọn nhẹ theo tuần, thực đơn 7 ngày cân bằng dinh dưỡng, hướng dẫn sơ chế nhanh và tạp chí sức khỏe.",
+  "lang": "vi",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#f6f5f1",
+  "background_color": "#f6f5f1",
+  "categories": ["health", "fitness", "food", "lifestyle"],
+  "icons": [
+    {
+      "src": "../assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../assets/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Đi chợ siêu thị",
+      "short_name": "Đi chợ",
+      "url": "./index.html#shop",
+      "icons": [{ "src": "../assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Thực đơn 7 ngày",
+      "short_name": "Thực đơn",
+      "url": "./index.html#menu",
+      "icons": [{ "src": "../assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Sơ chế 60 phút",
+      "short_name": "Sơ chế",
+      "url": "./index.html#prep",
+      "icons": [{ "src": "../assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

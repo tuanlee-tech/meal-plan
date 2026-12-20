@@ -1,0 +1,77 @@
+{
+  "user_profile": {
+    "age": 29,
+    "gender": "male",
+    "lifestyle": "Nhân viên văn phòng, ngồi nhiều, độc thân",
+    "location": "Bình Tân, TP.HCM, Việt Nam",
+    "primary_goals": [
+      "Giảm mỡ, tăng cơ (Body Recomposition)",
+      "Sức khỏe tế bào, dưỡng nhan & giảm nguy cơ bệnh mạn tính / ung thư lâu dài",
+      "Hỗ trợ sức khỏe sinh sản nam giới (giãn tĩnh mạch tinh trái 2.3mm, thể tích & di động tinh dịch chưa cao)"
+    ],
+    "ecosystem_scope": "Nền tảng dinh dưỡng & lối sống 360° thích ứng cho mọi giới tính và lứa tuổi (nam, nữ, vận động nhiều, trung niên 50+, thanh thiếu niên) qua hệ số khẩu phần & lưu ý an toàn theo nhóm."
+  },
+  "daily_macro_targets": {
+    "calories_kcal": 1750,
+    "protein_g": 150,
+    "carb_g": 150,
+    "fat_g": 60,
+    "meal_structure": "3 bữa chính (Sáng, Trưa, Tối) + 1 bữa phụ cố định"
+  },
+  "fixed_habits": {
+    "workday_cacao_snack_mon_to_fri": {
+      "kcal": 189,
+      "protein_g": 8.8,
+      "carb_g": 27.8,
+      "fat_g": 7.1,
+      "components": "Sữa tươi socola bịch 220ml (mang đi làm) + 10g bột cacao nguyên chất (uống trước 15h để bảo vệ giấc ngủ sâu; có thể thay bằng sữa tươi không đường nếu muốn giảm đường tự do)"
+    },
+    "milk_packaging_rule": {
+      "home_breakfast_and_weekend": "Sữa đậu nành Fami Canxi hộp 1L (10 ly x 200ml = 7 sáng + 2 phụ cuối tuần + 1 tối CN — hết tròn 2 hộp)",
+      "office_mon_to_fri": "Sữa bịch 200ml/220ml (công ty không có tủ lạnh)"
+    }
+  },
+  "hard_exclusions": [
+    "Yến mạch (khó ăn — không ép ăn nếu không thích; chỉ đáng cân nhắc khi cần beta-glucan hạ LDL)",
+    "Dưa leo (mật độ dinh dưỡng thấp, ưu tiên rau họ cải/cà chua/ổi)"
+  ],
+  "reintroduced_high_value_foods": [
+    "Cá saba Na Uy Fillet Ocean Gift gói 250g (79.900đ tại Kingfoodmart) — bắt buộc 2 bữa/tuần (125g/bữa) để cung cấp Omega-3 EPA+DHA, Vitamin D, Selen, B12",
+    "Hạt bí xanh rang không muối (mua túi lớn 500g để tủ khô, dùng 15g/lần) — bổ sung Magiê, Kẽm, Vitamin E"
+  ],
+  "pantry_staples_excluded_from_weekly_cart": [
+    "Gạo trắng / gạo lứt",
+    "Bột cacao nguyên chất (không đường)",
+    "Hạt bí xanh rang không muối (túi 500g dùng dần)",
+    "Dầu ô liu extra virgin, muối, tiêu, tỏi, chanh, gia vị cơ bản"
+  ],
+  "portion_and_cooking_rules": {
+    "chicken_breast_max_per_meal_g": 150,
+    "chicken_breast_sweet_spot_g": 125,
+    "saba_per_week_g": 250,
+    "basa_per_week_g": 300,
+    "carb_split_preference": "Chia cân bằng giữa khoai lang mật, khoai tây bi, cơm và sandwich gạo lứt",
+    "preferred_cooking_methods": [
+      "Nồi chiên không dầu (NCKD) 170–180°C không cháy khét",
+      "Hấp / chần ngắn",
+      "Lò vi sóng có nắp (giữ Vitamin C & chất chống oxy hóa)",
+      "Chảo chống dính ít/không dầu",
+      "Nấu canh nhanh (canh cá basa cải thìa cà chua)"
+    ],
+    "zero_waste_rule": "Định lượng bữa ăn phải khớp trọn khay/gói bán lẻ thực tế (chấp nhận mua theo pack tại KFM & siêu thị giá rẻ, không cần tách đi thêm siêu thị khác như AEON)."
+  },
+  "store_routing_strategy": {
+    "kfm": "Kingfoodmart (đối diện nhà) — Mua thịt gà, thăn chuột heo, cá saba Na Uy Ocean Gift 250g (79.9k, rẻ hơn AEON OG Blue 85k), cá basa VietGAP 300g, cải thìa, sandwich theo 2 đợt/tuần (riêng cá saba đông lạnh mua 1 gói Đợt 1).",
+    "supermarket": "Siêu thị giá rẻ (tham chiếu bill Bách Hóa Xanh) — Mua rau củ, đùi bò, 5 hộp đậu hũ, khoai, ổi, hành lá, trứng, sữa hộp 1L & sữa bịch.",
+    "market": "Chợ truyền thống — Mua tôm thẻ tươi nguyên vỏ ngay ngày T5 (20.000đ/100g)."
+  },
+  "ui_ux_preferences": [
+    "Tối ưu mobile-first (xem 1 tay khi đi siêu thị)",
+    "Không dùng chữ 'BHX' làm tiêu đề chung của app — dùng 'Đi chợ siêu thị'",
+    "Mỗi dòng trong card phải tách bullet rõ ràng, không viết dính liền",
+    "Tách riêng 4 cột Kcal / P / C / F và có tổng từng ngày + trung bình tuần",
+    "Chạm vào thẻ món ăn mở modal xem bảng Macro chi tiết từng thực phẩm",
+    "Giỏ hàng hỗ trợ lọc: Cả tuần / 2 lần tuần (Đợt 1 T2–T4, Đợt 2 T5–CN) / Theo ngày, lọc theo nơi mua, và tự tính tổng tiền dự tính + đã bỏ giỏ",
+    "Tab Cẩm nang (Hệ sinh thái) có Bộ chọn chân dung đa giới tính/lứa tuổi, Nutrient Timing, Ma trận kết hợp chế biến, Trụ cột tế bào & Checklist lối sống 360°"
+  ]
+}

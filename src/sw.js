@@ -1,0 +1,118 @@
+/* Service Worker — NetworkFirst for HTML & unhashed app shell (CSS/JS/manifest), CacheFirst with cap for images */
+const CACHE_VERSION = 'meal-pwa-v12';
+const PAGES_CACHE = `${CACHE_VERSION}-pages`;
+const ASSETS_CACHE = `${CACHE_VERSION}-assets`;
+const MAX_ASSET_ENTRIES = 80;
+
+const PRECACHE_URLS = [
+  './index.html',
+  './styles.css',
+  './data.js',
+  './app.js',
+  './manifest.webmanifest',
+  '../assets/icons/icon-192.png',
+  '../assets/icons/apple-touch-icon-180.png',
+  '../assets/icons/favicon-32.png',
+  '../assets/images/items/shop_pantry_staples.webp',
+  '../assets/images/toast.webp',
+  '../assets/images/potato.webp',
+  '../assets/images/chicken.webp',
+  '../assets/images/chicken_thigh.webp',
+  '../assets/images/pork.webp',
+  '../assets/images/basa.webp',
+  '../assets/images/beef.webp',
+  '../assets/images/shrimp.webp',
+  '../assets/images/cacao.webp',
+  '../assets/images/yogurt_snack.webp'
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(ASSETS_CACHE)
+      .then((cache) =>
+        cache.addAll(PRECACHE_URLS.map((url) => new Request(url, { cache: 'reload' })))
+      )
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(
+        keys
+          .filter((k) => k !== PAGES_CACHE && k !== ASSETS_CACHE)
+          .map((k) => caches.delete(k))
+      )
+    ).then(() => self.clients.claim())
+  );
+});
+
+async function trimCache(cacheName, maxEntries) {
+  const cache = await caches.open(cacheName);
+  const keys = await cache.keys();
+  if (keys.length > maxEntries) {
+    await Promise.all(keys.slice(0, keys.length - maxEntries).map((k) => cache.delete(k)));
+  }
+}
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // 1. HTML Documents: NetworkFirst so updates arrive immediately, fallback to cache offline
+  if (request.mode === 'navigate' || request.destination === 'document') {
+    event.respondWith(
+      fetch(request)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(PAGES_CACHE).then((c) => c.put(request, copy));
+          }
+          return res;
+        })
+        .catch(async () => (await caches.match(request)) || (await caches.match('./index.html')))
+    );
+    return;
+  }
+
+  // 2. Unhashed app shell assets (CSS, JS, manifest): NetworkFirst so UI/data fixes appear immediately
+  if (['style', 'script', 'manifest'].includes(request.destination)) {
+    event.respondWith(
+      fetch(request)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(ASSETS_CACHE).then((c) => {
+              c.put(request, copy);
+              trimCache(ASSETS_CACHE, MAX_ASSET_ENTRIES);
+            });
+          }
+          return res;
+        })
+        .catch(() => caches.match(request))
+    );
+    return;
+  }
+
+  // 3. Images (WebP/PNG): CacheFirst with entry cap
+  if (request.destination === 'image') {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((res) => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(ASSETS_CACHE).then((c) => {
+              c.put(request, copy);
+              trimCache(ASSETS_CACHE, MAX_ASSET_ENTRIES);
+            });
+          }
+          return res;
+        });
+      })
+    );
+  }
+});
