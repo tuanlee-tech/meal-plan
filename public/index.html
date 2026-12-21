@@ -25,7 +25,7 @@
   <script>
     (function () {
       try {
-        var raw = localStorage.getItem('meal_plan_vn_v6');
+        var raw = localStorage.getItem('meal_plan_vn_v7') || localStorage.getItem('meal_plan_vn_v6');
         var saved = raw ? JSON.parse(raw) : null;
         var dark = saved && typeof saved.darkMode === 'boolean'
           ? saved.darkMode
@@ -114,6 +114,12 @@
     <symbol id="ico-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12 2.5 4.5 5.8v5.7c0 4.9 3.2 8.7 7.5 10 4.3-1.3 7.5-5.1 7.5-10V5.8L12 2.5Z"/><path d="m9 12 2 2 4-4"/>
     </symbol>
+    <symbol id="ico-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>
+    </symbol>
+    <symbol id="ico-database" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/>
+    </symbol>
   </svg>
 
   <div id="phone-shell" class="phone-shell">
@@ -192,11 +198,36 @@
     <div id="item-dialog-body" class="sheet-scroll"></div>
     <div class="sheet-footer sheet-footer--stack">
       <button id="btn-item-dialog-toggle" type="button" class="app-btn-accent">Đánh dấu đã bỏ giỏ</button>
-      <button id="btn-item-dialog-close" type="button" class="app-btn-secondary" autofocus>Đóng</button>
+      <div class="reset-sheet-actions">
+        <button id="btn-item-dialog-edit" type="button" class="app-btn-secondary">Sửa số lượng</button>
+        <button id="btn-item-dialog-close" type="button" class="app-btn-secondary" autofocus>Đóng</button>
+      </div>
     </div>
   </dialog>
 
-  <!-- Native <dialog> Bottom Sheet 3: Reset Week Confirmation -->
+  <!-- Native <dialog> Bottom Sheet 3: Edit Actual Purchased Quantity & Price -->
+  <dialog id="edit-qty-dialog" class="bottom-sheet" closedby="any" aria-labelledby="edit-qty-title">
+    <div class="sheet-grabber" aria-hidden="true"><span class="sheet-grabber-bar"></span></div>
+    <div id="edit-qty-body" class="sheet-scroll"></div>
+    <div class="sheet-footer sheet-footer--stack">
+      <button id="btn-edit-qty-save" type="button" class="app-btn-accent">Lưu số lượng đã mua</button>
+      <div class="reset-sheet-actions">
+        <button id="btn-edit-qty-reset" type="button" class="app-btn-secondary">Về quy định</button>
+        <button id="btn-edit-qty-close" type="button" class="app-btn-secondary">Hủy</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native <dialog> Bottom Sheet 4: Food Warehouse & Price Editor (Task 1 & 2) -->
+  <dialog id="catalog-dialog" class="bottom-sheet bottom-sheet--tall" closedby="any" aria-labelledby="catalog-dialog-title">
+    <div class="sheet-grabber" aria-hidden="true"><span class="sheet-grabber-bar"></span></div>
+    <div id="catalog-dialog-body" class="sheet-scroll"></div>
+    <div class="sheet-footer">
+      <button id="btn-catalog-dialog-close" type="button" class="app-btn-primary" autofocus>Đóng kho thực phẩm</button>
+    </div>
+  </dialog>
+
+  <!-- Native <dialog> Bottom Sheet 5: Reset Week Confirmation -->
   <dialog id="reset-dialog" class="bottom-sheet" closedby="any" aria-labelledby="reset-dialog-title">
     <div class="sheet-grabber" aria-hidden="true"><span class="sheet-grabber-bar"></span></div>
     <div class="reset-sheet-body">
@@ -206,7 +237,7 @@
         </span>
         <div>
           <h1 id="reset-dialog-title" class="sheet-title">Bắt đầu tuần mới?</h1>
-          <p class="sheet-subtitle">Bỏ chọn toàn bộ danh sách đi chợ và các bước sơ chế để bắt đầu tuần mới.</p>
+          <p class="sheet-subtitle">Bỏ chọn toàn bộ danh sách đi chợ, số lượng đã mua thực tế và các bước sơ chế. Giá bạn chỉnh trong Kho thực phẩm vẫn được giữ nguyên.</p>
         </div>
       </div>
       <div class="reset-sheet-actions">

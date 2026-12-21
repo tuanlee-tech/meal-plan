@@ -1313,6 +1313,204 @@ html.dark .seg-btn.is-active {
   opacity: 0.65;
 }
 
+.shop-edit-btn {
+  width: 34px;
+  height: 34px;
+  min-inline-size: 34px;
+  min-block-size: 34px;
+  border-radius: 11px;
+  background: var(--app-surface-subtle);
+  border: 1px solid var(--app-border);
+  color: var(--app-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.shop-edit-btn .svg-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.shop-edit-btn.is-edited {
+  background: var(--tone-amber-soft);
+  border-color: rgba(245, 158, 11, 0.34);
+  color: var(--tone-amber-ink);
+}
+
+/* Kho & Giá Trigger Pill */
+.hero-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.btn-catalog-pill {
+  height: 32px;
+  min-block-size: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--app-accent-soft);
+  border: 1px solid var(--app-accent-ring);
+  color: var(--app-accent-ink);
+  font-size: var(--text-caption);
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex: none;
+}
+
+.btn-catalog-pill .svg-icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* Tall Sheet + Form Inputs for Edit Qty & Food Catalog */
+dialog.bottom-sheet--tall {
+  max-height: min(92dvh, 780px);
+}
+
+.sheet-form-wrap {
+  padding: 8px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-label {
+  font-size: var(--text-caption);
+  font-weight: 600;
+  color: var(--app-text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.form-input,
+.form-select {
+  width: 100%;
+  height: 44px;
+  padding: 0 13px;
+  border-radius: 14px;
+  background: var(--app-surface);
+  border: 1.5px solid var(--app-border-strong);
+  color: var(--app-text);
+  font-size: 16px;
+  font-weight: 600;
+  font-family: var(--app-font-num);
+}
+
+.form-input--text,
+.form-select {
+  font-family: var(--app-font-text);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.form-input:focus,
+.form-select:focus {
+  outline: none;
+  border-color: var(--app-accent);
+  box-shadow: 0 0 0 3px var(--app-accent-soft);
+}
+
+.stepper-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.stepper-btn {
+  height: 36px;
+  min-block-size: 36px;
+  padding: 0 6px;
+  border-radius: 12px;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border-strong);
+  color: var(--app-text);
+  font-size: var(--text-caption);
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.stepper-btn--accent {
+  background: var(--app-accent-soft);
+  border-color: var(--app-accent-ring);
+  color: var(--app-accent-ink);
+}
+
+/* Catalog Cards inside Kho & Giá Sheet */
+.catalog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.catalog-card {
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 18px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.catalog-card.is-overridden {
+  border-color: var(--app-accent-ring);
+}
+
+.catalog-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.catalog-macro-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.catalog-price-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--app-border);
+}
+
+.catalog-edit-panel {
+  padding-top: 10px;
+  border-top: 1px dashed var(--app-border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
 /* In-stock & Pantry Compact Rows */
 .instock-toggle {
   width: 100%;

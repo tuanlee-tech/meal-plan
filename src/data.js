@@ -1,5 +1,5 @@
-/* Structured Nutrition, Grocery Pack & Cellular Ecosystem Dataset (v6 PWA) */
-const TARGETS = { kcal: 1750, p: 150, c: 150, f: 60 };
+/* Structured Vietnamese Nutrition, Measured Food Database & Pack Inventory Dataset (v7 PWA) */
+const TARGETS = { kcal: 1750, p: 145, c: 165, f: 60 };
 const DAY_IDS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
 const MEAL_IMAGES = {
@@ -19,41 +19,115 @@ const ITEM_IMAGES = {
   p1: "../assets/images/items/shop_chicken_breast.webp",
   p2: "../assets/images/items/shop_chicken_thigh.webp",
   p3: "../assets/images/items/shop_pork_tenderloin.webp",
+  p10: "../assets/images/items/shop_pork_tenderloin.webp",
   p9: "../assets/images/items/shop_saba_fillet.webp",
   p4: "../assets/images/items/shop_basa_fillet.webp",
   p5: "../assets/images/items/shop_beef_round.webp",
   p6: "../assets/images/items/shop_shrimp_raw.webp",
   p7: "../assets/images/items/shop_eggs.webp",
   p8: "../assets/images/items/shop_tofu.webp",
-  c1: "../assets/images/items/shop_sandwich_momiji.webp",
   c2: "../assets/images/items/shop_sweet_potato.webp",
   c3: "../assets/images/items/shop_baby_potato.webp",
+  c4: "../assets/images/items/shop_pantry_staples.webp",
   v1: "../assets/images/items/shop_broccoli.webp",
   v2: "../assets/images/items/shop_bok_choy.webp",
   v3: "../assets/images/items/shop_green_beans.webp",
   v4: "../assets/images/items/shop_beef_tomato.webp",
   v5: "../assets/images/items/shop_guava.webp",
   v6: "../assets/images/items/shop_scallion.webp",
-  d1: "../assets/images/items/shop_fami_1l.webp",
-  d2: "../assets/images/items/shop_fami_pouch_200ml.webp",
+  v7: "../assets/images/items/shop_bok_choy.webp",
+  v8: "../assets/images/items/shop_green_beans.webp",
+  v9: "../assets/images/items/shop_bok_choy.webp",
+  v10: "../assets/images/items/shop_broccoli.webp",
   d3: "../assets/images/items/shop_vinamilk_choco_220ml.webp",
   d4: "../assets/images/items/shop_plain_yogurt.webp"
 };
 
+/* ==========================================================================
+   Task 1: Kho thực phẩm chuẩn đã đo (36 món — nguồn dữ liệu duy nhất)
+   ========================================================================== */
+const FOOD_DATABASE = [
+  { id: 'uc_ga', name: 'Ức gà không da', cat: 'Đạm & Trứng', baseQty: 100, baseUnit: 'g', kcal: 106, p: 22.5, c: 0, f: 1.9, shopId: 'p1', store: 'kfm', packSize: 500, packUnit: 'g', packLabel: '1 khay 500g', packPrice: 52000, isPantry: false },
+  { id: 'ma_dui_ga', name: 'Má đùi gà không xương, không da', cat: 'Đạm & Trứng', baseQty: 100, baseUnit: 'g', kcal: 116, p: 18.6, c: 0, f: 7.9, shopId: 'p2', store: 'kfm', packSize: 500, packUnit: 'g', packLabel: '1 khay 500g', packPrice: 59500, isPantry: false },
+  { id: 'than_lon', name: 'Thịt thăn lợn', cat: 'Đạm & Trứng', baseQty: 100, baseUnit: 'g', kcal: 116, p: 21.8, c: 0, f: 3.2, shopId: 'p3', store: 'kfm', packSize: 400, packUnit: 'g', packLabel: '1 khay 400g', packPrice: 69200, isPantry: false },
+  { id: 'suon_cot_let', name: 'Sườn cốt lết', cat: 'Đạm & Trứng', baseQty: 100, baseUnit: 'g', kcal: 155, p: 21.6, c: 0, f: 6.9, shopId: 'p10', store: 'kfm', packSize: 300, packUnit: 'g', packLabel: '1 khay 300g', packPrice: 54000, isPantry: false },
+  { id: 'ca_saba', name: 'Cá saba Na Uy phi lê', cat: 'Đạm & Trứng', baseQty: 100, baseUnit: 'g', kcal: 261, p: 24, c: 0, f: 18, shopId: 'p9', store: 'kfm', packSize: 250, packUnit: 'g', packLabel: '1 gói 250g', packPrice: 79900, isPantry: false },
+  { id: 'ca_basa', name: 'Cá basa phi lê VietGAP', cat: 'Đạm & Trứng', baseQty: 100, baseUnit: 'g', kcal: 95, p: 16.5, c: 0, f: 3, shopId: 'p4', store: 'kfm', packSize: 300, packUnit: 'g', packLabel: '1 vỉ 300g', packPrice: 40000, isPantry: false },
+  { id: 'dui_bo', name: 'Thịt đùi bò nạc', cat: 'Đạm & Trứng', baseQty: 100, baseUnit: 'g', kcal: 121, p: 23.4, c: 0, f: 3, shopId: 'p5', store: 'supermarket', packSize: 200, packUnit: 'g', packLabel: '1 khay 200g', packPrice: 47500, isPantry: false },
+  { id: 'tom_the', name: 'Tôm thẻ (thịt)', cat: 'Đạm & Trứng', baseQty: 100, baseUnit: 'g', kcal: 95, p: 20.9, c: 0, f: 0.7, shopId: 'p6', store: 'market', packSize: 200, packUnit: 'g', packLabel: '1 túi 200g (cả vỏ)', packPrice: 40000, isPantry: false },
+  { id: 'trung', name: 'Trứng gà công nghiệp (50g/quả)', cat: 'Đạm & Trứng', baseQty: 1, baseUnit: 'quả', kcal: 70, p: 6.2, c: 0.7, f: 4.7, shopId: 'p7', store: 'supermarket', packSize: 10, packUnit: 'quả', packLabel: '1 vỉ 10 quả', packPrice: 28000, isPantry: false },
+  { id: 'dau_hu', name: 'Đậu hũ ta Vị Nguyên', cat: 'Đạm & Trứng', baseQty: 280, baseUnit: 'g', kcal: 278, p: 25.3, c: 2.9, f: 18.4, shopId: 'p8', store: 'supermarket', packSize: 280, packUnit: 'g', packLabel: '1 hộp 280g', packPrice: 13500, isPantry: false },
+
+  { id: 'bun_tuoi', name: 'Bún tươi sợi nhỏ Ba Khánh', cat: 'Tinh bột', baseQty: 100, baseUnit: 'g', kcal: 124, p: 2.4, c: 27.9, f: 0, shopId: 'c4', store: 'supermarket', packSize: 300, packUnit: 'g', packLabel: '1 gói 300g', packPrice: 12000, isPantry: false },
+  { id: 'khoai_lang', name: 'Khoai lang mật', cat: 'Tinh bột', baseQty: 100, baseUnit: 'g', kcal: 111, p: 1.7, c: 24.9, f: 0.2, shopId: 'c2', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 túi 500g', packPrice: 12500, isPantry: false },
+  { id: 'khoai_tay', name: 'Khoai tây', cat: 'Tinh bột', baseQty: 100, baseUnit: 'g', kcal: 96, p: 2, c: 21.9, f: 0, shopId: 'c3', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 túi 500g', packPrice: 15300, isPantry: false },
+  { id: 'com_st25', name: 'Cơm trắng ST25 (chín)', cat: 'Tinh bột', baseQty: 100, baseUnit: 'g', kcal: 131, p: 3, c: 29, f: 0.4, shopId: null, store: 'pantry', packSize: 5000, packUnit: 'g', packLabel: '1 túi gạo 5kg', packPrice: 185000, isPantry: true },
+  { id: 'banh_trang', name: 'Bánh tráng cuốn mè đen Phương Nguyên', cat: 'Tinh bột', baseQty: 100, baseUnit: 'g', kcal: 368, p: 5.46, c: 80.6, f: 2.61, shopId: null, store: 'pantry', packSize: 200, packUnit: 'g', packLabel: '1 gói 200g', packPrice: 28000, isPantry: true },
+
+  { id: 'sup_lo', name: 'Súp lơ xanh luộc', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 34, p: 2.6, c: 5.3, f: 0.3, shopId: 'v1', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 bông 500g', packPrice: 19000, isPantry: false },
+  { id: 'cai_thia', name: 'Cải thìa', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 13, p: 1.5, c: 2.2, f: 0.2, shopId: 'v2', store: 'kfm', packSize: 300, packUnit: 'g', packLabel: '1 gói 300g', packPrice: 18000, isPantry: false },
+  { id: 'cai_thao', name: 'Cải thảo', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 16, p: 1.2, c: 3.2, f: 0.2, shopId: 'v7', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 bắp 500g', packPrice: 16000, isPantry: false },
+  { id: 'dau_que', name: 'Đậu que luộc', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 39, p: 2.1, c: 7.3, f: 0.1, shopId: 'v3', store: 'supermarket', packSize: 250, packUnit: 'g', packLabel: '1 túi 250g', packPrice: 8600, isPantry: false },
+  { id: 'dua_leo', name: 'Dưa leo', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 18, p: 0.8, c: 3.6, f: 0.1, shopId: 'v8', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 túi 500g', packPrice: 12000, isPantry: false },
+  { id: 'xa_lach', name: 'Rau xà lách', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 18, p: 1.1, c: 4.1, f: 0.2, shopId: 'v9', store: 'kfm', packSize: 300, packUnit: 'g', packLabel: '1 gói 300g', packPrice: 16000, isPantry: false },
+  { id: 'ca_chua', name: 'Cà chua (quả nhỏ 66g)', cat: 'Rau củ & Trái cây', baseQty: 66, baseUnit: 'g', kcal: 13, p: 0.6, c: 2.9, f: 0, shopId: 'v4', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 khay 500g', packPrice: 18300, isPantry: false },
+  { id: 'rau_cu_3', name: 'Rau củ 3 loại tổng hợp', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 59, p: 2.4, c: 12.9, f: 0, shopId: 'v10', store: 'supermarket', packSize: 300, packUnit: 'g', packLabel: '1 gói 300g', packPrice: 22000, isPantry: false },
+  { id: 'oi', name: 'Ổi (nguyên trái)', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 68, p: 2.6, c: 14.3, f: 1, shopId: 'v5', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 túi 500g', packPrice: 6500, isPantry: false },
+  { id: 'hanh_la', name: 'Hành lá (1 muỗng canh 6g)', cat: 'Rau củ & Trái cây', baseQty: 6, baseUnit: 'g', kcal: 2, p: 0.1, c: 0.3, f: 0, shopId: 'v6', store: 'supermarket', packSize: 100, packUnit: 'g', packLabel: '1 gói 100g', packPrice: 7200, isPantry: false },
+
+  { id: 'sua_socola', name: 'Sữa Vinamilk Socola', cat: 'Sữa & Đồ uống', baseQty: 220, baseUnit: 'ml', kcal: 181, p: 6.4, c: 23.5, f: 6.8, shopId: 'd3', store: 'supermarket', packSize: 1, packUnit: 'bịch', packLabel: '1 bịch 220ml', packPrice: 8400, isPantry: false },
+  { id: 'sua_chua', name: 'Sữa chua không đường Vinamilk', cat: 'Sữa & Đồ uống', baseQty: 100, baseUnit: 'g', kcal: 60, p: 3.7, c: 4.8, f: 3, shopId: 'd4', store: 'supermarket', packSize: 4, packUnit: 'hộp', packLabel: '1 lốc 4 hộp', packPrice: 27000, isPantry: false },
+
+  { id: 'hat_bi', name: 'Hạt bí xanh rang', cat: 'Đồ khô & Gia vị', baseQty: 100, baseUnit: 'g', kcal: 574, p: 29.8, c: 14.7, f: 49, shopId: null, store: 'pantry', packSize: 500, packUnit: 'g', packLabel: '1 túi 500g', packPrice: 145000, isPantry: true },
+  { id: 'cacao', name: 'Bột cacao nguyên chất', cat: 'Đồ khô & Gia vị', baseQty: 100, baseUnit: 'g', kcal: 288, p: 22, c: 26.8, f: 10.3, shopId: null, store: 'pantry', packSize: 250, packUnit: 'g', packLabel: '1 túi 250g', packPrice: 95000, isPantry: true },
+  { id: 'dau_oliu', name: 'Dầu oliu Olivolà', cat: 'Đồ khô & Gia vị', baseQty: 1, baseUnit: 'ml', kcal: 9, p: 0, c: 0, f: 1, shopId: null, store: 'pantry', packSize: 250, packUnit: 'ml', packLabel: '1 chai 250ml', packPrice: 89000, isPantry: true },
+  { id: 'dau_me', name: 'Dầu mè Meizan', cat: 'Đồ khô & Gia vị', baseQty: 1, baseUnit: 'ml', kcal: 9, p: 0, c: 0, f: 1, shopId: null, store: 'pantry', packSize: 250, packUnit: 'ml', packLabel: '1 chai 250ml', packPrice: 52000, isPantry: true },
+  { id: 'dau_hao', name: 'Dầu hào Maggi', cat: 'Đồ khô & Gia vị', baseQty: 100, baseUnit: 'g', kcal: 94, p: 1.2, c: 22.8, f: 0, shopId: null, store: 'pantry', packSize: 350, packUnit: 'g', packLabel: '1 chai 350g', packPrice: 32000, isPantry: true },
+  { id: 'nuoc_tuong', name: 'Nước tương Nhị Ca', cat: 'Đồ khô & Gia vị', baseQty: 100, baseUnit: 'ml', kcal: 9, p: 2, c: 0.3, f: 0, shopId: null, store: 'pantry', packSize: 500, packUnit: 'ml', packLabel: '1 chai 500ml', packPrice: 26000, isPantry: true },
+  { id: 'tuong_ot', name: 'Tương ớt cay vừa Nam Dương (8g/cf)', cat: 'Đồ khô & Gia vị', baseQty: 8, baseUnit: 'g', kcal: 11, p: 0.1, c: 2.7, f: 0, shopId: null, store: 'pantry', packSize: 255, packUnit: 'g', packLabel: '1 chai 255g', packPrice: 16000, isPantry: true },
+  { id: 'mayo', name: 'Xốt mayonnaise dịu ngọt', cat: 'Đồ khô & Gia vị', baseQty: 100, baseUnit: 'g', kcal: 903, p: 1, c: 21, f: 91, shopId: null, store: 'pantry', packSize: 260, packUnit: 'g', packLabel: '1 chai 260g', packPrice: 38000, isPantry: true },
+  { id: 'mam_chua_ngot', name: 'Nước mắm chua ngọt', cat: 'Đồ khô & Gia vị', baseQty: 10, baseUnit: 'ml', kcal: 10, p: 0.2, c: 2.1, f: 0, shopId: null, store: 'pantry', packSize: 300, packUnit: 'ml', packLabel: '1 chai 300ml', packPrice: 35000, isPantry: true }
+];
+
+const FOOD_MAP = Object.fromEntries(FOOD_DATABASE.map((f) => [f.id, f]));
+
+function foodEntry(foodId, qty, customName) {
+  const f = FOOD_MAP[foodId];
+  const r = qty / f.baseQty;
+  return {
+    foodId,
+    qty,
+    name: customName,
+    kcal: +(f.kcal * r).toFixed(1),
+    p: +(f.p * r).toFixed(1),
+    c: +(f.c * r).toFixed(1),
+    f: +(f.f * r).toFixed(1)
+  };
+}
+
 const PANTRY_ITEMS = [
   {
-    name: 'Hạt bí xanh rang sấy chín Hoàng Nguyên',
-    detail: '145.000đ / túi 500g, mỗi lần dùng khoảng 15g (~4.350đ/lần)',
+    foodId: 'hat_bi',
+    name: 'Hạt bí xanh rang không muối',
+    detail: '145.000đ / túi 500g — dùng 15–20g/lần bổ sung Magiê, Kẽm, Vitamin E',
     img: "../assets/images/items/shop_pumpkin_seeds.webp"
   },
   {
+    foodId: 'cacao',
     name: 'Bột cacao nguyên chất không đường',
-    detail: 'Pha 10g/ngày T2–T6 trước 15h, giàu Flavanol hỗ trợ tuần hoàn',
+    detail: 'Pha 10g/ngày T2–T6 trước 15h cùng sữa socola 220ml',
     img: "../assets/images/items/shop_cacao_powder.webp"
   },
   {
-    name: 'Gạo trắng hoặc gạo lứt & dầu ô liu extra virgin',
-    detail: 'Gia vị cơ bản tại bếp cùng muối, tiêu, tỏi, chanh',
+    foodId: 'banh_trang',
+    name: 'Bánh tráng cuốn mè đen Phương Nguyên',
+    detail: 'Gói 200g giữ khô dùng 2–3 tuần (cuốn T3 tối & CN trưa)',
+    img: "../assets/images/items/shop_pantry_staples.webp"
+  },
+  {
+    foodId: 'com_st25',
+    name: 'Gạo trắng ST25 & bộ gia vị Việt',
+    detail: 'Dầu oliu Olivolà, dầu mè Meizan, dầu hào Maggi, nước tương Nhị Ca, tương ớt Nam Dương, mayonnaise dịu ngọt, nước mắm chua ngọt',
     img: "../assets/images/items/shop_pantry_staples.webp"
   }
 ];
@@ -62,518 +136,572 @@ const STORE_META = {
   all: { label: 'Tất cả nơi mua', short: 'Tất cả', tone: 'neutral' },
   kfm: { label: 'Kingfoodmart', short: 'Kingfoodmart', tone: 'orange' },
   supermarket: { label: 'Siêu thị', short: 'Siêu thị', tone: 'emerald' },
-  market: { label: 'Chợ', short: 'Chợ', tone: 'sky' }
+  market: { label: 'Chợ', short: 'Chợ', tone: 'sky' },
+  pantry: { label: 'Tủ đồ khô', short: 'Đồ khô', tone: 'purple' }
 };
 
 const SHOPPING_ITEMS = [
   {
-    id: 'p1', cat: 'Đạm & Trứng', store: 'kfm',
-    name: 'Phi lê ức gà không da Japfa',
+    id: 'p1', foodId: 'uc_ga', cat: 'Đạm & Trứng', store: 'kfm',
+    name: 'Phi lê ức gà không da',
     img: ITEM_IMAGES.p1,
-    week: { qty: '1 khay (500g)', price: 52000 },
-    trip1: { qty: '250g (1/2 khay)', price: 26000 },
-    trip2: { qty: '250g (1/2 khay)', price: 26000 },
+    week: { qty: '1 khay 500g', price: 52000 },
     packSize: 500, packUnit: 'g', packLabel: '1 khay 500g', packPrice: 52000,
-    dayUsage: { T2: 125, T3: 125, T7: 125, CN: 125 },
-    days: ['T2', 'T3', 'T7', 'CN'],
-    lines: ['Chia 4 phần × 125g (nhẹ bụng, không ngán)', 'Dùng cho: Trưa T2, Tối T3, Tối T7, Tối CN']
+    dayUsage: { T2: 125, T3: 125, T6: 125, CN: 125 },
+    days: ['T2', 'T3', 'T6', 'CN'],
+    lines: ['Chia 4 phần × 125g (xào dầu hào, áp chảo cuốn bánh tráng & bún gà xé)', 'Mua trọn 1 khay 500g Đợt 1 — đủ dùng cả tuần không cần mua lại Đợt 2']
   },
   {
-    id: 'p2', cat: 'Đạm & Trứng', store: 'kfm',
-    name: 'Phi lê má đùi không da Japfa',
+    id: 'p2', foodId: 'ma_dui_ga', cat: 'Đạm & Trứng', store: 'kfm',
+    name: 'Má đùi gà không xương, không da',
     img: ITEM_IMAGES.p2,
-    week: { qty: '1 khay (500g)', price: 59500 },
-    trip1: { qty: '165g (1/3 khay)', price: 19800 },
-    trip2: { qty: '335g (2/3 khay)', price: 39700 },
+    week: { qty: '1 khay 500g', price: 59500 },
     packSize: 500, packUnit: 'g', packLabel: '1 khay 500g', packPrice: 59500,
-    dayUsage: { T4: 165, T5: 165, CN: 170 },
-    days: ['T4', 'T5', 'CN'],
-    lines: ['Thịt mềm dễ ăn, đã lọc sẵn da & xương', 'Dùng cho: Trưa T4, Trưa T5, Trưa CN (~165–170g/bữa)']
+    dayUsage: { T4: 170, T7: 165, CN: 165 },
+    days: ['T4', 'T7', 'CN'],
+    lines: ['Thịt mềm mọng, đã lọc sẵn da & xương (rim dầu hào dầu mè, rim tiêu)', 'Dùng cho: Trưa T4 (170g), Tối T7 (165g), Tối CN (165g)']
   },
   {
-    id: 'p3', cat: 'Đạm & Trứng', store: 'kfm',
-    name: 'Thăn chuột heo Vĩnh Tân',
+    id: 'p3', foodId: 'than_lon', cat: 'Đạm & Trứng', store: 'kfm',
+    name: 'Thịt thăn lợn',
     img: ITEM_IMAGES.p3,
-    week: { qty: '1 khay (400g)', price: 69200 },
-    trip1: { qty: '200g (1/2 khay)', price: 34600 },
-    trip2: { qty: '200g (1/2 khay)', price: 34600 },
+    week: { qty: '1 khay 400g', price: 69200 },
     packSize: 400, packUnit: 'g', packLabel: '1 khay 400g', packPrice: 69200,
-    dayUsage: { T4: 200, T6: 200 },
-    days: ['T4', 'T6'],
-    lines: ['Nạc mềm, giàu Vitamin B1 & Kẽm', 'Dùng cho: Tối T4, Trưa T6']
+    dayUsage: { T4: 300, T5: 100 },
+    days: ['T4', 'T5'],
+    lines: ['Chia 100g bằm nấu bún sáng T4, 200g luộc cuốn tối T4, 100g canh sáng T5', 'Mua trọn 1 khay 400g ở Đợt 1 — phần dư 100g để sáng T5 dùng']
   },
   {
-    id: 'p9', cat: 'Đạm & Trứng', store: 'kfm',
-    name: 'Cá saba Na Uy Fillet Ocean Gift',
+    id: 'p10', foodId: 'suon_cot_let', cat: 'Đạm & Trứng', store: 'kfm',
+    name: 'Sườn cốt lết heo',
+    img: ITEM_IMAGES.p10,
+    week: { qty: '1 khay 300g', price: 54000 },
+    packSize: 300, packUnit: 'g', packLabel: '1 khay 300g', packPrice: 54000,
+    dayUsage: { T5: 150, CN: 150 },
+    days: ['T5', 'CN'],
+    lines: ['Chia 2 miếng × 150g: rim tiêu dầu hào Trưa T5 & nướng cuốn bánh tráng Trưa CN', 'Chỉ cần mua ở Đợt 2 (T5–CN), Đợt 1 không dùng']
+  },
+  {
+    id: 'p9', foodId: 'ca_saba', cat: 'Đạm & Trứng', store: 'kfm',
+    name: 'Cá saba Na Uy phi lê',
     img: ITEM_IMAGES.p9,
-    week: { qty: '1 gói (250g đông lạnh)', price: 79900 },
-    trip1: { qty: '1 gói 250g (chia 2 phần)', price: 79900 },
-    trip2: null,
+    week: { qty: '1 gói 250g', price: 79900 },
     packSize: 250, packUnit: 'g', packLabel: '1 gói 250g', packPrice: 79900,
     dayUsage: { T3: 125, T6: 125 },
     days: ['T3', 'T6'],
-    lines: ['Rút xương sẵn — giàu Omega-3 EPA/DHA, Vitamin D & Selen', 'Mua Đợt 1 tại Kingfoodmart; phần T6 rã đông ngăn mát tối T5']
+    lines: ['Giàu Omega-3 EPA/DHA, Vitamin D & Selen — chia 2 bữa × 125g', 'Sốt cà chua hành lá Trưa T3 & áp chảo tương ớt dầu mè Tối T6']
   },
   {
-    id: 'p4', cat: 'Đạm & Trứng', store: 'kfm',
+    id: 'p4', foodId: 'ca_basa', cat: 'Đạm & Trứng', store: 'kfm',
     name: 'Cá basa phi lê VietGAP',
     img: ITEM_IMAGES.p4,
-    week: { qty: '1 vỉ (300g)', price: 40000 },
-    trip1: { qty: '150g (1/2 vỉ)', price: 20000 },
-    trip2: { qty: '150g (1/2 vỉ)', price: 20000 },
+    week: { qty: '1 vỉ 300g', price: 40000 },
     packSize: 300, packUnit: 'g', packLabel: '1 vỉ 300g', packPrice: 40000,
     dayUsage: { T3: 150, T6: 150 },
     days: ['T3', 'T6'],
-    lines: ['Nấu canh cải thìa cà chua đi kèm cá saba nướng', 'Dùng cho: Trưa T3, Tối T6 (kéo đạm nạc giá rẻ)']
+    lines: ['Nấu canh cải thìa nóng hổi ăn kèm cá saba — dễ nuốt, ngọt nước', 'Dùng cho: Trưa T3 (150g) và Tối T6 (150g)']
   },
   {
-    id: 'p5', cat: 'Đạm & Trứng', store: 'supermarket',
-    name: 'Đùi bò nạc',
+    id: 'p5', foodId: 'dui_bo', cat: 'Đạm & Trứng', store: 'supermarket',
+    name: 'Thịt đùi bò nạc',
     img: ITEM_IMAGES.p5,
-    week: { qty: '300g (237,8k/kg)', price: 71300 },
-    trip1: { qty: '150g (1 bữa)', price: 35700 },
-    trip2: { qty: '150g (1 bữa)', price: 35600 },
-    packSize: 300, packUnit: 'g', packLabel: '1 khay 300g', packPrice: 71300,
-    dayUsage: { T2: 150, T7: 150 },
+    week: { qty: '2 khay (400g)', price: 95000 },
+    packSize: 200, packUnit: 'g', packLabel: '1 khay 200g', packPrice: 47500,
+    dayUsage: { T2: 200, T7: 200 },
     days: ['T2', 'T7'],
-    lines: ['Chia 2 phần × 150g — giàu Kẽm & Sắt heme', 'Dùng cho: Tối T2, Trưa T7']
+    lines: ['Mỗi đợt mua 1 khay 200g cho thịt tươi mềm, giàu Kẽm & Sắt heme', 'Dùng cho: Bò xào đậu que Tối T2 & Bún bò xào Nam Bộ Trưa T7']
   },
   {
-    id: 'p6', cat: 'Đạm & Trứng', store: 'market',
-    name: 'Tôm thẻ tươi (chưa lột vỏ)',
+    id: 'p6', foodId: 'tom_the', cat: 'Đạm & Trứng', store: 'market',
+    name: 'Tôm thẻ tươi (cả vỏ)',
     img: ITEM_IMAGES.p6,
-    week: { qty: '200g (~140g thịt)', price: 40000 },
-    trip1: null,
-    trip2: { qty: '200g (~140g thịt)', price: 40000 },
-    packSize: 200, packUnit: 'g', packLabel: '1 túi 200g', packPrice: 40000,
-    dayUsage: { T5: 200 },
-    days: ['T5'],
-    lines: ['Mua tươi tại chợ ngày T5 (20k/100g)', 'Giàu Selen & Kẽm — Dùng cho: Tối T5']
+    week: { qty: '3 túi (600g vỏ)', price: 120000 },
+    packSize: 200, packUnit: 'g', packLabel: '1 túi 200g (cả vỏ)', packPrice: 40000,
+    dayUsage: { T2: 200, T5: 200, T7: 200 },
+    days: ['T2', 'T5', 'T7'],
+    lines: ['200g tôm cả vỏ lột được ~140g thịt tôm tươi ngọt (20k/100g)', 'Dùng cho: Bún tôm Sáng T2, Canh tôm đậu hũ Tối T5, Tôm hấp tỏi Tối T7']
   },
   {
-    id: 'p7', cat: 'Đạm & Trứng', store: 'supermarket',
-    name: 'Trứng gà tươi',
+    id: 'p7', foodId: 'trung', cat: 'Đạm & Trứng', store: 'supermarket',
+    name: 'Trứng gà công nghiệp',
     img: ITEM_IMAGES.p7,
     week: { qty: '2 vỉ (20 quả)', price: 56000 },
-    trip1: { qty: '1 vỉ (10 quả)', price: 28000 },
-    trip2: { qty: '1 vỉ (10 quả)', price: 28000 },
     packSize: 10, packUnit: 'quả', packLabel: '1 vỉ 10 quả', packPrice: 28000,
-    dayUsage: { T2: 3, T3: 3, T4: 3, T5: 3, T6: 3, T7: 3, CN: 2 },
+    dayUsage: { T2: 2, T3: 3, T4: 3, T5: 3, T6: 3, T7: 3, CN: 3 },
     days: ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'],
-    lines: ['T2–T7: 3 quả/sáng, CN: 2 quả (hết tròn 20 quả)', 'Đơn giá thực tế: 28.000đ/vỉ 10 quả — giàu Choline & Lutein']
+    lines: ['T2: 2 quả, T3–CN: 3 quả/sáng (hết tròn 2 vỉ = 20 quả)', 'Đợt 1 mua 1 vỉ (dư 2 quả chuyển sang Đợt 2), Đợt 2 mua thêm 1 vỉ']
   },
   {
-    id: 'p8', cat: 'Đạm & Trứng', store: 'supermarket',
+    id: 'p8', foodId: 'dau_hu', cat: 'Đạm & Trứng', store: 'supermarket',
     name: 'Đậu hũ ta Vị Nguyên',
     img: ITEM_IMAGES.p8,
-    week: { qty: '5 hộp (280g/hộp)', price: 67500 },
-    trip1: { qty: '3 hộp (13,5k/hộp)', price: 40500 },
-    trip2: { qty: '2 hộp (13,5k/hộp)', price: 27000 },
+    week: { qty: '1 hộp 280g', price: 13500 },
     packSize: 280, packUnit: 'g', packLabel: '1 hộp 280g', packPrice: 13500,
-    dayUsage: { T2: 280, T3: 140, T4: 280, T5: 280, T7: 280, CN: 140 },
-    days: ['T2', 'T3', 'T4', 'T5', 'T7', 'CN'],
-    lines: ['Mỗi bữa dùng 140g (nửa hộp), phần còn lại giữ mát trong hộp kín', 'Bổ sung đạm thực vật nhẹ bụng và Canxi tự nhiên cho bữa chính']
+    dayUsage: { T5: 140, T6: 140 },
+    days: ['T5', 'T6'],
+    lines: ['Giảm tối đa xuống chỉ 1 hộp/tuần cho các món canh nóng dễ tiêu', 'Chỉ mua ở Đợt 2: Canh tôm đậu hũ cà chua (Tối T5) & Canh cá basa đậu hũ (Tối T6)']
   },
 
   {
-    id: 'c1', cat: 'Tinh bột', store: 'kfm',
-    name: 'Sandwich khoai tây gạo lứt Momiji',
-    img: ITEM_IMAGES.c1,
-    week: { qty: '1 gói (300g / 8 lát)', price: 25000 },
-    trip1: { qty: '1 gói (dùng cả tuần)', price: 25000 },
-    trip2: null,
-    packSize: 8, packUnit: 'lát', packLabel: '1 gói 8 lát', packPrice: 25000,
-    dayUsage: { T2: 2, T4: 2, T6: 2, CN: 2 },
-    days: ['T2', 'T4', 'T6', 'CN'],
-    lines: ['2 lát/sáng vào T2, T4, T6, CN (hết tròn 1 gói)', 'Mua 1 gói ở Đợt 1, kẹp kín miệng túi']
+    id: 'c4', foodId: 'bun_tuoi', cat: 'Tinh bột', store: 'supermarket',
+    name: 'Bún tươi sợi nhỏ Ba Khánh',
+    img: ITEM_IMAGES.c4,
+    week: { qty: '2 gói (600g)', price: 24000 },
+    packSize: 300, packUnit: 'g', packLabel: '1 gói 300g', packPrice: 12000,
+    dayUsage: { T2: 100, T3: 75, T4: 125, T7: 130, CN: 170 },
+    days: ['T2', 'T3', 'T4', 'T7', 'CN'],
+    lines: ['Đợt 1 dùng tròn 1 gói 300g (T2, T3, T4); Đợt 2 dùng tròn 1 gói 300g (T7, CN)', 'Trụng nhanh nước sôi trước khi ăn bún canh hoặc cuốn bánh tráng']
   },
   {
-    id: 'c2', cat: 'Tinh bột', store: 'supermarket',
+    id: 'c2', foodId: 'khoai_lang', cat: 'Tinh bột', store: 'supermarket',
     name: 'Khoai lang mật',
     img: ITEM_IMAGES.c2,
-    week: { qty: '~1 kg (24,2k/kg)', price: 24100 },
-    trip1: { qty: '~500g (3 phần)', price: 12100 },
-    trip2: { qty: '~500g (3 phần)', price: 12000 },
-    packSize: 500, packUnit: 'g', packLabel: '1 túi ~500g', packPrice: 12050,
-    dayUsage: { T2: 175, T3: 175, T5: 175, T6: 145, T7: 175, CN: 155 },
-    days: ['T2', 'T3', 'T5', 'T6', 'T7', 'CN'],
-    lines: ['Hấp sẵn theo đợt thành 6 phần (~145–175g sống/phần)', 'Dùng cho: Tối T2, Sáng T3, Sáng T5, Tối T6, Sáng T7, Tối CN']
+    week: { qty: '1 túi 500g', price: 12500 },
+    packSize: 500, packUnit: 'g', packLabel: '1 túi 500g', packPrice: 12500,
+    dayUsage: { T2: 140, T3: 120, T5: 120, T6: 120 },
+    days: ['T2', 'T3', 'T5', 'T6'],
+    lines: ['Hấp mềm 1 lần dùng cho Tối T2, Sáng T3, Sáng T5, Sáng T6', 'Mua trọn 1 túi 500g ở Đợt 1 — đủ dùng đến hết tuần']
   },
   {
-    id: 'c3', cat: 'Tinh bột', store: 'supermarket',
-    name: 'Khoai tây bi',
+    id: 'c3', foodId: 'khoai_tay', cat: 'Tinh bột', store: 'supermarket',
+    name: 'Khoai tây',
     img: ITEM_IMAGES.c3,
-    week: { qty: '1 túi (500g)', price: 15300 },
-    trip1: { qty: '1 túi 500g (dùng cả tuần)', price: 15300 },
-    trip2: null,
+    week: { qty: '1 túi 500g', price: 15300 },
     packSize: 500, packUnit: 'g', packLabel: '1 túi 500g', packPrice: 15300,
-    dayUsage: { T4: 165, T7: 165, CN: 170 },
-    days: ['T4', 'T7', 'CN'],
-    lines: ['Chia 3 bữa (~165–170g sống, tương đương 150g chín)', 'Bảo quản nơi thoáng mát dùng trọn tuần']
+    dayUsage: { T5: 170, T7: 330 },
+    days: ['T5', 'T7'],
+    lines: ['Dùng cho: Tối T5 (170g nướng chấm mayo), Sáng T7 (170g) & Tối T7 (160g)', 'Chỉ cần mua ở Đợt 2 (1 túi 500g)']
   },
 
   {
-    id: 'v1', cat: 'Rau củ & Trái cây', store: 'supermarket',
-    name: 'Bông cải xanh',
+    id: 'v1', foodId: 'sup_lo', cat: 'Rau củ & Trái cây', store: 'supermarket',
+    name: 'Súp lơ xanh',
     img: ITEM_IMAGES.v1,
-    week: { qty: '~600g (37,1k/kg)', price: 22300 },
-    trip1: { qty: '~250g (2 bữa)', price: 9300 },
-    trip2: { qty: '~350g (3 bữa)', price: 13000 },
-    packSize: 600, packUnit: 'g', packLabel: '1 bông ~600g', packPrice: 22300,
-    dayUsage: { T2: 120, T3: 120, T5: 120, T7: 120, CN: 120 },
-    days: ['T2', 'T3', 'T5', 'T7', 'CN'],
-    lines: ['Chia 5 bữa × 120g (T2, T3, T5, T7, CN)', 'Hấp/vi sóng giữ Vitamin C & Sulforaphane']
+    week: { qty: '1 bông 500g', price: 19000 },
+    packSize: 500, packUnit: 'g', packLabel: '1 bông 500g', packPrice: 19000,
+    dayUsage: { T2: 125, T4: 125, T6: 125, CN: 125 },
+    days: ['T2', 'T4', 'T6', 'CN'],
+    lines: ['Chia 4 phần × 125g (xào dầu hào ức gà, nấu canh & luộc chấm)', 'Mua 1 bông ~500g ở Đợt 1, bọc hộp lót khăn giấy giữ tươi giòn']
   },
   {
-    id: 'v2', cat: 'Rau củ & Trái cây', store: 'kfm',
+    id: 'v2', foodId: 'cai_thia', cat: 'Rau củ & Trái cây', store: 'kfm',
     name: 'Cải thìa VietGAP',
     img: ITEM_IMAGES.v2,
-    week: { qty: '2 gói (300g/gói)', price: 36000 },
-    trip1: { qty: '1 gói 300g (2 bữa)', price: 18000 },
-    trip2: { qty: '1 gói 300g (3 bữa)', price: 18000 },
+    week: { qty: '1 gói 300g', price: 18000 },
     packSize: 300, packUnit: 'g', packLabel: '1 gói 300g', packPrice: 18000,
-    dayUsage: { T3: 120, T4: 120, T5: 120, T6: 120, CN: 120 },
-    days: ['T3', 'T4', 'T5', 'T6', 'CN'],
-    lines: ['18.000đ/gói 300g tại Kingfoodmart', 'Dùng cho: T3, T4, T5, T6, Tối CN']
+    dayUsage: { T3: 150, T6: 150 },
+    days: ['T3', 'T6'],
+    lines: ['Chia 2 bữa × 150g nấu canh cá basa nóng hổi (Trưa T3 & Tối T6)', 'Mua trọn 1 gói 300g ở Đợt 1']
   },
   {
-    id: 'v3', cat: 'Rau củ & Trái cây', store: 'supermarket',
-    name: 'Đậu cove',
+    id: 'v7', foodId: 'cai_thao', cat: 'Rau củ & Trái cây', store: 'supermarket',
+    name: 'Cải thảo',
+    img: ITEM_IMAGES.v7,
+    week: { qty: '1 bắp 500g', price: 16000 },
+    packSize: 500, packUnit: 'g', packLabel: '1 bắp 500g', packPrice: 16000,
+    dayUsage: { T2: 125, T4: 125, T7: 125, CN: 125 },
+    days: ['T2', 'T4', 'T7', 'CN'],
+    lines: ['Rau ngọt mát dễ nấu canh & bún sáng (4 bữa × 125g)', 'Dùng cho: Tối T2, Sáng T4, Tối T7, Sáng CN']
+  },
+  {
+    id: 'v3', foodId: 'dau_que', cat: 'Rau củ & Trái cây', store: 'supermarket',
+    name: 'Đậu que',
     img: ITEM_IMAGES.v3,
-    week: { qty: '2 túi (250g/túi)', price: 17200 },
-    trip1: { qty: '1 túi 250g (2 bữa)', price: 8600 },
-    trip2: { qty: '1 túi 250g (2 bữa)', price: 8600 },
+    week: { qty: '2 túi (500g)', price: 17200 },
     packSize: 250, packUnit: 'g', packLabel: '1 túi 250g', packPrice: 8600,
-    dayUsage: { T2: 125, T4: 125, T6: 125, T7: 125 },
-    days: ['T2', 'T4', 'T6', 'T7'],
-    lines: ['Chia đều 4 bữa × 125g cho Tối T2, Trưa T4, Trưa T6, Trưa T7', 'Giàu chất xơ hòa tan, giữ giòn ngọt khi hấp chín tới']
+    dayUsage: { T2: 125, T4: 125, T5: 125, CN: 125 },
+    days: ['T2', 'T4', 'T5', 'CN'],
+    lines: ['Đợt 1 mua 1 túi 250g (T2, T4); Đợt 2 mua 1 túi 250g (T5, CN)', 'Xào tỏi dầu hào với bò/sườn hoặc luộc chấm nước tương Nhị Ca']
   },
   {
-    id: 'v4', cat: 'Rau củ & Trái cây', store: 'supermarket',
-    name: 'Cà chua beef',
+    id: 'v8', foodId: 'dua_leo', cat: 'Rau củ & Trái cây', store: 'supermarket',
+    name: 'Dưa leo',
+    img: ITEM_IMAGES.v8,
+    week: { qty: '1 túi 500g', price: 12000 },
+    packSize: 500, packUnit: 'g', packLabel: '1 túi 500g', packPrice: 12000,
+    dayUsage: { T3: 100, T4: 100, T5: 100, T7: 100, CN: 100 },
+    days: ['T3', 'T4', 'T5', 'T7', 'CN'],
+    lines: ['Thanh mát giải ngán cho các món cuốn bánh tráng & bún trộn (5 bữa × 100g)', 'Bảo quản ngăn rau giữ giòn trọn tuần']
+  },
+  {
+    id: 'v9', foodId: 'xa_lach', cat: 'Rau củ & Trái cây', store: 'kfm',
+    name: 'Rau xà lách',
+    img: ITEM_IMAGES.v9,
+    week: { qty: '1 gói 300g', price: 16000 },
+    packSize: 300, packUnit: 'g', packLabel: '1 gói 300g', packPrice: 16000,
+    dayUsage: { T3: 75, T4: 75, T7: 75, CN: 75 },
+    days: ['T3', 'T4', 'T7', 'CN'],
+    lines: ['Ăn sống cuốn bánh tráng mè đen, cuốn thịt luộc & trộn bún bò (4 bữa × 75g)', 'Rửa ráo, để hộp lót giấy ăn giữ giòn xanh']
+  },
+  {
+    id: 'v4', foodId: 'ca_chua', cat: 'Rau củ & Trái cây', store: 'supermarket',
+    name: 'Cà chua',
     img: ITEM_IMAGES.v4,
-    week: { qty: '~500g (36,5k/kg)', price: 18300 },
-    trip1: { qty: '~300g (3 bữa)', price: 11000 },
-    trip2: { qty: '~200g (2 bữa)', price: 7300 },
-    packSize: 500, packUnit: 'g', packLabel: '1 khay ~500g', packPrice: 18300,
-    dayUsage: { T2: 100, T3: 100, T4: 100, T5: 100, T6: 100 },
-    days: ['T2', 'T3', 'T4', 'T5', 'T6'],
-    lines: ['Nấu chín 5 bữa × 100g — giàu Lycopene chống oxy hóa', 'Dùng cho: T2, T3, T4, T5, T6']
+    week: { qty: '1 khay 500g', price: 18300 },
+    packSize: 500, packUnit: 'g', packLabel: '1 khay 500g', packPrice: 18300,
+    dayUsage: { T2: 200, T3: 100, T5: 100, T7: 100 },
+    days: ['T2', 'T3', 'T5', 'T7'],
+    lines: ['Nấu bún tôm, canh cải thảo, sốt cá saba, canh tôm đậu hũ & trứng chiên cà chua', 'Giàu Lycopene dễ hấp thu khi nấu chín cùng dầu oliu hoặc cá']
   },
   {
-    id: 'v5', cat: 'Rau củ & Trái cây', store: 'supermarket',
-    name: 'Ổi Đài Loan',
+    id: 'v10', foodId: 'rau_cu_3', cat: 'Rau củ & Trái cây', store: 'supermarket',
+    name: 'Rau củ 3 loại tổng hợp',
+    img: ITEM_IMAGES.v10,
+    week: { qty: '1 gói 300g', price: 22000 },
+    packSize: 300, packUnit: 'g', packLabel: '1 gói 300g', packPrice: 22000,
+    dayUsage: { T7: 150, CN: 150 },
+    days: ['T7', 'CN'],
+    lines: ['Tiện lợi cho bữa tối cuối tuần (xào nhẹ dầu hào hoặc hấp nhanh)', 'Chỉ cần mua 1 gói 300g ở Đợt 2 (Tối T7 & Tối CN)']
+  },
+  {
+    id: 'v5', foodId: 'oi', cat: 'Rau củ & Trái cây', store: 'supermarket',
+    name: 'Ổi (nguyên trái)',
     img: ITEM_IMAGES.v5,
-    week: { qty: '~1 kg (13k/kg)', price: 13000 },
-    trip1: { qty: '~500g', price: 6500 },
-    trip2: { qty: '~500g', price: 6500 },
-    packSize: 500, packUnit: 'g', packLabel: '1 túi ~500g', packPrice: 6500,
-    dayUsage: { T3: 165, T5: 165, T7: 335, CN: 335 },
-    days: ['T3', 'T5', 'T7', 'CN'],
-    lines: ['6 lần × 140g thịt (~165g cả hạt/lần; T7 & CN 2 lần/ngày)', 'Giàu Vitamin C tự nhiên gấp 4 lần cam, hỗ trợ đề kháng & tổng hợp collagen']
+    week: { qty: '2 túi (~1kg)', price: 13000 },
+    packSize: 500, packUnit: 'g', packLabel: '1 túi 500g', packPrice: 6500,
+    dayUsage: { T3: 165, T4: 165, T5: 170, T6: 165, T7: 165, CN: 170 },
+    days: ['T3', 'T4', 'T5', 'T6', 'T7', 'CN'],
+    lines: ['6 lần × 140g phần ăn (~165–170g nguyên trái/lần), giàu Vitamin C tự nhiên', 'Đợt 1 mua 1 túi 500g (dư 170g chuyển Đợt 2), Đợt 2 mua thêm 1 túi 500g']
   },
   {
-    id: 'v6', cat: 'Rau củ & Trái cây', store: 'supermarket',
+    id: 'v6', foodId: 'hanh_la', cat: 'Rau củ & Trái cây', store: 'supermarket',
     name: 'Hành lá',
     img: ITEM_IMAGES.v6,
-    week: { qty: '1 gói (100g)', price: 7200 },
-    trip1: { qty: '1 gói 100g', price: 7200 },
-    trip2: null,
+    week: { qty: '1 gói 100g', price: 7200 },
     packSize: 100, packUnit: 'g', packLabel: '1 gói 100g', packPrice: 7200,
-    dayUsage: { T2: 15, T3: 15, T4: 15, T5: 15, T6: 15, T7: 15, CN: 10 },
+    dayUsage: { T2: 18, T3: 18, T4: 12, T5: 18, T6: 12, T7: 12, CN: 10 },
     days: ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'],
-    lines: ['Cắt khúc trữ hộp lót giấy ăn để tươi trọn tuần', 'Tăng hương vị tự nhiên cho các món canh và trứng mỗi ngày']
+    lines: ['Cắt khúc trữ hộp lót giấy ăn để thơm tươi trọn tuần', 'Tạo mùi thơm đặc trưng cho bún canh, trứng chiên, sốt cà chua & món rim']
   },
 
   {
-    id: 'd1', cat: 'Sữa & Đồ uống', store: 'supermarket',
-    name: 'Sữa đậu nành Fami Canxi hộp 1L',
-    img: ITEM_IMAGES.d1,
-    week: { qty: '2 hộp 1L', price: 44000 },
-    trip1: { qty: '1 hộp 1L', price: 22000 },
-    trip2: { qty: '1 hộp 1L', price: 22000 },
-    packSize: 1000, packUnit: 'ml', packLabel: '1 hộp 1L', packPrice: 22000,
-    dayUsage: { T2: 200, T3: 200, T4: 200, T5: 200, T6: 200, T7: 400, CN: 600 },
-    days: ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'],
-    lines: ['Dùng tròn 10 ly: 7 sáng, 2 phụ cuối tuần và 1 tối CN', 'Mỗi hộp 1L rót được 5 ly × 200ml, bảo quản lạnh sau khi mở nắp']
-  },
-  {
-    id: 'd2', cat: 'Sữa & Đồ uống', store: 'supermarket',
-    name: 'Sữa đậu nành Fami ít đường bịch 200ml',
-    img: ITEM_IMAGES.d2,
-    week: { qty: '5 bịch (200ml)', price: 20000 },
-    trip1: { qty: '3 bịch (T2–T4)', price: 12000 },
-    trip2: { qty: '2 bịch (T5–T6)', price: 8000 },
-    packSize: 1, packUnit: 'bịch', packLabel: '1 bịch 200ml', packPrice: 4000,
-    dayUsage: { T2: 1, T3: 1, T4: 1, T5: 1, T6: 1 },
-    days: ['T2', 'T3', 'T4', 'T5', 'T6'],
-    lines: ['Tiện mang theo đi làm hoặc đi học, không cần tủ lạnh', 'Bổ sung đạm thực vật nhẹ bụng cho bữa phụ buổi chiều']
-  },
-  {
-    id: 'd3', cat: 'Sữa & Đồ uống', store: 'supermarket',
-    name: 'Sữa tươi Vinamilk socola bịch 220ml',
+    id: 'd3', foodId: 'sua_socola', cat: 'Sữa & Đồ uống', store: 'supermarket',
+    name: 'Sữa Vinamilk Socola bịch 220ml',
     img: ITEM_IMAGES.d3,
     week: { qty: '5 bịch (220ml)', price: 42000 },
-    trip1: { qty: '3 bịch (T2–T4)', price: 25200 },
-    trip2: { qty: '2 bịch (T5–T6)', price: 16800 },
     packSize: 1, packUnit: 'bịch', packLabel: '1 bịch 220ml', packPrice: 8400,
     dayUsage: { T2: 1, T3: 1, T4: 1, T5: 1, T6: 1 },
     days: ['T2', 'T3', 'T4', 'T5', 'T6'],
-    lines: ['Dùng cho bữa phụ chiều T2–T6 pha cùng 10g bột cacao (trước 15h)', 'Có thể đổi sang sữa tươi không đường nếu muốn giảm đường tự do']
+    lines: ['Bữa phụ chiều T2–T6 tại công ty pha cùng 10g bột cacao nguyên chất (trước 15h)', 'Đợt 1 mua 3 bịch (T2–T4), Đợt 2 mua 2 bịch (T5–T6)']
   },
   {
-    id: 'd4', cat: 'Sữa & Đồ uống', store: 'supermarket',
+    id: 'd4', foodId: 'sua_chua', cat: 'Sữa & Đồ uống', store: 'supermarket',
     name: 'Sữa chua không đường Vinamilk',
     img: ITEM_IMAGES.d4,
     week: { qty: '1 lốc (4 hộp 100g)', price: 27000 },
-    trip1: null,
-    trip2: { qty: '1 lốc (4 hộp 100g)', price: 27000 },
     packSize: 4, packUnit: 'hộp', packLabel: '1 lốc 4 hộp', packPrice: 27000,
-    dayUsage: { T6: 1, T7: 1, CN: 2 },
-    days: ['T6', 'T7', 'CN'],
-    lines: ['Dùng cho: Tối T6, Phụ T7, Trưa & Phụ CN (hết tròn 1 lốc)', 'Đơn giá thực tế: 27.000đ/lốc 4 hộp (100g/hộp)']
+    dayUsage: { T3: 1, T6: 1, T7: 1, CN: 1 },
+    days: ['T3', 'T6', 'T7', 'CN'],
+    lines: ['Bổ sung lợi khuẩn hỗ trợ tiêu hóa nhẹ nhàng thay thế hoàn toàn sữa đậu nành', 'Mua trọn 1 lốc 4 hộp ở Đợt 1 — dùng cho T3, T6, T7, CN']
   }
 ];
 
 const CACAO_OFFICE_SNACK = {
   type: 'Phụ',
-  title: 'Sữa cacao & sữa đậu nành buổi chiều',
-  method: 'Trước 15h, bịch tiện lợi',
+  title: 'Sữa socola pha bột cacao nguyên chất',
+  method: 'Trước 15h, tiện mang đi làm',
   imgKey: 'cacao',
   items: [
-    { name: 'Sữa socola (bịch 220ml) + 10g bột cacao nguyên chất (trước 15h)', kcal: 189, p: 8.8, c: 27.8, f: 7.1 },
-    { name: '1 bịch sữa đậu nành Fami ít đường (200ml)', kcal: 96, p: 6.2, c: 10.6, f: 3.2 }
-  ]
-};
-
-const TOAST_BREAKFAST = {
-  type: 'Sáng',
-  title: 'Trứng ốp la, sandwich gạo lứt & Fami',
-  method: 'Chảo không dầu',
-  imgKey: 'toast',
-  items: [
-    { name: '3 quả trứng gà ốp la (chảo không dầu)', kcal: 215, p: 18.9, c: 1.8, f: 14.3 },
-    { name: '2 lát sandwich khoai tây gạo lứt Momiji (~75g)', kcal: 165, p: 5.5, c: 31.0, f: 2.0 },
-    { name: '200ml sữa đậu nành Fami hộp 1L', kcal: 96, p: 6.2, c: 10.6, f: 3.2 }
-  ]
-};
-
-const POTATO_BREAKFAST = {
-  type: 'Sáng',
-  title: 'Trứng luộc, khoai lang mật & ổi',
-  method: 'Vi sóng + Luộc',
-  imgKey: 'potato',
-  items: [
-    { name: '3 quả trứng gà luộc', kcal: 215, p: 18.9, c: 1.8, f: 14.3 },
-    { name: 'Khoai lang mật hấp quay vi sóng (150g chín)', kcal: 129, p: 2.4, c: 30.0, f: 0.2 },
-    { name: '1/2 trái ổi Đài Loan (~140g)', kcal: 88, p: 3.2, c: 18.5, f: 1.0 },
-    { name: '200ml sữa đậu nành Fami hộp 1L', kcal: 96, p: 6.2, c: 10.6, f: 3.2 }
-  ]
-};
-
-const WEEKEND_SNACK = {
-  type: 'Phụ',
-  title: 'Sữa chua không đường, ổi & Fami',
-  method: 'Ăn liền',
-  imgKey: 'yogurt_snack',
-  items: [
-    { name: '1 hộp sữa chua không đường (100g)', kcal: 62, p: 3.8, c: 4.5, f: 3.2 },
-    { name: '1/2 trái ổi Đài Loan (~140g)', kcal: 88, p: 3.2, c: 18.5, f: 1.0 },
-    { name: '200ml sữa đậu nành Fami hộp 1L', kcal: 96, p: 6.2, c: 10.6, f: 3.2 }
+    foodEntry('sua_socola', 220, 'Sữa tươi Vinamilk Socola (bịch 220ml)'),
+    foodEntry('cacao', 10, 'Bột cacao nguyên chất không đường (10g)')
   ]
 };
 
 const MEAL_PLAN = [
   {
-    id: 'T2', label: 'Thứ 2', short: 'T2', tag: 'Khởi động tuần mới',
+    id: 'T2', label: 'Thứ 2', short: 'T2', tag: 'Khởi động nhẹ bụng',
     meals: [
-      TOAST_BREAKFAST,
       {
-        type: 'Trưa', title: 'Ức gà & đậu hũ nướng NCKD', method: 'NCKD + Hấp', imgKey: 'chicken',
+        type: 'Sáng', title: 'Bún tôm thẻ cà chua hành lá & trứng chần', method: 'Nấu canh nhanh 10\'', imgKey: 'shrimp',
         items: [
-          { name: 'Phi lê ức gà Japfa nướng NCKD (125g sống)', kcal: 150, p: 29.0, c: 0.0, f: 3.2 },
-          { name: 'Đậu hũ ta Vị Nguyên nướng NCKD (140g)', kcal: 118, p: 12.6, c: 2.8, f: 6.7 },
-          { name: 'Cơm trắng hoặc gạo lứt (100g chín)', kcal: 130, p: 2.7, c: 28.0, f: 0.3 },
-          { name: 'Bông cải xanh hấp / vi sóng (120g)', kcal: 41, p: 3.4, c: 8.0, f: 0.4 },
-          { name: 'Dầu ô liu xịt nướng (5ml)', kcal: 45, p: 0.0, c: 0.0, f: 5.0 }
+          foodEntry('bun_tuoi', 100, 'Bún tươi sợi nhỏ Ba Khánh (100g)'),
+          foodEntry('tom_the', 140, 'Tôm thẻ tươi bóc vỏ (140g thịt ~ 200g cả vỏ)'),
+          foodEntry('trung', 2, 'Trứng gà chần nước dùng (2 quả)'),
+          foodEntry('ca_chua', 100, 'Cà chua xào tạo màu nước dùng (100g)'),
+          foodEntry('hanh_la', 12, 'Hành lá thái nhỏ (12g)'),
+          foodEntry('nuoc_tuong', 10, 'Nước tương Nhị Ca nêm (10ml)'),
+          foodEntry('dau_oliu', 4, 'Dầu oliu Olivolà phi tỏi cà chua (4ml)')
+        ]
+      },
+      {
+        type: 'Trưa', title: 'Ức gà xào dầu hào súp lơ xanh & cơm ST25', method: 'Xào nhanh, mang cơm hộp', imgKey: 'chicken',
+        items: [
+          foodEntry('uc_ga', 125, 'Ức gà không da thái lát xào mềm (125g)'),
+          foodEntry('sup_lo', 125, 'Súp lơ xanh chần rồi xào giòn (125g)'),
+          foodEntry('dau_hao', 12, 'Dầu hào Maggi ướp & xào sốt (12g)'),
+          foodEntry('dau_oliu', 5, 'Dầu oliu Olivolà xào tỏi (5ml)'),
+          foodEntry('hanh_la', 6, 'Hành lá rắc thơm (6g)'),
+          foodEntry('com_st25', 120, 'Cơm trắng ST25 nóng mềm (120g chín)')
         ]
       },
       CACAO_OFFICE_SNACK,
       {
-        type: 'Tối', title: 'Đùi bò áp chảo đậu cove cà chua & đậu hũ', method: 'Chảo không dầu + Hấp', imgKey: 'beef',
+        type: 'Tối', title: 'Đùi bò xào tỏi đậu que, canh cải thảo & khoai lang', method: 'Xào nhanh + Nấu canh', imgKey: 'beef',
         items: [
-          { name: 'Đùi bò nạc áp chảo không dầu (150g sống)', kcal: 215, p: 33.0, c: 0.0, f: 8.5 },
-          { name: 'Đậu hũ ta Vị Nguyên hấp (140g)', kcal: 118, p: 12.6, c: 2.8, f: 6.7 },
-          { name: 'Khoai lang mật hấp (150g chín)', kcal: 129, p: 2.4, c: 30.0, f: 0.2 },
-          { name: 'Đậu cove hấp / áp chảo (125g)', kcal: 39, p: 2.3, c: 8.8, f: 0.3 },
-          { name: 'Cà chua beef nấu chín (100g)', kcal: 18, p: 0.9, c: 3.9, f: 0.2 }
+          foodEntry('dui_bo', 200, 'Thịt đùi bò nạc thái mỏng xào lửa lớn (200g)'),
+          foodEntry('dau_que', 125, 'Đậu que xào giòn cùng bò (125g)'),
+          foodEntry('cai_thao', 125, 'Cải thảo nấu canh nóng (125g)'),
+          foodEntry('ca_chua', 100, 'Cà chua nấu canh ngọt thanh (100g)'),
+          foodEntry('dau_hao', 12, 'Dầu hào Maggi ướp bò (12g)'),
+          foodEntry('dau_oliu', 5, 'Dầu oliu Olivolà xào tỏi (5ml)'),
+          foodEntry('khoai_lang', 140, 'Khoai lang mật hấp mềm (140g)'),
+          foodEntry('hat_bi', 20, 'Hạt bí xanh rang nhâm nhi sau bữa (20g)')
         ]
       }
     ]
   },
   {
-    id: 'T3', label: 'Thứ 3', short: 'T3', tag: 'Giàu Omega-3 biển',
+    id: 'T3', label: 'Thứ 3', short: 'T3', tag: 'Cá biển sốt cà & Cuốn Việt',
     meals: [
-      POTATO_BREAKFAST,
       {
-        type: 'Trưa', title: 'Cá saba Na Uy nướng NCKD & canh cá basa cải thìa', method: 'NCKD 175°C + Canh nhanh', imgKey: 'basa',
+        type: 'Sáng', title: 'Trứng ốp la lòng đào, khoai lang & sữa chua', method: 'Áp chảo + Ăn liền', imgKey: 'potato',
         items: [
-          { name: 'Cá saba Na Uy Ocean Gift nướng NCKD (125g sống)', kcal: 256, p: 23.3, c: 0.0, f: 17.4 },
-          { name: 'Cá basa phi lê KFM nấu canh cải thìa cà chua (150g sống)', kcal: 143, p: 24.8, c: 0.0, f: 4.5 },
-          { name: 'Cơm trắng hoặc gạo lứt (80g chín)', kcal: 104, p: 2.2, c: 22.4, f: 0.2 },
-          { name: 'Cải thìa nấu canh (120g)', kcal: 16, p: 1.8, c: 2.6, f: 0.2 },
-          { name: 'Cà chua beef nấu chín (100g)', kcal: 18, p: 0.9, c: 3.9, f: 0.2 }
+          foodEntry('trung', 3, 'Trứng gà ốp la lòng đào mềm (3 quả)'),
+          foodEntry('tuong_ot', 8, 'Tương ớt Nam Dương chấm trứng (8g)'),
+          foodEntry('hanh_la', 6, 'Hành lá rắc mặt trứng (6g)'),
+          foodEntry('khoai_lang', 120, 'Khoai lang mật hấp mềm (120g)'),
+          foodEntry('sua_chua', 100, 'Sữa chua không đường Vinamilk (1 hộp 100g)')
+        ]
+      },
+      {
+        type: 'Trưa', title: 'Cá saba sốt cà chua & canh cá basa cải thìa', method: 'Sốt chảo + Canh nóng', imgKey: 'basa',
+        items: [
+          foodEntry('ca_saba', 125, 'Cá saba Na Uy áp chảo sốt cà chua (125g)'),
+          foodEntry('ca_basa', 150, 'Cá basa phi lê nấu canh cải thìa (150g)'),
+          foodEntry('ca_chua', 100, 'Cà chua băm làm sốt đậm đà (100g)'),
+          foodEntry('cai_thia', 150, 'Cải thìa nấu canh ngọt (150g)'),
+          foodEntry('hanh_la', 12, 'Hành lá thả canh & sốt cá (12g)'),
+          foodEntry('com_st25', 80, 'Cơm trắng ST25 (80g chín)')
         ]
       },
       CACAO_OFFICE_SNACK,
       {
-        type: 'Tối', title: 'Ức gà & đậu hũ nướng NCKD', method: 'NCKD + Hấp', imgKey: 'chicken',
+        type: 'Tối', title: 'Bánh tráng cuốn mè đen ức gà áp chảo & mắm chua ngọt', method: 'Áp chảo + Cuốn tươi', imgKey: 'chicken',
         items: [
-          { name: 'Phi lê ức gà Japfa nướng NCKD (125g sống)', kcal: 150, p: 29.0, c: 0.0, f: 3.2 },
-          { name: 'Đậu hũ ta Vị Nguyên nướng NCKD (140g)', kcal: 118, p: 12.6, c: 2.8, f: 6.7 },
-          { name: 'Cơm trắng hoặc gạo lứt (80g chín)', kcal: 104, p: 2.2, c: 22.4, f: 0.2 },
-          { name: 'Bông cải xanh hấp (120g)', kcal: 41, p: 3.4, c: 8.0, f: 0.4 }
+          foodEntry('uc_ga', 125, 'Ức gà không da áp chảo xắt thanh mềm (125g)'),
+          foodEntry('dau_oliu', 4, 'Dầu oliu Olivolà áp chảo (4ml)'),
+          foodEntry('banh_trang', 35, 'Bánh tráng cuốn mè đen Phương Nguyên (35g)'),
+          foodEntry('bun_tuoi', 75, 'Bún tươi sợi nhỏ Ba Khánh cuốn kèm (75g)'),
+          foodEntry('xa_lach', 75, 'Rau xà lách tươi (75g)'),
+          foodEntry('dua_leo', 100, 'Dưa leo thái thanh giòn (100g)'),
+          foodEntry('mam_chua_ngot', 20, 'Nước mắm chua ngọt chấm cuốn (20ml)'),
+          foodEntry('oi', 140, 'Ổi tươi tráng miệng (140g phần ăn)')
         ]
       }
     ]
   },
   {
-    id: 'T4', label: 'Thứ 4', short: 'T4', tag: 'Đạm nạc cân bằng',
+    id: 'T4', label: 'Thứ 4', short: 'T4', tag: 'Mâm cơm gia đình Việt',
     meals: [
-      TOAST_BREAKFAST,
       {
-        type: 'Trưa', title: 'Má đùi gà bỏ da, đậu hũ & khoai tây bi nướng NCKD', method: 'NCKD + Hấp', imgKey: 'chicken_thigh',
+        type: 'Sáng', title: 'Bún thịt thăn bằm cải thảo hành lá & trứng chần', method: 'Nấu canh nhanh 10\'', imgKey: 'pork',
         items: [
-          { name: 'Phi lê má đùi Japfa nướng NCKD (165g sống)', kcal: 205, p: 32.5, c: 0.0, f: 7.5 },
-          { name: 'Đậu hũ ta Vị Nguyên nướng NCKD (140g)', kcal: 118, p: 12.6, c: 2.8, f: 6.7 },
-          { name: 'Khoai tây bi hấp / nướng (150g chín)', kcal: 116, p: 3.0, c: 26.0, f: 0.2 },
-          { name: 'Đậu cove hấp (125g)', kcal: 39, p: 2.3, c: 8.8, f: 0.3 }
+          foodEntry('bun_tuoi', 125, 'Bún tươi sợi nhỏ Ba Khánh (125g)'),
+          foodEntry('than_lon', 100, 'Thịt thăn lợn bằm nấu nước dùng ngọt (100g)'),
+          foodEntry('trung', 3, 'Trứng gà chần lòng đào (3 quả)'),
+          foodEntry('cai_thao', 125, 'Cải thảo nấu mềm ngọt nước (125g)'),
+          foodEntry('hanh_la', 12, 'Hành lá thái nhỏ (12g)'),
+          foodEntry('nuoc_tuong', 10, 'Nước tương Nhị Ca nêm (10ml)'),
+          foodEntry('oi', 140, 'Ổi tươi tráng miệng (140g phần ăn)')
+        ]
+      },
+      {
+        type: 'Trưa', title: 'Má đùi gà rim dầu hào dầu mè & đậu que luộc', method: 'Rim chảo + Luộc, cơm hộp', imgKey: 'chicken_thigh',
+        items: [
+          foodEntry('ma_dui_ga', 170, 'Má đùi gà bỏ da rim đậm đà (170g)'),
+          foodEntry('dau_hao', 12, 'Dầu hào Maggi rim bóng mượt (12g)'),
+          foodEntry('dau_me', 3, 'Dầu mè Meizan dậy mùi thơm (3ml)'),
+          foodEntry('dau_que', 125, 'Đậu que luộc xanh giòn (125g)'),
+          foodEntry('nuoc_tuong', 10, 'Nước tương Nhị Ca chấm rau (10ml)'),
+          foodEntry('com_st25', 100, 'Cơm trắng ST25 (100g chín)')
         ]
       },
       CACAO_OFFICE_SNACK,
       {
-        type: 'Tối', title: 'Thăn chuột heo nướng NCKD & cải thìa cà chua', method: 'NCKD + Hấp', imgKey: 'pork',
+        type: 'Tối', title: 'Thịt thăn lợn luộc cuốn rau sống chấm mắm chua ngọt', method: 'Luộc mềm + Canh rau', imgKey: 'pork',
         items: [
-          { name: 'Thăn chuột heo Vĩnh Tân nướng NCKD (200g sống)', kcal: 240, p: 42.0, c: 0.0, f: 7.0 },
-          { name: 'Đậu hũ ta Vị Nguyên hấp (140g)', kcal: 118, p: 12.6, c: 2.8, f: 6.7 },
-          { name: 'Cơm trắng hoặc gạo lứt (100g chín)', kcal: 130, p: 2.7, c: 28.0, f: 0.3 },
-          { name: 'Cải thìa hấp (120g)', kcal: 16, p: 1.8, c: 2.6, f: 0.2 },
-          { name: 'Cà chua beef nấu chín (100g)', kcal: 18, p: 0.9, c: 3.9, f: 0.2 }
+          foodEntry('than_lon', 200, 'Thịt thăn lợn luộc thái mỏng mềm ngọt (200g)'),
+          foodEntry('xa_lach', 75, 'Rau xà lách cuốn thịt (75g)'),
+          foodEntry('dua_leo', 100, 'Dưa leo thái lát ăn kèm (100g)'),
+          foodEntry('mam_chua_ngot', 20, 'Nước mắm chua ngọt tỏi ớt (20ml)'),
+          foodEntry('sup_lo', 125, 'Súp lơ xanh luộc nước luộc thịt làm canh (125g)'),
+          foodEntry('com_st25', 90, 'Cơm trắng ST25 (90g chín)'),
+          foodEntry('hat_bi', 15, 'Hạt bí xanh rang (15g)')
         ]
       }
     ]
   },
   {
-    id: 'T5', label: 'Thứ 5', short: 'T5', tag: 'Hải sản tươi nhẹ bụng',
+    id: 'T5', label: 'Thứ 5', short: 'T5', tag: 'Sườn rim tiêu & Canh tôm đậu hũ',
     meals: [
-      POTATO_BREAKFAST,
       {
-        type: 'Trưa', title: 'Má đùi gà bỏ da & đậu hũ nướng NCKD', method: 'NCKD + Hấp', imgKey: 'chicken_thigh',
+        type: 'Sáng', title: 'Canh thịt thăn hành lá, trứng ốp la & khoai lang', method: 'Canh nhanh + Áp chảo', imgKey: 'potato',
         items: [
-          { name: 'Phi lê má đùi Japfa nướng NCKD (165g sống)', kcal: 205, p: 32.5, c: 0.0, f: 7.5 },
-          { name: 'Đậu hũ ta Vị Nguyên nướng NCKD (140g)', kcal: 118, p: 12.6, c: 2.8, f: 6.7 },
-          { name: 'Cơm trắng hoặc gạo lứt (80g chín)', kcal: 104, p: 2.2, c: 22.4, f: 0.2 },
-          { name: 'Bông cải xanh hấp (120g)', kcal: 41, p: 3.4, c: 8.0, f: 0.4 }
+          foodEntry('than_lon', 100, 'Thịt thăn lợn nấu canh gừng hành ấm bụng (100g)'),
+          foodEntry('trung', 3, 'Trứng gà ốp la chấm nước tương (3 quả)'),
+          foodEntry('nuoc_tuong', 10, 'Nước tương Nhị Ca (10ml)'),
+          foodEntry('hanh_la', 6, 'Hành lá thái khúc (6g)'),
+          foodEntry('khoai_lang', 120, 'Khoai lang mật hấp mềm (120g)'),
+          foodEntry('oi', 140, 'Ổi tươi tráng miệng (140g phần ăn)')
+        ]
+      },
+      {
+        type: 'Trưa', title: 'Sườn cốt lết áp chảo rim tiêu dầu hào & đậu que', method: 'Rim chảo, mang cơm hộp', imgKey: 'pork',
+        items: [
+          foodEntry('suon_cot_let', 150, 'Sườn cốt lết dần mềm áp chảo rim tiêu (150g)'),
+          foodEntry('dau_hao', 12, 'Dầu hào Maggi rim thấm vị (12g)'),
+          foodEntry('tuong_ot', 8, 'Tương ớt Nam Dương tạo màu cay nhẹ (8g)'),
+          foodEntry('dau_que', 125, 'Đậu que xào tỏi nước lọc (125g)'),
+          foodEntry('com_st25', 90, 'Cơm trắng ST25 (90g chín)')
         ]
       },
       CACAO_OFFICE_SNACK,
       {
-        type: 'Tối', title: 'Tôm thẻ nướng tỏi & canh đậu hũ cà chua', method: 'NCKD + Nấu nhanh', imgKey: 'shrimp',
+        type: 'Tối', title: 'Canh tôm thẻ đậu hũ cà chua & khoai tây nướng mayo', method: 'Nấu canh + NCKD', imgKey: 'shrimp',
         items: [
-          { name: 'Tôm thẻ tươi nướng NCKD (200g cả vỏ ~140g thịt)', kcal: 139, p: 30.0, c: 0.3, f: 1.5 },
-          { name: 'Đậu hũ ta nấu canh cà chua (140g)', kcal: 118, p: 12.6, c: 2.8, f: 6.7 },
-          { name: 'Cơm trắng hoặc gạo lứt (100g chín)', kcal: 130, p: 2.7, c: 28.0, f: 0.3 },
-          { name: 'Cải thìa nấu canh (120g)', kcal: 16, p: 1.8, c: 2.6, f: 0.2 },
-          { name: 'Cà chua beef nấu chín (100g)', kcal: 18, p: 0.9, c: 3.9, f: 0.2 },
-          { name: 'Dầu ô liu xịt tôm (5ml)', kcal: 45, p: 0.0, c: 0.0, f: 5.0 }
+          foodEntry('tom_the', 140, 'Tôm thẻ tươi bóc vỏ nấu canh ngọt (140g thịt ~ 200g vỏ)'),
+          foodEntry('dau_hu', 140, 'Đậu hũ ta Vị Nguyên cắt miếng mềm (140g)'),
+          foodEntry('ca_chua', 100, 'Cà chua nấu canh thanh mát (100g)'),
+          foodEntry('hanh_la', 12, 'Hành lá thả canh thơm (12g)'),
+          foodEntry('khoai_tay', 170, 'Khoai tây hấp rồi nướng NCKD mềm béo (170g)'),
+          foodEntry('mayo', 10, 'Xốt mayonnaise dịu ngọt chấm khoai (10g)'),
+          foodEntry('dua_leo', 100, 'Dưa leo ăn kèm giải ngán (100g)')
         ]
       }
     ]
   },
   {
-    id: 'T6', label: 'Thứ 6', short: 'T6', tag: 'Cá biển & Lợi khuẩn',
+    id: 'T6', label: 'Thứ 6', short: 'T6', tag: 'Cá biển & Canh thanh nhẹ',
     meals: [
-      TOAST_BREAKFAST,
       {
-        type: 'Trưa', title: 'Thăn chuột heo nướng NCKD & đậu cove', method: 'NCKD 180°C + Hấp', imgKey: 'pork',
+        type: 'Sáng', title: 'Trứng luộc lòng đào, khoai lang mật & sữa chua', method: 'Luộc + Ăn liền', imgKey: 'yogurt_snack',
         items: [
-          { name: 'Thăn chuột heo Vĩnh Tân nướng NCKD (200g sống)', kcal: 240, p: 42.0, c: 0.0, f: 7.0 },
-          { name: 'Cơm trắng hoặc gạo lứt (90g chín)', kcal: 117, p: 2.4, c: 25.2, f: 0.3 },
-          { name: 'Đậu cove hấp (125g)', kcal: 39, p: 2.3, c: 8.8, f: 0.3 }
+          foodEntry('trung', 3, 'Trứng gà luộc lòng đào chấm nước tương (3 quả)'),
+          foodEntry('nuoc_tuong', 10, 'Nước tương Nhị Ca tiêu chanh (10ml)'),
+          foodEntry('khoai_lang', 120, 'Khoai lang mật hấp mềm (120g)'),
+          foodEntry('sua_chua', 100, 'Sữa chua không đường Vinamilk (1 hộp 100g)'),
+          foodEntry('oi', 140, 'Ổi tươi giàu Vitamin C (140g phần ăn)')
+        ]
+      },
+      {
+        type: 'Trưa', title: 'Ức gà xào dầu hào súp lơ xanh & cơm ST25', method: 'Xào nhanh, mang cơm hộp', imgKey: 'chicken',
+        items: [
+          foodEntry('uc_ga', 125, 'Ức gà không da thái lát xào dầu hào (125g)'),
+          foodEntry('sup_lo', 125, 'Súp lơ xanh xào giòn ngọt (125g)'),
+          foodEntry('dau_hao', 12, 'Dầu hào Maggi (12g)'),
+          foodEntry('dau_oliu', 3, 'Dầu oliu Olivolà (3ml)'),
+          foodEntry('hanh_la', 6, 'Hành lá thơm (6g)'),
+          foodEntry('com_st25', 90, 'Cơm trắng ST25 (90g chín)')
         ]
       },
       CACAO_OFFICE_SNACK,
       {
-        type: 'Tối', title: 'Cá saba Na Uy nướng NCKD, canh cá basa & sữa chua', method: 'NCKD 175°C + Canh nhanh', imgKey: 'basa',
+        type: 'Tối', title: 'Cá saba áp chảo tương ớt dầu mè & canh cá basa đậu hũ', method: 'Áp chảo + Canh nóng', imgKey: 'basa',
         items: [
-          { name: 'Cá saba Na Uy Ocean Gift nướng NCKD (125g sống)', kcal: 256, p: 23.3, c: 0.0, f: 17.4 },
-          { name: 'Cá basa phi lê KFM nấu canh cải thìa cà chua (150g sống)', kcal: 143, p: 24.8, c: 0.0, f: 4.5 },
-          { name: 'Khoai lang mật hấp (120g chín)', kcal: 103, p: 1.9, c: 24.0, f: 0.1 },
-          { name: 'Cải thìa nấu canh (120g)', kcal: 16, p: 1.8, c: 2.6, f: 0.2 },
-          { name: 'Cà chua beef nấu chín (100g)', kcal: 18, p: 0.9, c: 3.9, f: 0.2 },
-          { name: '1 hộp sữa chua không đường (100g)', kcal: 62, p: 3.8, c: 4.5, f: 3.2 }
+          foodEntry('ca_saba', 125, 'Cá saba Na Uy áp chảo lót giấy nến (125g)'),
+          foodEntry('tuong_ot', 8, 'Tương ớt Nam Dương phết sốt (8g)'),
+          foodEntry('dau_me', 2, 'Dầu mè Meizan thơm béo (2ml)'),
+          foodEntry('ca_basa', 150, 'Cá basa phi lê nấu canh nóng (150g)'),
+          foodEntry('dau_hu', 140, 'Đậu hũ ta Vị Nguyên nấu canh mềm (140g)'),
+          foodEntry('cai_thia', 150, 'Cải thìa nấu canh (150g)'),
+          foodEntry('hanh_la', 6, 'Hành lá rắc canh (6g)'),
+          foodEntry('com_st25', 50, 'Cơm trắng ST25 ăn kèm canh (50g chín)')
         ]
       }
     ]
   },
   {
-    id: 'T7', label: 'Thứ 7', short: 'T7', tag: 'Năng lượng cuối tuần',
+    id: 'T7', label: 'Thứ 7', short: 'T7', tag: 'Bún bò xào Nam Bộ cuối tuần',
     meals: [
-      POTATO_BREAKFAST,
       {
-        type: 'Trưa', title: 'Đùi bò áp chảo đậu cove & đậu hũ', method: 'Chảo không dầu + Hấp', imgKey: 'beef',
+        type: 'Sáng', title: 'Trứng chiên cà chua hành lá & khoai tây áp chảo', method: 'Chảo mềm 10\'', imgKey: 'potato',
         items: [
-          { name: 'Đùi bò nạc áp chảo không dầu (150g sống)', kcal: 215, p: 33.0, c: 0.0, f: 8.5 },
-          { name: 'Đậu hũ ta Vị Nguyên hấp (140g)', kcal: 118, p: 12.6, c: 2.8, f: 6.7 },
-          { name: 'Cơm trắng hoặc gạo lứt (100g chín)', kcal: 130, p: 2.7, c: 28.0, f: 0.3 },
-          { name: 'Đậu cove hấp (125g)', kcal: 39, p: 2.3, c: 8.8, f: 0.3 }
+          foodEntry('trung', 3, 'Trứng gà chiên mềm cùng cà chua hành lá (3 quả)'),
+          foodEntry('ca_chua', 100, 'Cà chua xào chín ngọt (100g)'),
+          foodEntry('hanh_la', 12, 'Hành lá thái nhỏ (12g)'),
+          foodEntry('dau_oliu', 3, 'Dầu oliu Olivolà tráng chảo (3ml)'),
+          foodEntry('khoai_tay', 170, 'Khoai tây hấp áp chảo nhẹ (170g)'),
+          foodEntry('oi', 140, 'Ổi tươi tráng miệng (140g phần ăn)')
         ]
       },
-      WEEKEND_SNACK,
       {
-        type: 'Tối', title: 'Ức gà, đậu hũ & khoai tây bi nướng NCKD', method: 'NCKD + Hấp', imgKey: 'chicken',
+        type: 'Trưa', title: 'Bún bò xào Nam Bộ rau sống & mắm chua ngọt', method: 'Xào nhanh + Trộn bún', imgKey: 'beef',
         items: [
-          { name: 'Phi lê ức gà Japfa nướng NCKD (125g sống)', kcal: 150, p: 29.0, c: 0.0, f: 3.2 },
-          { name: 'Đậu hũ ta Vị Nguyên nướng NCKD (140g)', kcal: 118, p: 12.6, c: 2.8, f: 6.7 },
-          { name: 'Khoai tây bi hấp / nướng (150g chín)', kcal: 116, p: 3.0, c: 26.0, f: 0.2 },
-          { name: 'Bông cải xanh hấp (120g)', kcal: 41, p: 3.4, c: 8.0, f: 0.4 },
-          { name: 'Dầu ô liu xịt nướng (5ml)', kcal: 45, p: 0.0, c: 0.0, f: 5.0 }
+          foodEntry('dui_bo', 200, 'Thịt đùi bò nạc ướp dầu hào xào sả tỏi (200g)'),
+          foodEntry('dau_hao', 10, 'Dầu hào Maggi ướp bò (10g)'),
+          foodEntry('dau_oliu', 4, 'Dầu oliu Olivolà xào lửa lớn (4ml)'),
+          foodEntry('bun_tuoi', 130, 'Bún tươi sợi nhỏ Ba Khánh (130g)'),
+          foodEntry('xa_lach', 75, 'Rau xà lách cắt nhỏ (75g)'),
+          foodEntry('dua_leo', 100, 'Dưa leo thái sợi giòn (100g)'),
+          foodEntry('mam_chua_ngot', 25, 'Nước mắm chua ngọt chan bún (25ml)')
+        ]
+      },
+      {
+        type: 'Phụ', title: 'Sữa chua không đường & hạt bí xanh', method: 'Ăn liền', imgKey: 'yogurt_snack',
+        items: [
+          foodEntry('sua_chua', 100, 'Sữa chua không đường Vinamilk (1 hộp 100g)'),
+          foodEntry('hat_bi', 15, 'Hạt bí xanh rang giòn bùi (15g)')
+        ]
+      },
+      {
+        type: 'Tối', title: 'Má đùi gà áp chảo dầu mè, tôm hấp tỏi & canh cải thảo', method: 'Áp chảo + Hấp + Canh', imgKey: 'chicken_thigh',
+        items: [
+          foodEntry('ma_dui_ga', 165, 'Má đùi gà bỏ da áp chảo sốt dầu hào (165g)'),
+          foodEntry('tom_the', 140, 'Tôm thẻ tươi hấp tỏi gừng ngọt thịt (140g thịt ~ 200g vỏ)'),
+          foodEntry('rau_cu_3', 150, 'Rau củ 3 loại tổng hợp xào nhẹ (150g)'),
+          foodEntry('cai_thao', 125, 'Cải thảo nấu canh thanh mát (125g)'),
+          foodEntry('dau_hao', 12, 'Dầu hào Maggi (12g)'),
+          foodEntry('dau_me', 3, 'Dầu mè Meizan thơm béo (3ml)'),
+          foodEntry('khoai_tay', 160, 'Khoai tây hấp mềm (160g)')
         ]
       }
     ]
   },
   {
-    id: 'CN', label: 'Chủ nhật', short: 'CN', tag: 'Phục hồi trọn vẹn',
+    id: 'CN', label: 'Chủ nhật', short: 'CN', tag: 'Bún gà xé & Sườn cuốn bánh tráng',
     meals: [
       {
-        type: 'Sáng', title: 'Trứng ốp la, sandwich gạo lứt & ổi', method: 'Chảo không dầu', imgKey: 'toast',
+        type: 'Sáng', title: 'Bún ức gà xé cải thảo hành lá & trứng chần', method: 'Nấu nước dùng 12\'', imgKey: 'chicken',
         items: [
-          { name: '2 quả trứng gà ốp la (chảo không dầu)', kcal: 143, p: 12.6, c: 1.2, f: 9.5 },
-          { name: '2 lát sandwich khoai tây gạo lứt Momiji (~75g)', kcal: 165, p: 5.5, c: 31.0, f: 2.0 },
-          { name: '1/2 trái ổi Đài Loan (~140g)', kcal: 88, p: 3.2, c: 18.5, f: 1.0 },
-          { name: '200ml sữa đậu nành Fami hộp 1L', kcal: 96, p: 6.2, c: 10.6, f: 3.2 }
+          foodEntry('bun_tuoi', 90, 'Bún tươi sợi nhỏ Ba Khánh (90g)'),
+          foodEntry('uc_ga', 125, 'Ức gà luộc xé sợi mềm không khô (125g)'),
+          foodEntry('trung', 3, 'Trứng gà chần nước dùng (3 quả)'),
+          foodEntry('cai_thao', 125, 'Cải thảo nấu ngọt nước dùng (125g)'),
+          foodEntry('hanh_la', 10, 'Hành lá thả tô bún nóng (10g)'),
+          foodEntry('nuoc_tuong', 10, 'Nước tương Nhị Ca nêm (10ml)'),
+          foodEntry('sua_chua', 100, 'Sữa chua không đường Vinamilk (1 hộp 100g)')
         ]
       },
       {
-        type: 'Trưa', title: 'Má đùi gà nướng NCKD, khoai tây bi & bông cải', method: 'NCKD + Hấp', imgKey: 'chicken_thigh',
+        type: 'Trưa', title: 'Sườn cốt lết nướng cuốn bánh tráng mè đen chấm mắm', method: 'NCKD / Áp chảo + Cuốn', imgKey: 'pork',
         items: [
-          { name: 'Phi lê má đùi Japfa nướng NCKD (165g sống)', kcal: 205, p: 32.5, c: 0.0, f: 7.5 },
-          { name: 'Khoai tây bi nướng NCKD (150g chín)', kcal: 116, p: 3.0, c: 26.0, f: 0.2 },
-          { name: 'Bông cải xanh hấp (120g)', kcal: 41, p: 3.4, c: 8.0, f: 0.4 },
-          { name: '1 hộp sữa chua không đường (100g)', kcal: 62, p: 3.8, c: 4.5, f: 3.2 }
+          foodEntry('suon_cot_let', 150, 'Sườn cốt lết nướng sốt tương ớt dầu hào cắt lát (150g)'),
+          foodEntry('dau_hao', 10, 'Dầu hào Maggi ướp sườn (10g)'),
+          foodEntry('tuong_ot', 8, 'Tương ớt Nam Dương phết nướng (8g)'),
+          foodEntry('banh_trang', 35, 'Bánh tráng cuốn mè đen Phương Nguyên (35g)'),
+          foodEntry('bun_tuoi', 80, 'Bún tươi sợi nhỏ Ba Khánh cuốn kèm (80g)'),
+          foodEntry('xa_lach', 75, 'Rau xà lách tươi (75g)'),
+          foodEntry('dua_leo', 100, 'Dưa leo thái thanh (100g)'),
+          foodEntry('mam_chua_ngot', 25, 'Nước mắm chua ngọt chấm cuốn (25ml)')
         ]
       },
-      WEEKEND_SNACK,
       {
-        type: 'Tối', title: 'Ức gà, đậu hũ, hạt bí xanh & Fami', method: 'NCKD + Hấp', imgKey: 'chicken',
+        type: 'Phụ', title: 'Ổi tươi & hạt bí xanh rang', method: 'Ăn liền', imgKey: 'yogurt_snack',
         items: [
-          { name: 'Phi lê ức gà Japfa nướng NCKD (125g sống)', kcal: 150, p: 29.0, c: 0.0, f: 3.2 },
-          { name: 'Đậu hũ ta Vị Nguyên nướng NCKD (140g)', kcal: 118, p: 12.6, c: 2.8, f: 6.7 },
-          { name: 'Khoai lang mật hấp (100g chín)', kcal: 86, p: 1.6, c: 20.0, f: 0.1 },
-          { name: 'Cải thìa hấp (120g)', kcal: 16, p: 1.8, c: 2.6, f: 0.2 },
-          { name: 'Dầu ô liu xịt nướng (5ml)', kcal: 45, p: 0.0, c: 0.0, f: 5.0 },
-          { name: '200ml sữa đậu nành Fami Canxi hộp 1L', kcal: 96, p: 6.2, c: 10.6, f: 3.2 },
-          { name: 'Hạt bí xanh rang (15g)', kcal: 84, p: 4.5, c: 1.6, f: 7.4 }
+          foodEntry('oi', 140, 'Ổi tươi giòn ngọt (140g phần ăn)'),
+          foodEntry('hat_bi', 15, 'Hạt bí xanh rang không muối (15g)')
+        ]
+      },
+      {
+        type: 'Tối', title: 'Má đùi gà rim tiêu, rau củ 3 loại & súp lơ đậu que', method: 'Rim chảo + Luộc', imgKey: 'chicken_thigh',
+        items: [
+          foodEntry('ma_dui_ga', 165, 'Má đùi gà bỏ da rim tiêu dầu hào (165g)'),
+          foodEntry('dau_hao', 12, 'Dầu hào Maggi rim sánh (12g)'),
+          foodEntry('dau_oliu', 3, 'Dầu oliu Olivolà (3ml)'),
+          foodEntry('rau_cu_3', 150, 'Rau củ 3 loại xào nhẹ nước lọc (150g)'),
+          foodEntry('sup_lo', 125, 'Súp lơ xanh luộc chấm nước rim (125g)'),
+          foodEntry('dau_que', 125, 'Đậu que luộc giòn (125g)'),
+          foodEntry('com_st25', 70, 'Cơm trắng ST25 (70g chín)')
         ]
       }
     ]
@@ -582,40 +710,40 @@ const MEAL_PLAN = [
 
 const PREP_STEPS = [
   {
-    id: 's1', time: 'Phút 0–15', title: 'Mua sắm gọn theo 2 đợt trong tuần',
+    id: 's1', time: 'Phút 0–15', title: 'Đi chợ gọn theo 2 đợt khớp nguyên pack siêu thị',
     bullets: [
-      'Siêu thị: gom rau củ, 5 hộp đậu hũ, trứng, khoai, ổi, sữa Fami 1L và các bịch sữa phụ.',
-      'Kingfoodmart: mua thịt gà, heo, cá basa theo 2 đợt (T2–T4, T5–CN). Riêng gói cá saba Na Uy Ocean Gift 250g đông lạnh mua 1 lần Đợt 1.',
-      'Chợ: mua 200g tôm thẻ tươi chiều T5 cho bữa tối.'
+      'Đợt 1 (T2–T4): mua trọn các khay thịt/cá dùng cả tuần (ức gà 500g, má đùi 500g, thăn lợn 400g, cá saba 250g, cá basa 300g), 1 khay bò 200g, 200g tôm chợ, 1 vỉ trứng, 1 gói bún 300g, rau xanh, sữa chua lốc 4 hộp & 3 bịch sữa socola.',
+      'Đợt 2 (T5–CN): hệ thống tự trừ toàn bộ phần dư từ Đợt 1 — chỉ cần mua thêm sườn cốt lết 300g, 1 hộp đậu hũ, khoai tây 500g, rau củ 3 loại, bò 200g, tôm chợ 400g, 1 vỉ trứng, 1 gói bún 300g, đậu que, ổi & 2 bịch sữa socola.',
+      'Nếu thực tế siêu thị thiếu/khác định lượng, nhấn nút bút chì Edit trên từng món để nhập đúng số lượng đã mua — tồn kho đợt sau sẽ tự tính lại.'
     ],
-    tip: 'Cá saba chia 2 phần × 125g: phần T3 hạ ngăn mát tối T2; phần T6 giữ ngăn đông, rã đông ngăn mát tối T5 hoặc ngâm nguyên túi nước lạnh 15–20\'.'
+    tip: 'Kiểm tra tủ gia vị Việt (dầu hào Maggi, nước tương Nhị Ca, dầu mè Meizan, tương ớt Nam Dương, mắm chua ngọt, bánh tráng mè đen) trong mục Kho & Giá.'
   },
   {
-    id: 's2', time: 'Phút 15–30', title: 'Hấp khoai & để nguội tạo tinh bột kháng',
+    id: 's2', time: 'Phút 15–30', title: 'Sơ chế & ướp sẵn đạm kiểu Việt cho mềm ngọt',
     bullets: [
-      'Đợt 1: rửa sạch ~500g khoai lang mật + 500g khoai tây bi (giữ nguyên vỏ tăng xơ & kali). Đợt 2 lặp lại ~500g khoai lang mật.',
-      'Hấp 20 phút, để nguội hoàn toàn rồi mới chia hộp ngăn mát.',
-      'Khi ăn quay lò vi sóng 90 giây cho ấm vừa.'
+      'Ức gà cắt lát mỏng vừa ăn, ướp nhẹ dầu hào + tiêu + tỏi băm (chia 4 túi zip × 125g) — khi xào lửa nhanh sẽ mọng nước, hoàn toàn không khô.',
+      'Má đùi gà chia 3 phần (170g, 165g, 165g) ướp dầu hào + xíu dầu mè; thịt thăn lợn cắt 100g bằm sẵn nấu bún sáng T4, 200g để nguyên khối luộc tối T4.',
+      'Cá saba chia 2 phần × 125g: phần T3 hạ ngăn mát tối T2; phần T6 giữ ngăn đông, rã đông ngăn mát tối T5.'
     ],
-    tip: 'Nấu chín rồi để nguội tạo tinh bột kháng (resistant starch) nuôi lợi khuẩn đường ruột sản sinh butyrate chống viêm.'
+    tip: 'Băm tỏi trước rồi để nghỉ 10 phút giúp kích hoạt hoạt chất allicin kháng viêm và dậy mùi thơm khi phi.'
   },
   {
-    id: 's3', time: 'Phút 30–45', title: 'Cắt bông cải & băm tỏi đúng khoa học',
+    id: 's3', time: 'Phút 30–45', title: 'Rửa rau sống & chuẩn bị rau nấu canh/xào',
     bullets: [
-      'Bông cải xanh cắt miếng vừa ăn để nghỉ 10–15 phút trước khi hấp/vi sóng (kích hoạt enzyme tạo Sulforaphane).',
-      'Đậu cove tước xơ, cải thìa tách bẹ, quay ráo nước rồi chia hộp lót khăn giấy ăn giữ giòn 3–4 ngày.',
-      'Hành lá cắt khúc cất hộp riêng; cà chua & ổi rửa để ráo.'
+      'Xà lách, dưa leo rửa sạch ngâm nước muối loãng, quay thật ráo rồi cất hộp lót khăn giấy ăn — giữ giòn 4–5 ngày cho món cuốn bánh tráng & bún bò.',
+      'Súp lơ xanh cắt miếng vừa ăn; cải thìa, cải thảo tách lá; đậu que tước xơ; hành lá cắt khúc cất hộp riêng.',
+      'Cà chua & ổi rửa sạch để ráo ngăn mát.'
     ],
-    tip: 'Khi nấu: băm tỏi đầu tiên (nghỉ 10\' kích hoạt allicin). Rau cho tô + 2 muỗng nước, đậy nắp vi sóng 3–4\' là xanh giòn.'
+    tip: 'Súp lơ xanh cắt xong nghỉ 10–15 phút rồi chần nhanh trước khi xào dầu hào sẽ giữ màu xanh mướt và bảo toàn Sulforaphane.'
   },
   {
-    id: 's4', time: 'Phút 45–60', title: 'Chia khay thịt & xếp sữa mang đi làm',
+    id: 's4', time: 'Phút 45–60', title: 'Hấp khoai, nấu cơm ST25 & xếp sữa mang đi làm',
     bullets: [
-      'Ướp nhẹ thịt/cá Đợt 1 (tiêu, tỏi băm, ít muối). Cá saba nướng NCKD 175°C trong 10–12\' lót giấy nến (không cháy khét).',
-      'Đậu hũ ta giữ nguyên hộp ngăn mát (cần dùng mới cắt đôi 140g).',
-      'Xếp sẵn 5 bịch Fami và 5 bịch socola tiện mang theo; để riêng túi hạt bí xanh 500g và hũ cacao ở nơi khô ráo.'
+      'Hấp sẵn 500g khoai lang mật ở Đợt 1 (và 500g khoai tây ở Đợt 2), để nguội rồi chia hộp ngăn mát — sáng chỉ cần quay vi sóng 60–90 giây là mềm ấm.',
+      'Nấu cơm trắng ST25 chia sẵn hộp cho bữa trưa T2–T6 (80–120g chín/hộp) để sáng đi làm chỉ cần đóng hộp món mặn vừa nấu hoặc nấu từ tối hôm trước.',
+      'Xếp sẵn 5 bịch sữa socola 220ml cùng hũ cacao 10g/ngày mang lên công ty (uống trước 15h).'
     ],
-    tip: 'Bữa sáng ở nhà & tối CN dùng hết tròn 10 ly từ 2 hộp Fami 1L; cacao pha 10g uống trước 15h để không ảnh hưởng giấc ngủ sâu.'
+    tip: 'Khoai & cơm nấu chín để nguội rồi hâm lại giúp tạo tinh bột kháng (resistant starch) tốt cho hệ vi sinh ruột và êm bụng hơn.'
   }
 ];
 
@@ -630,9 +758,9 @@ const PROFILES = [
     water: '2,3–2,8L',
     badge: 'Cân bằng 1.0×',
     notes: [
-      'Tỷ lệ chuẩn 1.00× theo thực đơn 7 ngày (TB ~1.756 kcal / 145,9g P / 60,1g F).',
-      'Chú trọng Omega-3 (cá saba), Kẽm/Selen (bò, tôm, hạt bí), Vitamin C (ổi), Lycopene (cà chua chín) và D3 cho sức khỏe tổng thể.',
-      'Kết hợp tập kháng lực 3–4 buổi/tuần và theo dõi sức khỏe định kỳ.'
+      'Tỷ lệ chuẩn 1.00× theo thực đơn Việt 7 ngày (TB ~1.760 kcal / 144,6g P / 59,1g F).',
+      'Bỏ hoàn toàn sữa đậu nành, giảm đậu hũ còn 1 hộp/tuần giúp nhẹ bụng dễ tiêu, ưu tiên cá saba, thịt nạc, tôm tươi, trứng & rau xanh.',
+      'Kết hợp tập kháng lực 3–4 buổi/tuần và ngủ đủ 7–8 tiếng.'
     ]
   },
   {
@@ -645,9 +773,8 @@ const PROFILES = [
     water: '1,9–2,3L',
     badge: '×0.82 khẩu phần',
     notes: [
-      'Giảm cơm/khoai & khẩu phần thịt xuống ~80% nhưng GIỮ GẦN ĐỦ lượng rau xanh, ổi và cà chua chín.',
-      'Ưu tiên Sắt heme (bò) + Vitamin C (ổi/bông cải) để bù mất máu chu kỳ; tránh cắt chất béo dưới 40–45g/ngày (bảo vệ nội tiết).',
-      'Uống nhiều nước, tránh trà/cà phê đặc sát bữa ăn giàu sắt.'
+      'Giảm cơm/bún/khoai & khẩu phần thịt xuống ~80% nhưng giữ đủ rau xanh, ổi và cà chua chín.',
+      'Ưu tiên Sắt heme (bò) + Vitamin C (ổi/súp lơ) và không cắt chất béo dưới 40–45g/ngày.'
     ]
   },
   {
@@ -660,9 +787,8 @@ const PROFILES = [
     water: '2,8–3,5L',
     badge: '×1.26 khẩu phần',
     notes: [
-      'Tăng chủ yếu tinh bột tốt (cơm/khoai/trái cây) quanh buổi tập, không cần dồn đạm vượt quá 2,2g/kg cân nặng.',
-      'Bổ sung 1 bữa phụ nhẹ tinh bột dễ tiêu trước tập 60–90 phút và bữa chính 30–45g đạm sau tập.',
-      'Cân nhắc Creatine monohydrate 3–5g/ngày nếu tập kháng lực đều đặn.'
+      'Tăng chủ yếu cơm ST25, bún tươi, khoai lang/khoai tây quanh buổi tập để hồi phục glycogen.',
+      'Giữ bữa chính 30–45g đạm sau tập và có thể cân nhắc Creatine 3–5g/ngày.'
     ]
   },
   {
@@ -675,9 +801,8 @@ const PROFILES = [
     water: '1,8–2,2L',
     badge: '×0.91 khẩu phần',
     notes: [
-      'Chống mất cơ tuổi già (sarcopenia): chia đều đạm ≥25–30g mỗi bữa chính thay vì dồn hết vào tối.',
-      'Ưu tiên món mềm dễ nhai & tiêu hóa: cá saba/basa canh, trứng luộc, đậu hũ, sữa chua không đường, khoai hấp.',
-      'Theo dõi định kỳ Vitamin D3, B12, Canxi, mỡ máu & huyết áp; lưu ý bệnh nền (thận/gout/tiểu đường cần bác sĩ chỉnh).'
+      'Chia đều đạm 25–30g mỗi bữa để chống mất cơ; ưu tiên món canh nóng, cá, trứng lòng đào & sữa chua.',
+      'Giảm lượng dầu hào/nước mắm nếu cần kiểm soát huyết áp.'
     ]
   },
   {
@@ -690,58 +815,18 @@ const PROFILES = [
     water: '2,2–2,6L',
     badge: '×1.11 khẩu phần',
     notes: [
-      'KHÔNG ăn kiêng ép cân khắt khe trong giai đoạn tăng trưởng chiều cao & phát triển não bộ.',
-      'Tăng tinh bột phức, sữa/sữa chua (canxi cho xương), cá saba (DHA cho trí nhớ), trứng, bò & rau quả đa màu.',
-      'Ưu tiên ngủ đủ 8–9 tiếng/đêm và vận động ngoài trời mỗi ngày.'
+      'Không ăn kiêng ép cân trong giai đoạn tăng trưởng; tăng thêm cơm, sữa chua, cá biển & rau củ đa màu.'
     ]
   }
 ];
 
-const TIMING_STEPS = [
-  { time: '0–30\' sau dậy', title: 'Khởi động đồng hồ sinh học', bullets: ['Uống 300–400ml nước lọc ngay khi thức dậy.', 'Ra nắng sáng nhẹ 10–15\' (không qua kính) để tối tiết melatonin ngủ sâu.'] },
-  { time: 'Sáng (7h–8h30)', title: 'Mở đầu ổn định đường huyết', bullets: ['Nạp 25–35g đạm (trứng + Fami) + tinh bột chậm + ổi giàu Vitamin C.', 'Độ nhạy insulin cao nhất buổi sáng — giảm cơn thèm ngọt buổi chiều.'] },
-  { time: 'Trưa (12h–13h30)', title: 'Thứ tự ăn chống buồn ngủ', bullets: ['Ăn theo thứ tự: Rau hoặc canh trước, rồi đến đạm, cuối cùng mới ăn tinh bột (giảm đỉnh đường huyết 20–40%).', 'Đi bộ nhẹ 10–15 phút sau bữa trưa giúp tiêu hóa & kiểm soát đường máu.'] },
-  { time: 'Phụ (14h–15h)', title: 'Chốt caffeine / cacao trước 15h', bullets: ['Uống sữa + 10g cacao nguyên chất (hoặc hạt bí/ổi) trước 15h.', 'Sau 15h tránh cà phê/trà đặc/cacao để bảo vệ giấc ngủ sâu & phục hồi tế bào.'] },
-  { time: 'Quanh buổi tập', title: 'Hồi phục cơ & glycogen', bullets: ['Trước tập 60–90\': 1/2 củ khoai/ổi/sandwich nhẹ bụng.', 'Sau tập 1–2h: bữa chính giàu 30–45g đạm + tinh bột phức.'] },
-  { time: 'Tối (18h30–20h)', title: 'Nghỉ tiêu hóa 12–13h qua đêm', bullets: ['Ăn trước khi ngủ ít nhất 2,5–3 tiếng, ưu tiên cá saba/đạm nạc + rau.', 'Khoảng nghỉ 12–13h qua đêm giúp hạ đường huyết đêm & kích hoạt sửa chữa tế bào.'] }
-];
-
-const SYNERGY_CARDS = [
-  { pair: 'Cà chua chín + Chất béo tốt', tag: 'Tăng Lycopene 2–4×', desc: 'Nhiệt nấu kết hợp dầu ô liu / cá saba / đậu hũ giúp hòa tan và hấp thu tối đa lycopene bảo vệ DNA & da.' },
-  { pair: 'Ổi / Bông cải + Bò / Đậu hũ', tag: 'Tăng hấp thu Sắt', desc: 'Vitamin C chuyển sắt thực vật sang dạng dễ hấp thu. Tránh uống trà/cà phê đặc sát bữa ăn giàu sắt.' },
-  { pair: 'Bông cải cắt nghỉ 10–15\' rồi hấp ngắn', tag: 'Giữ Sulforaphane', desc: 'Cho enzyme myrosinase kịp tạo sulforaphane (kích hoạt cơ chế giải độc gan Nrf2), không luộc quá nhừ.' },
-  { pair: 'Tỏi băm nghỉ 10\' trước khi nấu', tag: 'Kích hoạt Allicin', desc: 'Băm tỏi đầu tiên trước khi ướp thịt/cá giúp tạo hợp chất lưu huỳnh kháng viêm, hỗ trợ mạch máu.' },
-  { pair: 'Cá saba NCKD 170–180°C (10–12\')', tag: 'Tránh HCAs / PAHs', desc: 'Lót giấy nến, không nướng cháy khét >200°C để giữ nguyên Omega-3 EPA/DHA và giảm hợp chất gây viêm.' },
-  { pair: 'Khoai / cơm nấu chín để nguội', tag: 'Tinh bột kháng', desc: 'Bảo quản mát tạo resistant starch nuôi lợi khuẩn sinh butyrate, bảo vệ niêm mạc ruột & đại tràng.' }
-];
-
-const CELLULAR_PILLARS = [
-  { name: 'Omega-3 EPA + DHA', src: 'Cá saba Na Uy 250g/tuần', role: 'Mềm màng tế bào, hạ viêm mạn tính, hỗ trợ tim, não, da & tinh trùng.' },
-  { name: 'Polyphenol & Flavanol', src: 'Cacao 10g, đậu nành, ổi, gia vị', role: 'Dập gốc tự do, tăng nitric oxide lưu thông máu ngoại vi.' },
-  { name: 'Carotenoid (Lycopene, Lutein)', src: 'Cà chua chín, khoai lang, trứng', role: 'Chống oxy hóa bảo vệ DNA, thị lực, da & tuyến sinh dục.' },
-  { name: 'Sulforaphane & Folate', src: 'Bông cải xanh, cải thìa', role: 'Kích hoạt enzyme giải độc pha II & hỗ trợ sửa chữa DNA.' },
-  { name: 'Chất xơ & Prebiotic', src: 'Rau, ổi, khoai cả vỏ, hạt bí, tinh bột kháng', role: 'Nuôi hệ vi sinh ruột — trụ cột miễn dịch & giảm viêm hệ thống.' }
-];
-
-const WCRF_RULES = [
-  'Duy trì cân nặng & vòng eo khỏe mạnh (giảm cytokine viêm từ mỡ nội tạng).',
-  'Tránh thịt chế biến sẵn (xúc xích, thịt nguội, giăm bông); giữ thịt đỏ vừa phải (≤350–500g chín/tuần).',
-  'Hạn chế đồ uống có đường & đồ chiên đi chiên lại (chống kháng insulin & glycation lão hóa da).',
-  'Tránh thuốc lá tuyệt đối & hạn chế rượu bia; bảo vệ da bằng kem chống nắng SPF 30–50+.',
-  'Xoay vòng theo mùa để đạt 25–30 loại thực vật/tuần (đổi chéo súp lơ/cải bó xôi/cà rốt/trái cây).',
-  'Tiêm ngừa (HPV, Viêm gan B) & tầm soát định kỳ (mỡ máu, HbA1c, men gan, thận, 25(OH)D).',
-  'Lưu ý khoa học: dinh dưỡng & lối sống giúp giảm nguy cơ bệnh mạn tính, không thay thế điều trị/tầm soát y khoa.'
-];
-
 const LIFESTYLE_HABITS = [
   { id: 'h1', title: 'Nắng sáng 10–15\' + 300ml nước sau thức dậy', desc: 'Đồng bộ nhịp sinh học & khóa giấc ngủ đêm.' },
-  { id: 'h2', title: 'Uống đủ 30–35ml nước/kg cân nặng', desc: 'Hỗ trợ thận, tiêu hóa chất xơ & thể tích tinh dịch.' },
-  { id: 'h3', title: 'Đi bộ nhẹ 10–15\' sau bữa trưa / tối', desc: 'Hạ đỉnh đường huyết & cải thiện tiêu hóa.' },
+  { id: 'h2', title: 'Uống đủ 30–35ml nước/kg cân nặng', desc: 'Hỗ trợ thận, tiêu hóa chất xơ & giảm khô miệng.' },
+  { id: 'h3', title: 'Đi bộ nhẹ 10–15\' sau bữa trưa / tối', desc: 'Hạ đỉnh đường huyết & giảm buồn ngủ văn phòng.' },
   { id: 'h4', title: 'Đứng dậy vươn vai mỗi 45–60\' ngồi máy tính', desc: 'Cắt đứt tác hại của ngồi tĩnh tại kéo dài.' },
   { id: 'h5', title: 'Kháng lực 3–4 buổi/tuần hoặc Zone 2 đủ 150\'/tuần', desc: 'Giữ khối cơ, tăng nhạy insulin & bảo vệ tim mạch.' },
-  { id: 'h6', title: 'Ngưng caffeine/cacao sau 15h & ăn tối trước ngủ ≥2,5h', desc: 'Bảo vệ giấc ngủ sâu & quá trình sửa chữa tế bào.' },
-  { id: 'h7', title: 'Ngủ 7–8 tiếng + 5\' thở chậm xả stress', desc: 'Thở hít 4s – thở 6–8s để hạ cortisol.' },
-  { id: 'h8', title: 'Vệ sinh răng miệng (chỉ nha khoa) & giữ thoáng mát vùng kín', desc: 'Giảm viêm nha chu hệ thống; nam giới tránh mặc bó/laptop trên đùi.' }
+  { id: 'h6', title: 'Ngưng caffeine/cacao sau 15h & ăn tối trước ngủ ≥2,5h', desc: 'Bảo vệ giấc ngủ sâu & quá trình phục hồi.' }
 ];
 
 const NUTRITION_ARTICLES = [
@@ -750,76 +835,72 @@ const NUTRITION_ARTICLES = [
     category: 'Chất béo thiết yếu',
     tone: 'sky',
     title: 'Omega-3 (EPA & DHA) — Dưỡng chất cho tim, não và màng tế bào',
-    lead: 'Cơ thể không tự tổng hợp đủ EPA và DHA nên cần bổ sung đều từ cá biển béo mỗi tuần. Hai axit béo này giúp giữ màng tế bào mềm dẻo, hỗ trợ trí nhớ, thị lực và làm dịu các phản ứng viêm âm ỉ.',
+    lead: 'Cơ thể không tự tổng hợp đủ EPA và DHA nên cần bổ sung đều từ cá biển béo mỗi tuần. Hai axit béo này giúp giữ màng tế bào mềm dẻo, hỗ trợ trí nhớ, thị lực và làm dịu phản ứng viêm.',
     img: MEAL_IMAGES.basa,
     benefits: ['Bảo vệ sức khỏe tim mạch & mạch máu', 'Hỗ trợ khả năng tập trung, giấc ngủ và thị lực', 'Giảm viêm nhẹ sau vận động cường độ cao'],
-    sources: ['Cá saba Na Uy', 'Cá biển béo', 'Hạt óc chó & hạt chia'],
-    tip: 'Nướng hoặc hấp ở nhiệt vừa 170–175°C trong 10–12 phút (lót giấy nến) để bảo toàn tối đa axit béo không bão hòa.'
+    sources: ['Cá saba Na Uy', 'Cá biển béo', 'Hạt bí xanh'],
+    tip: 'Áp chảo lót giấy nến ở nhiệt vừa hoặc sốt cà chua hành lá giúp giữ trọn Omega-3 mà cực kỳ đậm vị kiểu Việt.'
   },
   {
     id: 'protein',
     category: 'Nền tảng cơ bắp',
     tone: 'amber',
-    title: 'Đạm hoàn chỉnh & Axit amin thiết yếu',
-    lead: 'Đạm là vật liệu xây dựng nên cơ bắp, làn da, mái tóc, enzyme tiêu hóa và hệ miễn dịch. Kết hợp cả đạm động vật nạc lẫn đạm thực vật giúp cơ thể nhận đủ 9 axit amin thiết yếu mà vẫn nhẹ bụng.',
+    title: 'Đạm hoàn chỉnh & Cách nấu ức gà, thịt nạc không bị khô',
+    lead: 'Đạm là vật liệu xây dựng cơ bắp, enzyme tiêu hóa và miễn dịch. Thay vì nướng khô khó nuốt, thái lát mỏng xào nhanh với chút dầu hào, làm món cuốn bánh tráng hoặc nấu bún nước dùng giúp đạm nạc mềm ngọt dễ ăn hơn rất nhiều.',
     img: MEAL_IMAGES.chicken,
-    benefits: ['Tái tạo mô cơ và duy trì trao đổi chất khỏe mạnh', 'Tạo cảm giác no lâu, ổn định năng lượng giữa các bữa', 'Cung cấp nguyên liệu tổng hợp kháng thể & hormone'],
-    sources: ['Ức & má đùi gà', 'Trứng gà', 'Cá phi lê', 'Đậu hũ & Sữa đậu nành'],
-    tip: 'Chia đều khoảng 25–35g đạm ở mỗi bữa sáng, trưa, tối giúp cơ thể hấp thu và tổng hợp hiệu quả hơn so với dồn vào một bữa.'
+    benefits: ['Tái tạo mô cơ và duy trì trao đổi chất khỏe mạnh', 'Tạo cảm giác no lâu mà vẫn êm bụng, dễ tiêu', 'Hấp thu hiệu quả khi chia đều 30–45g đạm mỗi bữa chính'],
+    sources: ['Ức & má đùi gà', 'Thịt thăn lợn & sườn cốt lết', 'Bò nạc & tôm tươi', 'Trứng gà'],
+    tip: 'Ướp ức gà thái lát với 1 muỗng dầu hào + tiêu tỏi trước 10 phút rồi xào lửa lớn 2–3 phút sẽ mềm bóng không hề bở khô.'
   },
   {
     id: 'minerals',
     category: 'Khoáng chất vi lượng',
     tone: 'rose',
-    title: 'Kẽm, Sắt Heme, Selen & Magie',
-    lead: 'Bộ tứ khoáng chất dù chỉ cần một lượng nhỏ mỗi ngày nhưng giữ vai trò then chốt trong quá trình vận chuyển oxy, củng cố hàng rào miễn dịch, cân bằng tuyến giáp và thư giãn thần kinh.',
+    title: 'Kẽm, Sắt Heme, Selen & Magie từ bữa cơm Việt',
+    lead: 'Bộ tứ khoáng chất giữ vai trò then chốt trong vận chuyển oxy, miễn dịch, phục hồi thể lực và chất lượng giấc ngủ sâu — đều có dồi dào trong thịt bò xào, tôm tươi, cá saba và hạt bí xanh.',
     img: MEAL_IMAGES.beef,
-    benefits: ['Tái tạo tế bào máu khỏe mạnh, giảm mệt mỏi', 'Hỗ trợ phục hồi tế bào và đề kháng tự nhiên', 'Thư giãn cơ bắp, cải thiện chất lượng giấc ngủ sâu'],
-    sources: ['Thịt bò nạc', 'Tôm tươi', 'Hạt bí xanh', 'Cacao nguyên chất'],
-    tip: 'Ăn thực phẩm giàu sắt cùng trái cây giàu Vitamin C để tăng hấp thu sắt; tránh uống trà hoặc cà phê đặc sát giờ ăn.'
+    benefits: ['Tái tạo tế bào máu khỏe mạnh, giảm mệt mỏi văn phòng', 'Hỗ trợ phục hồi tế bào và sức khỏe sinh lý tự nhiên', 'Thư giãn cơ bắp, cải thiện chất lượng giấc ngủ'],
+    sources: ['Thịt đùi bò nạc', 'Tôm thẻ tươi', 'Hạt bí xanh rang', 'Bột cacao nguyên chất'],
+    tip: 'Kết hợp bò/tôm cùng ổi hoặc súp lơ xanh giàu Vitamin C giúp tăng khả năng hấp thu sắt hiệu quả.'
   },
   {
     id: 'antioxidants',
     category: 'Chống oxy hóa',
     tone: 'emerald',
-    title: 'Vitamin C, Lycopene & Sulforaphane',
-    lead: 'Rau củ và trái cây đa sắc màu chứa kho dưỡng chất thực vật (phytonutrients) giúp trung hòa gốc tự do hằng ngày, hỗ trợ tổng hợp collagen và kích hoạt cơ chế thanh lọc tự nhiên của cơ thể.',
+    title: 'Vitamin C, Lycopene & Sulforaphane trong rau củ quen thuộc',
+    lead: 'Cà chua nấu sốt/canh, súp lơ xanh xào giòn, cải thảo, cải thìa và ổi tươi cung cấp nguồn chất chống oxy hóa bền bỉ mỗi ngày với chi phí siêu thị rất hợp lý.',
     img: MEAL_IMAGES.potato,
-    benefits: ['Hỗ trợ làn da sáng khỏe và độ đàn hồi tự nhiên', 'Kích hoạt enzyme bảo vệ tế bào trước stress oxy hóa', 'Tăng sức đề kháng trước thay đổi thời tiết'],
-    sources: ['Ổi tươi', 'Bông cải xanh', 'Cà chua chín', 'Khoai lang mật'],
-    tip: 'Nấu chín cà chua với chút dầu ô liu giúp tăng hấp thu Lycopene 2–4 lần; bông cải cắt xong nghỉ 10 phút rồi hấp nhanh 3–4 phút.'
+    benefits: ['Hỗ trợ tổng hợp collagen & làn da khỏe mạnh', 'Kích hoạt enzyme bảo vệ tế bào trước stress oxy hóa', 'Tăng sức đề kháng tự nhiên hằng ngày'],
+    sources: ['Ổi tươi', 'Súp lơ xanh', 'Cà chua chín', 'Cải thìa & Cải thảo'],
+    tip: 'Nấu chín cà chua với dầu oliu (như sốt cá saba, bún tôm cà chua) giúp tăng hấp thu Lycopene 2–4 lần.'
   },
   {
     id: 'gut',
-    category: 'Hệ vi sinh ruột',
+    category: 'Hệ tiêu hóa nhẹ bụng',
     tone: 'purple',
-    title: 'Chất xơ, Lợi khuẩn & Tinh bột kháng',
-    lead: 'Đường ruột là nơi cư trú của hơn 70% tế bào miễn dịch. Nuôi dưỡng hệ vi sinh bằng chất xơ đa dạng, thực phẩm lên men tự nhiên và tinh bột kháng giúp tiêu hóa nhẹ nhàng và ổn định đường huyết.',
+    title: 'Lợi khuẩn, Chất xơ tươi & Mẹo chọn đạm dễ tiêu',
+    lead: 'Giảm các thực phẩm dễ gây đầy hơi (như sữa đậu nành hay ăn quá nhiều đậu hũ), thay bằng sữa chua không đường, canh rau nóng, rau sống cuốn bánh tráng và khoai hấp để nguội giúp bụng nhẹ nhàng cả ngày.',
     img: MEAL_IMAGES.yogurt_snack,
-    benefits: ['Duy trì nhu động ruột êm ái và hấp thu dinh dưỡng tốt', 'Hạn chế tăng vọt đường huyết và cảm giác buồn ngủ sau ăn', 'Sản sinh axit béo chuỗi ngắn nuôi niêm mạc đại tràng'],
-    sources: ['Sữa chua không đường', 'Khoai hấp để nguội', 'Đậu cove & Cải thìa', 'Bánh mì gạo lứt'],
-    tip: 'Khoai lang hoặc khoai tây hấp chín rồi để nguội tự nhiên giúp hình thành tinh bột kháng — nguồn thức ăn yêu thích của lợi khuẩn.'
+    benefits: ['Duy trì hệ vi sinh ruột khỏe mạnh & tiêu hóa êm ái', 'Giảm cảm giác nặng bụng, buồn ngủ sau bữa trưa công sở', 'Ổn định đường huyết nhờ ăn rau/canh trước tinh bột'],
+    sources: ['Sữa chua không đường', 'Khoai lang & khoai tây hấp', 'Rau xà lách & Dưa leo', 'Đậu que & Cải thảo'],
+    tip: 'Ăn rau hoặc húp canh trước rồi mới ăn thịt và cơm/bún giúp giảm đỉnh đường huyết sau ăn 20–40%.'
   },
   {
     id: 'neuro_bone',
-    category: 'Trí não & Xương khớp',
+    category: 'Năng lượng & Tỉnh táo',
     tone: 'orange',
-    title: 'Choline, Canxi, Vitamin D & Flavanol',
-    lead: 'Bên cạnh năng lượng hằng ngày, não bộ và hệ xương cần nguồn dưỡng chất bền bỉ để duy trì sự minh mẫn, tuần hoàn máu ngoại vi và mật độ xương chắc khỏe theo năm tháng.',
-    img: MEAL_IMAGES.toast,
-    benefits: ['Hỗ trợ dẫn truyền thần kinh và trí nhớ linh hoạt', 'Củng cố cấu trúc xương, răng và khả năng co giãn cơ', 'Thúc đẩy tuần hoàn máu nhờ hợp chất Flavanol tự nhiên'],
-    sources: ['Lòng đỏ trứng', 'Sữa giàu Canxi', 'Bột cacao không đường', 'Cá biển'],
-    tip: 'Thưởng thức cacao nguyên chất trước 15h chiều để tận hưởng sự tỉnh táo tự nhiên mà không làm gián đoạn giấc ngủ tối.'
+    title: 'Choline, Flavanol & Nhịp sinh học dân văn phòng',
+    lead: 'Trứng lòng đào giàu Choline cho trí nhớ, kết hợp ly sữa socola pha 10g bột cacao nguyên chất trước 15h chiều giúp giữ sự tỉnh táo tự nhiên mà không phá vỡ giấc ngủ đêm.',
+    img: MEAL_IMAGES.cacao,
+    benefits: ['Hỗ trợ dẫn truyền thần kinh và tập trung làm việc', 'Thúc đẩy tuần hoàn máu nhờ hợp chất Flavanol từ cacao', 'Bảo vệ giấc ngủ sâu nhờ cắt caffeine/cacao sau 15h'],
+    sources: ['Lòng đỏ trứng gà', 'Bột cacao nguyên chất', 'Sữa tươi Vinamilk', 'Cá saba Na Uy'],
+    tip: 'Dùng bữa phụ sữa cacao trước 15h chiều và kết thúc bữa tối trước giờ ngủ ít nhất 2,5 tiếng.'
   }
 ];
 
 const SUPPLEMENT_ROWS = [
-  { name: 'Vitamin D3', verdict: 'Nên cân nhắc', tone: 'emerald', note: 'Dân văn phòng ít nắng khó đủ từ thức ăn. Gợi ý 1.000–2.000 IU/ngày (xét nghiệm 25(OH)D trước).' },
-  { name: 'Creatine Mono', verdict: 'Đáng nếu tập gym', tone: 'emerald', note: '3–5g/ngày cực rẻ, bằng chứng tăng cơ & sức bền mạnh nhất (đồ ăn khó đạt 5g).' },
-  { name: 'Omega-3 viên', verdict: 'Tùy chọn', tone: 'sky', note: 'Đã có cá saba 250g/tuần làm nền (~850mg EPA+DHA/ngày). Chỉ uống thêm loại đạt chuẩn (IFOS/rTG) nếu bỏ cá.' },
-  { name: 'Magiê Glycinate', verdict: 'Tùy chọn', tone: 'sky', note: '200–300mg trước ngủ nếu khó ngủ sâu, hay chuột rút hoặc tập nặng.' },
-  { name: 'Kẽm (Zinc)', verdict: 'Cẩn trọng liều', tone: 'amber', note: 'Bò + tôm + trứng + hạt bí đã ~10–13mg/ngày. Chỉ bổ sung ngắn hạn 10–15mg/ngày sau ăn; tránh >40mg (thiếu đồng).' },
-  { name: 'Selen', verdict: 'Không cần mua', tone: 'rose', note: 'Cá saba + tôm + trứng đã dư nhu cầu 55 µg/ngày. Viên dễ quá liều (UL 400 µg/ngày).' },
-  { name: 'Vit C / Lycopene', verdict: 'Ưu tiên đồ ăn', tone: 'rose', note: 'Ổi 13k/kg & cà chua chín rẻ hơn viên, lại kèm chất xơ & polyphenol.' },
-  { name: 'CoQ10', verdict: 'Hỏi bác sĩ', tone: 'neutral', note: 'Khá đắt, chỉ dùng theo tư vấn bác sĩ Nam học / Tim mạch (không tự uống kéo dài).' }
+  { name: 'Vitamin D3', verdict: 'Nên cân nhắc', tone: 'emerald', note: 'Dân văn phòng ít nắng khó đủ từ thức ăn. Gợi ý 1.000–2.000 IU/ngày (nên xét nghiệm 25(OH)D trước).' },
+  { name: 'Creatine Mono', verdict: 'Đáng nếu tập gym', tone: 'emerald', note: '3–5g/ngày kinh tế, bằng chứng tăng cơ & sức bền rõ ràng nhất.' },
+  { name: 'Omega-3 viên', verdict: 'Tùy chọn', tone: 'sky', note: 'Đã có cá saba 250g/tuần làm nền. Chỉ cần uống thêm nếu tuần đó bỏ cá.' },
+  { name: 'Magiê Glycinate', verdict: 'Tùy chọn', tone: 'sky', note: '200–300mg trước ngủ nếu khó ngủ sâu, hay chuột rút hoặc tập nặng.' }
 ];

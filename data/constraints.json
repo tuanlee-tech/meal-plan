@@ -2,76 +2,72 @@
   "user_profile": {
     "age": 29,
     "gender": "male",
-    "lifestyle": "Nhân viên văn phòng, ngồi nhiều, độc thân",
+    "lifestyle": "Nhân viên văn phòng, ngồi nhiều, độc thân; ăn sáng & tối tại nhà, trưa T2–T6 mang cơm đi làm",
     "location": "Bình Tân, TP.HCM, Việt Nam",
     "primary_goals": [
       "Giảm mỡ, tăng cơ (Body Recomposition)",
-      "Sức khỏe tế bào, dưỡng nhan & giảm nguy cơ bệnh mạn tính / ung thư lâu dài",
-      "Hỗ trợ sức khỏe sinh sản nam giới (giãn tĩnh mạch tinh trái 2.3mm, thể tích & di động tinh dịch chưa cao)"
+      "Sức khỏe tế bào, dưỡng nhan & giảm nguy cơ bệnh mạn tính lâu dài",
+      "Hỗ trợ sức khỏe sinh sản nam giới & tiêu hóa nhẹ nhàng (bỏ sữa đậu nành, giảm tối đa đậu hũ)"
     ],
-    "ecosystem_scope": "Nền tảng dinh dưỡng & lối sống 360° thích ứng cho mọi giới tính và lứa tuổi (nam, nữ, vận động nhiều, trung niên 50+, thanh thiếu niên) qua hệ số khẩu phần & lưu ý an toàn theo nhóm."
+    "ecosystem_scope": "Nền tảng dinh dưỡng & đi chợ thông minh kiểu Việt Nam (v7): kho thực phẩm đo thực tế, thực đơn nấu kiểu Việt đậm đà dễ ăn, động cơ tồn kho pack siêu thị cho cả 2 đợt và Theo ngày, cho phép chỉnh số lượng đã mua & sửa giá kho."
   },
   "daily_macro_targets": {
     "calories_kcal": 1750,
-    "protein_g": 150,
-    "carb_g": 150,
+    "protein_g": 145,
+    "carb_g": 165,
     "fat_g": 60,
-    "meal_structure": "3 bữa chính (Sáng, Trưa, Tối) + 1 bữa phụ cố định"
+    "meal_structure": "3 bữa chính kiểu Việt (Sáng mềm nóng tại nhà, Trưa đậm đà mang đi làm, Tối đa dạng tại nhà) + 1 bữa phụ cố định"
   },
   "fixed_habits": {
     "workday_cacao_snack_mon_to_fri": {
-      "kcal": 189,
-      "protein_g": 8.8,
-      "carb_g": 27.8,
-      "fat_g": 7.1,
-      "components": "Sữa tươi socola bịch 220ml (mang đi làm) + 10g bột cacao nguyên chất (uống trước 15h để bảo vệ giấc ngủ sâu; có thể thay bằng sữa tươi không đường nếu muốn giảm đường tự do)"
+      "kcal": 209.8,
+      "protein_g": 8.6,
+      "carb_g": 26.2,
+      "fat_g": 7.8,
+      "components": "Sữa tươi Vinamilk Socola bịch 220ml + 10g bột cacao nguyên chất (uống trước 15h để bảo vệ giấc ngủ sâu)"
     },
-    "milk_packaging_rule": {
-      "home_breakfast_and_weekend": "Sữa đậu nành Fami Canxi hộp 1L (10 ly x 200ml = 7 sáng + 2 phụ cuối tuần + 1 tối CN — hết tròn 2 hộp)",
-      "office_mon_to_fri": "Sữa bịch 200ml/220ml (công ty không có tủ lạnh)"
-    }
+    "breakfast_style": "Ăn ở nhà, ưu tiên nhẹ bụng, mềm nóng, không khô khan (bún canh cà chua/cải thảo, trứng ốp la/chiên cà chua + khoai hấp + sữa chua/ổi)",
+    "lunch_style": "Trưa T2–T6 mang hộp đi làm: món mặn Việt Nam có sốt/rim/xào dầu hào + cơm trắng ST25, hâm vi sóng không bị khô"
   },
   "hard_exclusions": [
-    "Yến mạch (khó ăn — không ép ăn nếu không thích; chỉ đáng cân nhắc khi cần beta-glucan hạ LDL)",
-    "Dưa leo (mật độ dinh dưỡng thấp, ưu tiên rau họ cải/cà chua/ổi)"
+    "Yến mạch (khó ăn)",
+    "Sữa đậu nành (bỏ hoàn toàn vì khó tiêu và hạn chế đậu nành)"
   ],
+  "soft_limits": {
+    "tofu_max_boxes_per_week": 1,
+    "tofu_note": "Chỉ dùng tối đa 1 hộp đậu hũ ta Vị Nguyên 280g/tuần (2 bữa x 140g) cho các món canh đặc thù như Canh tôm đậu hũ cà chua và Canh cá basa đậu hũ cải thìa."
+  },
   "reintroduced_high_value_foods": [
-    "Cá saba Na Uy Fillet Ocean Gift gói 250g (79.900đ tại Kingfoodmart) — bắt buộc 2 bữa/tuần (125g/bữa) để cung cấp Omega-3 EPA+DHA, Vitamin D, Selen, B12",
-    "Hạt bí xanh rang không muối (mua túi lớn 500g để tủ khô, dùng 15g/lần) — bổ sung Magiê, Kẽm, Vitamin E"
+    "Cá saba Na Uy phi lê Ocean Gift gói 250g — bắt buộc 2 bữa/tuần (125g/bữa) cung cấp Omega-3 EPA+DHA, Vitamin D, Selen, B12",
+    "Cá basa phi lê VietGAP vỉ 300g — nấu canh cải thìa/cà chua đi kèm cá saba (2 bữa x 150g)",
+    "Sữa chua không đường Vinamilk lốc 4 hộp 100g — hỗ trợ tiêu hóa và lợi khuẩn",
+    "Hạt bí xanh rang không muối — giàu Magiê, Kẽm, Vitamin E"
   ],
   "pantry_staples_excluded_from_weekly_cart": [
-    "Gạo trắng / gạo lứt",
-    "Bột cacao nguyên chất (không đường)",
-    "Hạt bí xanh rang không muối (túi 500g dùng dần)",
-    "Dầu ô liu extra virgin, muối, tiêu, tỏi, chanh, gia vị cơ bản"
+    "Gạo trắng ST25",
+    "Bột cacao nguyên chất không đường",
+    "Hạt bí xanh rang không muối",
+    "Bánh tráng cuốn mè đen Phương Nguyên (mua gói dùng nhiều tuần)",
+    "Dầu oliu Olivolà, Dầu mè Meizan, Dầu hào Maggi, Nước tương Nhị Ca, Tương ớt Nam Dương, Xốt mayonnaise dịu ngọt, Nước mắm chua ngọt"
   ],
   "portion_and_cooking_rules": {
     "chicken_breast_max_per_meal_g": 150,
     "chicken_breast_sweet_spot_g": 125,
     "saba_per_week_g": 250,
     "basa_per_week_g": 300,
-    "carb_split_preference": "Chia cân bằng giữa khoai lang mật, khoai tây bi, cơm và sandwich gạo lứt",
     "preferred_cooking_methods": [
-      "Nồi chiên không dầu (NCKD) 170–180°C không cháy khét",
-      "Hấp / chần ngắn",
-      "Lò vi sóng có nắp (giữ Vitamin C & chất chống oxy hóa)",
-      "Chảo chống dính ít/không dầu",
-      "Nấu canh nhanh (canh cá basa cải thìa cà chua)"
+      "Xào nhanh ít dầu oliu + dầu hào Maggi + tỏi",
+      "Áp chảo / rim tiêu / sốt cà chua hành lá",
+      "Nấu canh Việt nóng hổi (canh cá basa cải thìa, canh tôm đậu hũ cà chua, bún canh thịt bằm/gà xé)",
+      "Cuốn bánh tráng mè đen với rau xà lách, dưa leo, bún tươi chấm mắm chua ngọt",
+      "Hấp / luộc giữ vị ngọt tự nhiên"
     ],
-    "zero_waste_rule": "Định lượng bữa ăn phải khớp trọn khay/gói bán lẻ thực tế (chấp nhận mua theo pack tại KFM & siêu thị giá rẻ, không cần tách đi thêm siêu thị khác như AEON)."
-  },
-  "store_routing_strategy": {
-    "kfm": "Kingfoodmart (đối diện nhà) — Mua thịt gà, thăn chuột heo, cá saba Na Uy Ocean Gift 250g (79.9k, rẻ hơn AEON OG Blue 85k), cá basa VietGAP 300g, cải thìa, sandwich theo 2 đợt/tuần (riêng cá saba đông lạnh mua 1 gói Đợt 1).",
-    "supermarket": "Siêu thị giá rẻ (tham chiếu bill Bách Hóa Xanh) — Mua rau củ, đùi bò, 5 hộp đậu hũ, khoai, ổi, hành lá, trứng, sữa hộp 1L & sữa bịch.",
-    "market": "Chợ truyền thống — Mua tôm thẻ tươi nguyên vỏ ngay ngày T5 (20.000đ/100g)."
+    "zero_waste_rule": "Định lượng bữa ăn khớp trọn pack/khay bán lẻ siêu thị. Ở chế độ 2 đợt (T2–T4 và T5–CN), hệ thống mua nguyên pack ở Đợt 1 và chỉ trừ tồn kho sang Đợt 2 sau khi người dùng đánh dấu đã mua (hoặc nhập số lượng thực tế đã mua) ở Đợt 1."
   },
   "ui_ux_preferences": [
-    "Tối ưu mobile-first (xem 1 tay khi đi siêu thị)",
-    "Không dùng chữ 'BHX' làm tiêu đề chung của app — dùng 'Đi chợ siêu thị'",
-    "Mỗi dòng trong card phải tách bullet rõ ràng, không viết dính liền",
-    "Tách riêng 4 cột Kcal / P / C / F và có tổng từng ngày + trung bình tuần",
-    "Chạm vào thẻ món ăn mở modal xem bảng Macro chi tiết từng thực phẩm",
-    "Giỏ hàng hỗ trợ lọc: Cả tuần / 2 lần tuần (Đợt 1 T2–T4, Đợt 2 T5–CN) / Theo ngày, lọc theo nơi mua, và tự tính tổng tiền dự tính + đã bỏ giỏ",
-    "Tab Cẩm nang (Hệ sinh thái) có Bộ chọn chân dung đa giới tính/lứa tuổi, Nutrient Timing, Ma trận kết hợp chế biến, Trụ cột tế bào & Checklist lối sống 360°"
+    "Tối ưu mobile-first 4 tab dưới cùng (Đi chợ, Thực đơn, Sơ chế, Cẩm nang)",
+    "Nút 'Kho & Giá' ngay trên tab Đi chợ để xem toàn bộ 36 thực phẩm đã đo và chỉnh sửa giá pack, kích thước pack, nơi mua (lưu localStorage, giữ nguyên khi đặt lại tuần mới)",
+    "Chế độ 2 đợt và Theo ngày dùng chung động cơ tồn kho pack siêu thị: món đã đủ từ Đợt 1/ngày trước tự chuyển xuống mục 'Đã có sẵn (0đ)'",
+    "Nút Edit (bút chì) trên từng món đi chợ ở mọi chế độ (Cả tuần / 2 đợt / Theo ngày) cho phép nhập số lượng thực tế đã mua theo đơn vị (g, ml, quả, bịch, hộp...) kèm nút +/- theo pack và ô tùy chọn sửa tiền thực trả; khi lưu > 0 tự đánh dấu đã mua và cập nhật tồn kho các ngày/đợt sau"
   ]
 }

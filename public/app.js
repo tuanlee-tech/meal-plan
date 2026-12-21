@@ -1,11 +1,18 @@
-/* Editorial iOS Bento Mobile PWA Interaction Engine */
-const STORAGE_KEY = 'meal_plan_vn_v6';
-const PREV_STORAGE_KEY = 'meal_plan_vn_v5';
+/* Editorial iOS Bento Mobile PWA Interaction Engine (v7 — Kho & Giá + 2-Trip Container Engine + Edit Qty) */
+const STORAGE_KEY = 'meal_plan_vn_v7';
+const PREV_STORAGE_KEY = 'meal_plan_vn_v6';
 const TAB_INDEX = { shop: 0, menu: 1, prep: 2, guide: 3 };
+
+const TRIP_PERIODS = [
+  { id: 'trip1', label: 'Đợt 1', fullLabel: 'Đợt 1 (T2 – T4)', days: ['T2', 'T3', 'T4'] },
+  { id: 'trip2', label: 'Đợt 2', fullLabel: 'Đợt 2 (T5 – CN)', days: ['T5', 'T6', 'T7', 'CN'] }
+];
+
+const DAY_PERIODS = DAY_IDS.map((d) => ({ id: d, label: d, fullLabel: `Ngày ${d}`, days: [d] }));
 
 let state = {
   activeTab: 'shop',
-  shopMode: 'week',          // 'week' | 'trip1' | 'trip2' | 'day'
+  shopMode: 'trip1',         // 'week' | 'trip1' | 'trip2' | 'day'
   shopDay: 'T2',             // 'T2'..'CN'
   showInStock: true,
   storeFilter: 'all',
@@ -13,6 +20,11 @@ let state = {
   hideChecked: false,
   searchQuery: '',
   checkedShop: {},
+  purchasedOverrides: {},    // { [checkKey]: { qty: number, price: number | null } }
+  catalogOverrides: {},      // { [foodId]: { packPrice, packSize, packLabel, store } }
+  catalogFilter: 'Tất cả',
+  catalogSearch: '',
+  editingCatalogId: null,
   activeDay: 'T2',
   showWeekTable: false,
   checkedPrep: {},
@@ -26,10 +38,19 @@ let state = {
 try {
   const saved = localStorage.getItem(STORAGE_KEY);
   if (saved) {
-    state = { ...state, ...JSON.parse(saved) };
+    state = { ...state, ...JSON.parse(saved), editingCatalogId: null };
   } else {
     const prev = localStorage.getItem(PREV_STORAGE_KEY);
-    if (prev) state = { ...state, ...JSON.parse(prev) };
+    if (prev) {
+      const parsed = JSON.parse(prev);
+      state = {
+        ...state,
+        darkMode: typeof parsed.darkMode === 'boolean' ? parsed.darkMode : null,
+        activeTab: ['shop', 'menu', 'prep', 'guide'].includes(parsed.activeTab) ? parsed.activeTab : 'shop',
+        activeDay: DAY_IDS.includes(parsed.activeDay) ? parsed.activeDay : 'T2',
+        dismissedSwipeTip: !!parsed.dismissedSwipeTip
+      };
+    }
   }
 } catch (e) {}
 
@@ -56,7 +77,10 @@ function applyTheme() {
 }
 
 function saveState() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  try {
+    const persist = { ...state, editingCatalogId: null };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(persist));
+  } catch (e) {}
 }
 
 function reduceMotion() {
@@ -92,13 +116,57 @@ function fmtQty(amount, unit) {
   return `${fmtNum(amount)}${noSpace ? '' : ' '}${unit}`;
 }
 
+function formatPackQty(packs, packLabel) {
+  if (packs <= 0) return '0';
+  if (packs === 1) return packLabel;
+  return `${packs} x ${packLabel.replace(/^1\s+/, '')}`;
+}
+
+/* ==========================================================================
+   Task 1 & 2: Effective Food Warehouse + Catalog Price/Pack Overrides
+   ========================================================================== */
+function getEffectiveFood(food) {
+  const ov = state.catalogOverrides?.[food.id];
+  if (!ov) return { ...food, isOverridden: false };
+  return {
+    ...food,
+    packPrice: ov.packPrice != null ? ov.packPrice : food.packPrice,
+    packSize: ov.packSize != null && ov.packSize > 0 ? ov.packSize : food.packSize,
+    packLabel: ov.packLabel ? ov.packLabel : food.packLabel,
+    store: ov.store ? ov.store : food.store,
+    isOverridden: true
+  };
+}
+
+function getEffectiveShopItem(item) {
+  const ov = item.foodId ? state.catalogOverrides?.[item.foodId] : null;
+  const packSize = ov && ov.packSize > 0 ? ov.packSize : item.packSize;
+  const packPrice = ov && ov.packPrice != null ? ov.packPrice : item.packPrice;
+  const packLabel = ov && ov.packLabel ? ov.packLabel : item.packLabel;
+  const store = ov && ov.store && ov.store !== 'pantry' ? ov.store : item.store;
+  const totalNeed = Object.values(item.dayUsage || {}).reduce((s, v) => s + (v || 0), 0);
+  const weekPacks = totalNeed > 0 ? Math.ceil(totalNeed / packSize) : 1;
+  return {
+    ...item,
+    store,
+    packSize,
+    packPrice,
+    packLabel,
+    week: {
+      qty: formatPackQty(weekPacks, packLabel),
+      price: weekPacks * packPrice
+    },
+    isCatalogOverridden: !!ov
+  };
+}
+
 function getActiveProfile() {
   return PROFILES.find((p) => p.id === state.activeProfile) || PROFILES[0];
 }
 
 function getMealTotals(meal) {
   return meal.items.reduce((acc, it) => ({
-    kcal: acc.kcal + it.kcal,
+    kcal: +(acc.kcal + it.kcal).toFixed(1),
     p: +(acc.p + it.p).toFixed(1),
     c: +(acc.c + it.c).toFixed(1),
     f: +(acc.f + it.f).toFixed(1)
@@ -109,7 +177,7 @@ function getDayTotals(day) {
   return day.meals.reduce((acc, m) => {
     const t = getMealTotals(m);
     return {
-      kcal: acc.kcal + t.kcal,
+      kcal: +(acc.kcal + t.kcal).toFixed(1),
       p: +(acc.p + t.p).toFixed(1),
       c: +(acc.c + t.c).toFixed(1),
       f: +(acc.f + t.f).toFixed(1)
@@ -124,7 +192,7 @@ function showToast(msg) {
   el.textContent = msg;
   el.classList.add('is-visible');
   clearTimeout(toastTimeout);
-  toastTimeout = setTimeout(() => el.classList.remove('is-visible'), 2100);
+  toastTimeout = setTimeout(() => el.classList.remove('is-visible'), 2200);
 }
 
 function announceLive(msg) {
@@ -133,107 +201,167 @@ function announceLive(msg) {
 }
 
 /* ==========================================================================
-   Real Supermarket Pack Inventory Deduction Engine ('Theo ngày')
+   Task 2: Unified Real-Pack FIFO Inventory Deduction Engine (2 đợt & Theo ngày)
    ========================================================================== */
-function computeDayInventory(targetDayId) {
-  const targetIdx = DAY_IDS.indexOf(targetDayId);
+function computePeriodsInventory(periods, targetIdx, keyFn, modeKind) {
   const toBuy = [];
   const inStock = [];
+  const targetPeriod = periods[targetIdx];
 
-  SHOPPING_ITEMS.forEach((item) => {
+  SHOPPING_ITEMS.forEach((rawItem) => {
+    const item = getEffectiveShopItem(rawItem);
     const u = item.dayUsage || {};
     let stock = 0;
     const sources = [];
+    const earlierUnbought = [];
 
     for (let i = 0; i <= targetIdx; i++) {
-      const d = DAY_IDS[i];
-      const need = u[d] || 0;
+      const period = periods[i];
+      const need = period.days.reduce((s, d) => s + (u[d] || 0), 0);
       const beforeStock = stock;
       const fromStock = Math.min(stock, need);
+
       const fromSources = [];
       let remToTake = fromStock;
       while (remToTake > 0 && sources.length > 0) {
         const take = Math.min(sources[0].remain, remToTake);
-        fromSources.push(sources[0].day);
+        fromSources.push(sources[0].label);
         sources[0].remain -= take;
         remToTake -= take;
         if (sources[0].remain <= 0) sources.shift();
       }
 
-      const shortfall = need - fromStock;
-      const checkKey = `day_${d}_${item.id}`;
+      const shortfall = Math.max(0, need - fromStock);
+      const checkKey = keyFn(period, item);
       const isBought = !!state.checkedShop[checkKey];
+      const override = state.purchasedOverrides?.[checkKey];
+      const hasOverride = override !== undefined;
 
-      let packsToBuy = 0;
-      if (shortfall > 0 && (i === targetIdx || isBought)) {
-        packsToBuy = Math.ceil(shortfall / item.packSize);
+      const plannedPacks = shortfall > 0 ? Math.ceil(shortfall / item.packSize) : 0;
+      const plannedQty = plannedPacks * item.packSize;
+      const plannedPrice = plannedPacks * item.packPrice;
+
+      const srcLabels = [...new Set(fromSources)];
+      const futurePeriods = periods.slice(i + 1)
+        .filter((fp) => fp.days.some((d) => (u[d] || 0) > 0))
+        .map((fp) => fp.label);
+
+      if (i < targetIdx) {
+        let addedAmt = 0;
+        if (isBought) {
+          addedAmt = hasOverride ? Math.max(0, override.qty) : plannedQty;
+        } else if (shortfall > 0) {
+          earlierUnbought.push(period.label);
+        }
+
+        const totalAvail = beforeStock + addedAmt;
+        const leftoverFromNew = Math.max(0, (fromStock + addedAmt) - need);
+        stock = Math.max(0, totalAvail - need);
+        if (leftoverFromNew > 0) {
+          sources.push({ label: period.label, remain: leftoverFromNew });
+        }
+        continue;
       }
 
-      const futureDays = DAY_IDS.slice(i + 1).filter((fd) => (u[fd] || 0) > 0);
-      const srcDays = [...new Set(fromSources)];
+      // Target period (i === targetIdx)
+      if (need === 0 && !hasOverride) continue;
 
-      if (packsToBuy > 0) {
-        const addedAmt = packsToBuy * item.packSize;
-        const afterStock = beforeStock - fromStock + addedAmt - shortfall;
-        const packLeft = addedAmt - shortfall;
+      if (shortfall > 0 || hasOverride) {
+        const actualQty = hasOverride ? Math.max(0, override.qty) : plannedQty;
+        const autoPrice = Math.round((actualQty / item.packSize) * item.packPrice);
+        const actualPrice = hasOverride
+          ? (override.price != null ? override.price : autoPrice)
+          : plannedPrice;
 
-        if (i < targetIdx) {
-          stock = afterStock;
-          if (packLeft > 0) sources.push({ day: d, remain: packLeft });
-        } else {
-          const packQtyLabel = packsToBuy === 1
-            ? item.packLabel
-            : `${packsToBuy} x ${item.packLabel.replace(/^1\s+/, '')}`;
-          const lines = [];
-          if (fromStock > 0) {
-            lines.push(`Đã trừ ${fmtQty(fromStock, item.packUnit)} tồn từ pack ${srcDays.join(', ')}, mua thêm ${packQtyLabel}`);
-          }
-          lines.push(`Dùng hôm nay: ${fmtQty(need, item.packUnit)}`);
-          if (afterStock > 0) {
-            const nextText = futureDays.length ? `, tự trừ cho ${futureDays.join(', ')}` : '';
-            lines.push(`Chưa dùng hết: ${fmtQty(afterStock, item.packUnit)}${nextText}`);
-          } else {
-            lines.push('Dùng hết trọn pack ngay hôm nay');
-          }
+        const packQtyLabel = formatPackQty(plannedPacks, item.packLabel);
+        const activeQtyLabel = hasOverride
+          ? `${fmtQty(actualQty, item.packUnit)} (đã chỉnh)`
+          : packQtyLabel;
 
-          toBuy.push({
-            ...item,
-            checkKey,
-            need,
-            fromStock,
-            fromSourceDays: srcDays,
-            packsToBuy,
-            afterStock,
-            futureDays,
-            shortNote: afterStock > 0
-              ? `Dư ${fmtQty(afterStock, item.packUnit)}${futureDays.length ? ` cho ${futureDays.join(', ')}` : ''}`
-              : 'Hết pack hôm nay',
-            activeQty: packQtyLabel,
-            activePrice: packsToBuy * item.packPrice,
-            lines
-          });
+        const afterStock = Math.max(0, (beforeStock - fromStock) + actualQty - shortfall);
+        const unmet = Math.max(0, shortfall - actualQty);
+
+        const lines = [];
+        const scopeWord = modeKind === 'trip' ? period.label : 'hôm nay';
+        if (fromStock > 0) {
+          lines.push(`Đã trừ ${fmtQty(fromStock, item.packUnit)} tồn từ ${srcLabels.join(', ')}, cần mua thêm ${packQtyLabel}`);
         }
-      } else if (i < targetIdx) {
-        stock = beforeStock - fromStock;
+        if (need > 0) {
+          lines.push(`Cần dùng ${scopeWord}: ${fmtQty(need, item.packUnit)}`);
+        }
+        if (hasOverride) {
+          lines.push(`Thực tế đã nhập: ${fmtQty(actualQty, item.packUnit)} (${fmtVnd(actualPrice)}) · Quy định: ${packQtyLabel}`);
+          if (unmet > 0) {
+            lines.push(`Thiếu ${fmtQty(unmet, item.packUnit)} so với định lượng ${scopeWord}`);
+          } else if (afterStock > 0) {
+            lines.push(`Còn dư ${fmtQty(afterStock, item.packUnit)}${futurePeriods.length ? ` tự trừ cho ${futurePeriods.join(', ')}` : ''}`);
+          }
+        } else {
+          if (earlierUnbought.length > 0 && fromStock === 0) {
+            lines.push(`Món này có ở ${earlierUnbought.join(', ')} nhưng chưa đánh dấu mua — tick đã mua ở đợt/ngày trước để tự trừ tồn kho`);
+          }
+          if (afterStock > 0) {
+            const nextText = futurePeriods.length ? `, tự trừ cho ${futurePeriods.join(', ')}` : '';
+            lines.push(`Chưa dùng hết: ${fmtQty(afterStock, item.packUnit)}${nextText}`);
+          } else if (plannedPacks > 0) {
+            lines.push(`Dùng hết trọn pack trong ${scopeWord}`);
+          }
+        }
+
+        let shortNote = '';
+        if (hasOverride) {
+          if (unmet > 0) shortNote = `Đã chỉnh · Thiếu ${fmtQty(unmet, item.packUnit)} (QĐ: ${fmtQty(plannedQty, item.packUnit)})`;
+          else if (afterStock > 0) shortNote = `Đã chỉnh · Dư ${fmtQty(afterStock, item.packUnit)}${futurePeriods.length ? ` cho ${futurePeriods.join(', ')}` : ''}`;
+          else shortNote = `Đã chỉnh · Khớp đủ ${scopeWord}`;
+        } else if (earlierUnbought.length > 0 && fromStock === 0) {
+          shortNote = `Chưa tick ở ${earlierUnbought.join(', ')} — tick để tự trừ tồn`;
+        } else if (afterStock > 0) {
+          shortNote = `Dư ${fmtQty(afterStock, item.packUnit)}${futurePeriods.length ? ` cho ${futurePeriods.join(', ')}` : ''}`;
+        } else {
+          shortNote = modeKind === 'trip' ? `Hết pack trong ${period.label}` : 'Hết pack hôm nay';
+        }
+
+        toBuy.push({
+          ...item,
+          checkKey,
+          scopeLabel: targetPeriod.fullLabel,
+          need,
+          fromStock,
+          fromSourceLabels: srcLabels,
+          plannedPacks,
+          plannedQty,
+          plannedPrice,
+          actualQty,
+          hasOverride,
+          overridePrice: hasOverride ? override.price : null,
+          afterStock,
+          futurePeriods,
+          shortNote,
+          activeQty: activeQtyLabel,
+          activePrice: actualPrice,
+          lines
+        });
       } else if (need > 0) {
-        const afterStock = beforeStock - fromStock;
+        const afterStock = Math.max(0, beforeStock - fromStock);
+        const scopeWord = modeKind === 'trip' ? targetPeriod.label : 'hôm nay';
         const lines = [
-          `Trừ ${fmtQty(need, item.packUnit)} từ pack đã mua (${srcDays.join(', ')})`,
+          `Trừ ${fmtQty(need, item.packUnit)} từ pack đã mua (${srcLabels.join(', ')})`,
           afterStock > 0
-            ? `Tồn kho: ${fmtQty(beforeStock, item.packUnit)}, còn ${fmtQty(afterStock, item.packUnit)}${futureDays.length ? ` (cho ${futureDays.join(', ')})` : ''}`
-            : `Tồn kho: ${fmtQty(beforeStock, item.packUnit)}, hết sạch pack sau hôm nay`
+            ? `Tồn kho: ${fmtQty(beforeStock, item.packUnit)}, còn ${fmtQty(afterStock, item.packUnit)}${futurePeriods.length ? ` (cho ${futurePeriods.join(', ')})` : ''}`
+            : `Tồn kho: ${fmtQty(beforeStock, item.packUnit)}, dùng hết trọn pack sau ${scopeWord}`
         ];
         inStock.push({
           ...item,
           checkKey,
+          scopeLabel: targetPeriod.fullLabel,
           need,
           beforeStock,
           afterStock,
-          fromSourceDays: srcDays,
-          futureDays,
+          fromSourceLabels: srcLabels,
+          futurePeriods,
           shortNote: afterStock > 0
-            ? `Pack ${srcDays.join(', ')} (còn ${fmtQty(afterStock, item.packUnit)})`
-            : `Pack ${srcDays.join(', ')} (hết sau hôm nay)`,
+            ? `Từ ${srcLabels.join(', ')} (còn ${fmtQty(afterStock, item.packUnit)})`
+            : `Từ ${srcLabels.join(', ')} (hết sau ${scopeWord})`,
           activeQty: `Trừ ${fmtQty(need, item.packUnit)}`,
           activePrice: 0,
           lines
@@ -247,34 +375,56 @@ function computeDayInventory(targetDayId) {
 
 function getScopedShoppingData() {
   if (state.shopMode === 'day') {
-    const inv = computeDayInventory(state.shopDay);
-    return { toBuy: inv.toBuy, inStock: inv.inStock };
+    const idx = Math.max(0, DAY_IDS.indexOf(state.shopDay));
+    return computePeriodsInventory(DAY_PERIODS, idx, (p, it) => `day_${p.id}_${it.id}`, 'day');
   }
 
-  const res = [];
-  SHOPPING_ITEMS.forEach((item) => {
-    let qty = null;
-    let price = 0;
-    let checkKey = '';
+  if (state.shopMode === 'trip1' || state.shopMode === 'trip2') {
+    const idx = state.shopMode === 'trip1' ? 0 : 1;
+    return computePeriodsInventory(TRIP_PERIODS, idx, (p, it) => `${p.id}_${it.id}`, 'trip');
+  }
 
-    if (state.shopMode === 'week') {
-      qty = item.week.qty;
-      price = item.week.price;
-      checkKey = `week_${item.id}`;
-    } else if (state.shopMode === 'trip1') {
-      if (!item.trip1) return;
-      qty = item.trip1.qty;
-      price = item.trip1.price;
-      checkKey = `trip1_${item.id}`;
-    } else if (state.shopMode === 'trip2') {
-      if (!item.trip2) return;
-      qty = item.trip2.qty;
-      price = item.trip2.price;
-      checkKey = `trip2_${item.id}`;
-    }
+  // 'week' mode
+  const res = SHOPPING_ITEMS.map((rawItem) => {
+    const item = getEffectiveShopItem(rawItem);
+    const checkKey = `week_${item.id}`;
+    const totalNeed = Object.values(item.dayUsage || {}).reduce((s, v) => s + (v || 0), 0);
+    const plannedPacks = totalNeed > 0 ? Math.ceil(totalNeed / item.packSize) : 1;
+    const plannedQty = plannedPacks * item.packSize;
+    const plannedPrice = plannedPacks * item.packPrice;
+    const override = state.purchasedOverrides?.[checkKey];
+    const hasOverride = override !== undefined;
+    const actualQty = hasOverride ? Math.max(0, override.qty) : plannedQty;
+    const autoPrice = Math.round((actualQty / item.packSize) * item.packPrice);
+    const activePrice = hasOverride
+      ? (override.price != null ? override.price : autoPrice)
+      : plannedPrice;
 
-    res.push({ ...item, activeQty: qty, activePrice: price, checkKey, shortNote: '' });
+    const activeQty = hasOverride
+      ? `${fmtQty(actualQty, item.packUnit)} (đã chỉnh)`
+      : formatPackQty(plannedPacks, item.packLabel);
+
+    const shortNote = hasOverride
+      ? `Đã chỉnh · Quy định tuần: ${fmtQty(plannedQty, item.packUnit)} (${fmtVnd(plannedPrice)})`
+      : '';
+
+    return {
+      ...item,
+      checkKey,
+      scopeLabel: 'Cả tuần (T2 – CN)',
+      need: totalNeed,
+      plannedPacks,
+      plannedQty,
+      plannedPrice,
+      actualQty,
+      hasOverride,
+      overridePrice: hasOverride ? override.price : null,
+      activeQty,
+      activePrice,
+      shortNote
+    };
   });
+
   return { toBuy: res, inStock: [] };
 }
 
@@ -404,6 +554,9 @@ function wireBottomSheet(dialog) {
   grabber.addEventListener('pointercancel', finishDrag);
 }
 
+/* ==========================================================================
+   Bottom Sheet 1: Meal Macro Breakdown
+   ========================================================================== */
 function openMealSheet(dayId, mealIdx) {
   const day = MEAL_PLAN.find((d) => d.id === dayId);
   if (!day || !day.meals[mealIdx]) return;
@@ -456,7 +609,7 @@ function openMealSheet(dayId, mealIdx) {
       </div>
 
       <div>
-        <p class="section-title" style="margin-bottom:8px">Chi tiết từng thực phẩm</p>
+        <p class="section-title" style="margin-bottom:8px">Chi tiết từng thực phẩm (theo Kho đo chuẩn)</p>
         <div class="table-scroll">
           <table class="data-table">
             <thead>
@@ -487,17 +640,36 @@ function openMealSheet(dayId, mealIdx) {
   dialog.showModal();
 }
 
-function openItemSheet(itemId, checkKey, activeQty, activePrice, extraLines = null) {
-  const base = SHOPPING_ITEMS.find((i) => i.id === itemId);
-  if (!base) return;
+/* ==========================================================================
+   Bottom Sheet 2: Grocery Item Detail
+   ========================================================================== */
+function openItemSheet(scopedItem, isInStock = false) {
+  if (!scopedItem) return;
+  const rawBase = SHOPPING_ITEMS.find((i) => i.id === scopedItem.id);
+  if (!rawBase) return;
+  const base = getEffectiveShopItem(rawBase);
+  const food = base.foodId ? FOOD_MAP[base.foodId] : null;
   const st = STORE_META[base.store];
+  const checkKey = isInStock ? '' : scopedItem.checkKey;
   const checked = checkKey ? !!state.checkedShop[checkKey] : false;
-  const displayLines = extraLines && extraLines.length ? extraLines : base.lines;
+  const displayLines = scopedItem.lines && scopedItem.lines.length ? scopedItem.lines : base.lines;
 
   const dayChips = base.days.map((d) => {
     const amt = base.dayUsage?.[d];
     return `<button type="button" data-jump-day="${d}" class="filter-pill" style="height:34px;min-block-size:34px;font-size:12px;padding:0 11px">${d}${amt ? ` (${fmtQty(amt, base.packUnit)})` : ''}</button>`;
   }).join('');
+
+  const macroHtml = food ? `
+    <div class="bento-card" style="padding:12px 14px;box-shadow:none">
+      <p class="micro-label" style="margin-bottom:7px">Dinh dưỡng chuẩn (${fmtQty(food.baseQty, food.baseUnit)})</p>
+      <div class="catalog-macro-row">
+        <span class="badge badge--emerald tabular-nums">${fmtNum(food.kcal)} kcal</span>
+        <span class="badge badge--amber tabular-nums">P ${fmtNum(food.p)}g</span>
+        <span class="badge badge--sky tabular-nums">C ${fmtNum(food.c)}g</span>
+        <span class="badge badge--rose tabular-nums">F ${fmtNum(food.f)}g</span>
+      </div>
+    </div>
+  ` : '';
 
   const dialog = document.getElementById('item-dialog');
   document.getElementById('item-dialog-body').innerHTML = `
@@ -510,9 +682,11 @@ function openItemSheet(itemId, checkKey, activeQty, activePrice, extraLines = nu
             <span class="badge badge--neutral">${base.cat}</span>
           </div>
           <h1 id="item-dialog-title" class="sheet-title" style="line-height:1.25">${escapeHtml(base.name)}</h1>
-          <p class="tabular-nums" style="font-size:15px;font-weight:700;color:var(--app-accent-ink)">${escapeHtml(activeQty)} — ${fmtVnd(activePrice)}</p>
+          <p class="tabular-nums" style="font-size:15px;font-weight:700;color:var(--app-accent-ink)">${escapeHtml(scopedItem.activeQty)} — ${fmtVnd(scopedItem.activePrice)}</p>
         </div>
       </div>
+
+      ${macroHtml}
 
       <div class="bento-card bento-card--warm" style="padding:14px">
         <p class="micro-label" style="margin-bottom:8px">Quy cách siêu thị &amp; sử dụng</p>
@@ -530,6 +704,7 @@ function openItemSheet(itemId, checkKey, activeQty, activePrice, extraLines = nu
   `;
 
   const actionBtn = document.getElementById('btn-item-dialog-toggle');
+  const editBtn = document.getElementById('btn-item-dialog-edit');
   if (checkKey) {
     actionBtn.hidden = false;
     actionBtn.textContent = checked ? 'Bỏ đánh dấu đã mua' : 'Đánh dấu đã bỏ giỏ';
@@ -539,8 +714,15 @@ function openItemSheet(itemId, checkKey, activeQty, activePrice, extraLines = nu
       await closeTopLayer(dialog);
       render();
     };
+
+    editBtn.hidden = false;
+    editBtn.onclick = async () => {
+      await closeTopLayer(dialog);
+      openEditQtySheet(scopedItem);
+    };
   } else {
     actionBtn.hidden = true;
+    editBtn.hidden = true;
   }
 
   dialog.querySelectorAll('[data-jump-day]').forEach((btn) => {
@@ -552,6 +734,311 @@ function openItemSheet(itemId, checkKey, activeQty, activePrice, extraLines = nu
     });
   });
 
+  haptic(8);
+  dialog.showModal();
+}
+
+/* ==========================================================================
+   Bottom Sheet 3: Edit Actual Purchased Quantity & Optional Paid Price
+   ========================================================================== */
+let currentEditTarget = null;
+
+function openEditQtySheet(scopedItem) {
+  if (!scopedItem || !scopedItem.checkKey) return;
+  currentEditTarget = scopedItem;
+  const ov = state.purchasedOverrides?.[scopedItem.checkKey];
+  const initQty = ov !== undefined ? ov.qty : scopedItem.plannedQty;
+  const initCustomPrice = ov && ov.price != null ? String(ov.price) : '';
+  const unitPrice = scopedItem.packPrice / scopedItem.packSize;
+
+  const computeAutoPrice = (qty) => Math.round((Math.max(0, qty) / scopedItem.packSize) * scopedItem.packPrice);
+
+  const dialog = document.getElementById('edit-qty-dialog');
+  document.getElementById('edit-qty-body').innerHTML = `
+    <div class="sheet-form-wrap">
+      <div style="display:flex;align-items:center;gap:12px">
+        <img src="${scopedItem.img}" alt="${escapeHtml(scopedItem.name)}" width="56" height="56" style="width:56px;height:56px;border-radius:16px;object-fit:cover;border:1px solid var(--app-border);flex:none" />
+        <div style="min-inline-size:0;display:flex;flex-direction:column;gap:4px">
+          <span class="badge badge--emerald" style="align-self:flex-start">${escapeHtml(scopedItem.scopeLabel || '')}</span>
+          <h1 id="edit-qty-title" class="sheet-title" style="line-height:1.25">${escapeHtml(scopedItem.name)}</h1>
+        </div>
+      </div>
+
+      <div class="bento-card bento-card--warm" style="padding:12px 14px;display:flex;flex-direction:column;gap:4px">
+        <div style="display:flex;justify-content:space-between;font-size:13px">
+          <span style="color:var(--app-muted)">Quy định cần mua:</span>
+          <strong class="tabular-nums">${fmtQty(scopedItem.plannedQty, scopedItem.packUnit)} (${fmtVnd(scopedItem.plannedPrice)})</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:12px">
+          <span style="color:var(--app-muted)">Pack siêu thị chuẩn:</span>
+          <span class="tabular-nums">${escapeHtml(scopedItem.packLabel)} · ${fmtVnd(scopedItem.packPrice)}</span>
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label" for="edit-qty-input">
+          <span>Số lượng thực tế đã mua (${escapeHtml(scopedItem.packUnit)})</span>
+          <span class="tabular-nums" style="color:var(--app-muted)">~${fmtVnd(unitPrice)}/${escapeHtml(scopedItem.packUnit)}</span>
+        </label>
+        <input id="edit-qty-input" class="form-input tabular-nums" type="number" inputmode="decimal" step="any" min="0" value="${fmtNum(initQty)}" />
+        <div class="stepper-row">
+          <button type="button" class="stepper-btn" data-step-qty="-pack">-1 pack</button>
+          <button type="button" class="stepper-btn" data-step-qty="+pack">+1 pack</button>
+          <button type="button" class="stepper-btn stepper-btn--accent" data-step-qty="planned">Quy định</button>
+          <button type="button" class="stepper-btn" data-step-qty="zero">0</button>
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label" for="edit-price-input">
+          <span>Số tiền thực trả (tuỳ chọn)</span>
+          <span id="edit-qty-auto-price" class="tabular-nums" style="color:var(--app-accent-ink)">Tự tính: ${fmtVnd(computeAutoPrice(initQty))}</span>
+        </label>
+        <input id="edit-price-input" class="form-input tabular-nums" type="number" inputmode="numeric" step="500" min="0" value="${escapeHtml(initCustomPrice)}" placeholder="Để trống để tự tính theo giá kho" />
+      </div>
+
+      <p style="font-size:12px;color:var(--app-muted);line-height:1.45">
+        Khi lưu số lượng &gt; 0, món sẽ tự đánh dấu <strong>Đã bỏ giỏ</strong> và tồn kho của các ngày / đợt tiếp theo sẽ tự tính lại dựa trên số lượng thực tế bạn vừa nhập.
+      </p>
+    </div>
+  `;
+
+  const qtyInput = document.getElementById('edit-qty-input');
+  const autoPriceEl = document.getElementById('edit-qty-auto-price');
+  const syncAutoPrice = () => {
+    const q = Math.max(0, Number(qtyInput.value) || 0);
+    autoPriceEl.textContent = `Tự tính: ${fmtVnd(computeAutoPrice(q))}`;
+  };
+  qtyInput.addEventListener('input', syncAutoPrice);
+
+  dialog.querySelectorAll('[data-step-qty]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const action = btn.dataset.stepQty;
+      let cur = Math.max(0, Number(qtyInput.value) || 0);
+      if (action === '-pack') cur = Math.max(0, cur - scopedItem.packSize);
+      else if (action === '+pack') cur = cur + scopedItem.packSize;
+      else if (action === 'planned') cur = scopedItem.plannedQty;
+      else if (action === 'zero') cur = 0;
+      qtyInput.value = fmtNum(cur);
+      syncAutoPrice();
+      haptic(6);
+    });
+  });
+
+  const resetBtn = document.getElementById('btn-edit-qty-reset');
+  resetBtn.hidden = ov === undefined;
+
+  haptic(8);
+  dialog.showModal();
+}
+
+/* ==========================================================================
+   Bottom Sheet 4: Food Warehouse & Price Editor (Kho & Giá — Task 1 & 2)
+   ========================================================================== */
+function renderCatalogSheet() {
+  const overrideCount = Object.keys(state.catalogOverrides || {}).length;
+  const cats = ['Tất cả', 'Đạm & Trứng', 'Tinh bột', 'Rau củ & Trái cây', 'Sữa & Đồ uống', 'Đồ khô & Gia vị'];
+  const q = (state.catalogSearch || '').trim().toLowerCase();
+
+  const foods = FOOD_DATABASE.map(getEffectiveFood).filter((f) => {
+    if (state.catalogFilter !== 'Tất cả' && f.cat !== state.catalogFilter) return false;
+    if (q) {
+      const hay = `${f.name} ${f.cat} ${f.packLabel} ${STORE_META[f.store]?.label || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const bodyEl = document.getElementById('catalog-dialog-body');
+  const prevScroll = bodyEl.scrollTop;
+
+  bodyEl.innerHTML = `
+    <div class="sheet-form-wrap" style="gap:12px">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
+        <div>
+          <h1 id="catalog-dialog-title" class="sheet-title">Kho thực phẩm &amp; Giá</h1>
+          <p style="font-size:12px;color:var(--app-muted);margin-top:2px">${FOOD_DATABASE.length} thực phẩm đã đo chuẩn · Sửa giá tự cập nhật giỏ hàng</p>
+        </div>
+        ${overrideCount > 0 ? `<button id="btn-catalog-reset-all" type="button" class="filter-pill" style="height:32px;min-block-size:32px;font-size:11px;padding:0 10px;color:var(--tone-rose-ink)">Khôi phục (${overrideCount})</button>` : ''}
+      </div>
+
+      <div class="search-wrap">
+        <span class="search-icon">${icon('search')}</span>
+        <input id="catalog-search-input" class="search-input" type="search" value="${escapeHtml(state.catalogSearch)}" placeholder="Tìm trong 36 thực phẩm..." aria-label="Tìm thực phẩm trong kho" />
+      </div>
+
+      <div class="filter-pills-wrap">
+        ${cats.map((c) => `<button type="button" data-catalog-cat="${c}" class="filter-pill ${state.catalogFilter === c ? 'is-active' : ''}">${c}</button>`).join('')}
+      </div>
+
+      <div class="catalog-list">
+        ${foods.length === 0 ? `
+          <div class="bento-card bento-card--warm" style="text-align:center;padding:24px 16px">
+            <p style="font-size:14px;font-weight:600">Không tìm thấy thực phẩm phù hợp</p>
+          </div>
+        ` : foods.map((f) => {
+          const st = STORE_META[f.store] || STORE_META.pantry;
+          const isEditing = state.editingCatalogId === f.id;
+          return `
+            <div class="catalog-card ${f.isOverridden ? 'is-overridden' : ''}" data-catalog-card="${f.id}">
+              <div class="catalog-card-top">
+                <div style="min-inline-size:0;display:flex;flex-direction:column;gap:4px">
+                  <p style="font-size:14px;font-weight:700;color:var(--app-text);line-height:1.3">${escapeHtml(f.name)}</p>
+                  <div style="display:flex;flex-wrap:wrap;gap:5px">
+                    <span class="badge badge--${st.tone}">${st.short}</span>
+                    <span class="badge badge--neutral">${escapeHtml(f.cat)}</span>
+                    ${f.isOverridden ? '<span class="badge badge--amber">Đã sửa giá</span>' : ''}
+                  </div>
+                </div>
+                <button type="button" class="shop-edit-btn ${isEditing || f.isOverridden ? 'is-edited' : ''}" data-catalog-edit="${f.id}" aria-label="Sửa giá ${escapeHtml(f.name)}">
+                  ${icon('edit')}
+                </button>
+              </div>
+
+              <div class="catalog-macro-row">
+                <span class="badge badge--neutral tabular-nums">${fmtQty(f.baseQty, f.baseUnit)}</span>
+                <span class="badge badge--emerald tabular-nums">${fmtNum(f.kcal)} kcal</span>
+                <span class="badge badge--amber tabular-nums">P ${fmtNum(f.p)}g</span>
+                <span class="badge badge--sky tabular-nums">C ${fmtNum(f.c)}g</span>
+                <span class="badge badge--rose tabular-nums">F ${fmtNum(f.f)}g</span>
+              </div>
+
+              <div class="catalog-price-row">
+                <span style="font-size:12.5px;color:var(--app-text-secondary)">${escapeHtml(f.packLabel)}</span>
+                <strong class="tabular-nums" style="font-size:14px;color:var(--app-accent-ink)">${fmtVnd(f.packPrice)}</strong>
+              </div>
+
+              ${isEditing ? `
+                <div class="catalog-edit-panel">
+                  <div class="form-grid-2">
+                    <div class="form-field">
+                      <label class="form-label" for="cat-price-${f.id}">Giá pack (đ)</label>
+                      <input id="cat-price-${f.id}" class="form-input tabular-nums" type="number" inputmode="numeric" step="500" min="0" value="${f.packPrice}" />
+                    </div>
+                    <div class="form-field">
+                      <label class="form-label" for="cat-size-${f.id}">Định lượng (${escapeHtml(f.packUnit)})</label>
+                      <input id="cat-size-${f.id}" class="form-input tabular-nums" type="number" inputmode="decimal" step="any" min="1" value="${fmtNum(f.packSize)}" />
+                    </div>
+                  </div>
+                  <div class="form-grid-2">
+                    <div class="form-field">
+                      <label class="form-label" for="cat-label-${f.id}">Quy cách hiển thị</label>
+                      <input id="cat-label-${f.id}" class="form-input form-input--text" type="text" value="${escapeHtml(f.packLabel)}" />
+                    </div>
+                    <div class="form-field">
+                      <label class="form-label" for="cat-store-${f.id}">Nơi mua</label>
+                      <select id="cat-store-${f.id}" class="form-select">
+                        <option value="kfm" ${f.store === 'kfm' ? 'selected' : ''}>Kingfoodmart</option>
+                        <option value="supermarket" ${f.store === 'supermarket' ? 'selected' : ''}>Siêu thị</option>
+                        <option value="market" ${f.store === 'market' ? 'selected' : ''}>Chợ</option>
+                        <option value="pantry" ${f.store === 'pantry' ? 'selected' : ''}>Tủ đồ khô</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:8px">
+                    <button type="button" class="app-btn-accent" style="height:40px;font-size:13px" data-catalog-save="${f.id}">Lưu giá</button>
+                    ${f.isOverridden ? `<button type="button" class="app-btn-secondary" style="height:40px;font-size:13px" data-catalog-restore="${f.id}">Mặc định</button>` : ''}
+                    <button type="button" class="app-btn-secondary" style="height:40px;font-size:13px" data-catalog-cancel="${f.id}">Đóng</button>
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+
+  bodyEl.scrollTop = prevScroll;
+
+  const searchInput = document.getElementById('catalog-search-input');
+  if (searchInput) {
+    searchInput.addEventListener('input', (e) => {
+      state.catalogSearch = e.target.value;
+      const pos = e.target.selectionStart;
+      renderCatalogSheet();
+      const next = document.getElementById('catalog-search-input');
+      if (next) {
+        next.focus();
+        try { next.setSelectionRange(pos, pos); } catch (err) {}
+      }
+    });
+  }
+
+  bodyEl.querySelectorAll('[data-catalog-cat]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.catalogFilter = btn.dataset.catalogCat;
+      renderCatalogSheet();
+    });
+  });
+
+  bodyEl.querySelectorAll('[data-catalog-edit]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.catalogEdit;
+      state.editingCatalogId = state.editingCatalogId === id ? null : id;
+      haptic(6);
+      renderCatalogSheet();
+    });
+  });
+
+  bodyEl.querySelectorAll('[data-catalog-cancel]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.editingCatalogId = null;
+      renderCatalogSheet();
+    });
+  });
+
+  bodyEl.querySelectorAll('[data-catalog-save]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.catalogSave;
+      const base = FOOD_MAP[id];
+      if (!base) return;
+      const packPrice = Math.max(0, Math.round(Number(document.getElementById(`cat-price-${id}`)?.value) || 0));
+      const packSize = Math.max(1, Number(document.getElementById(`cat-size-${id}`)?.value) || base.packSize);
+      const packLabel = (document.getElementById(`cat-label-${id}`)?.value || '').trim() || base.packLabel;
+      const store = document.getElementById(`cat-store-${id}`)?.value || base.store;
+
+      state.catalogOverrides[id] = { packPrice, packSize, packLabel, store };
+      state.editingCatalogId = null;
+      saveState();
+      haptic(12);
+      renderCatalogSheet();
+      render();
+      showToast(`Đã cập nhật giá: ${base.name} (${fmtVnd(packPrice)})`);
+    });
+  });
+
+  bodyEl.querySelectorAll('[data-catalog-restore]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.catalogRestore;
+      delete state.catalogOverrides[id];
+      state.editingCatalogId = null;
+      saveState();
+      haptic(10);
+      renderCatalogSheet();
+      render();
+      showToast('Đã khôi phục giá mặc định cho món này');
+    });
+  });
+
+  const resetAllBtn = document.getElementById('btn-catalog-reset-all');
+  if (resetAllBtn) {
+    resetAllBtn.addEventListener('click', () => {
+      state.catalogOverrides = {};
+      state.editingCatalogId = null;
+      saveState();
+      haptic(12);
+      renderCatalogSheet();
+      render();
+      showToast('Đã khôi phục toàn bộ giá mặc định');
+    });
+  }
+}
+
+function openCatalogSheet() {
+  state.editingCatalogId = null;
+  renderCatalogSheet();
+  const dialog = document.getElementById('catalog-dialog');
   haptic(8);
   dialog.showModal();
 }
@@ -626,12 +1113,19 @@ function renderShopTab() {
         : `Cần mua ngày ${state.shopDay}`;
 
   const isTwoTrips = state.shopMode === 'trip1' || state.shopMode === 'trip2';
+  const catalogOverrideCount = Object.keys(state.catalogOverrides || {}).length;
 
   const heroCard = `
     <section class="bento-card stagger-in" style="--i:0">
+      <div class="hero-header-bar">
+        <span class="micro-label">${scopeLabel}</span>
+        <button id="btn-open-catalog" type="button" class="btn-catalog-pill">
+          ${icon('database')}
+          <span>Kho &amp; Giá${catalogOverrideCount > 0 ? ` (${catalogOverrideCount})` : ''}</span>
+        </button>
+      </div>
       <div class="hero-top-row">
         <div class="hero-metrics-col">
-          <span class="micro-label">${scopeLabel}</span>
           <p class="display-num">${fmtVnd(remainBudget)}</p>
           <div class="hero-sub-stats">
             <div class="hero-stat">
@@ -670,6 +1164,9 @@ function renderShopTab() {
             <button data-shop-mode="trip1" type="button" class="seg-btn ${state.shopMode === 'trip1' ? 'is-active' : ''}">Đợt 1 (T2 – T4)</button>
             <button data-shop-mode="trip2" type="button" class="seg-btn ${state.shopMode === 'trip2' ? 'is-active' : ''}">Đợt 2 (T5 – CN)</button>
           </div>
+          <p class="mode-hint">${state.shopMode === 'trip1'
+            ? 'Mua trọn pack siêu thị cho Đợt 1. Phần dư sẽ tự trừ sang Đợt 2 sau khi bạn tick đã mua (hoặc nhập số lượng thực tế).'
+            : 'Chỉ trừ tồn kho những món đã tick mua ở Đợt 1. Nhấn bút chì để chỉnh số lượng mua thực tế.'}</p>
         ` : ''}
 
         ${state.shopMode === 'day' ? `
@@ -710,7 +1207,7 @@ function renderShopTab() {
 
   const swipeTip = !state.dismissedSwipeTip && filtered.length > 0 ? `
     <div class="hint-strip stagger-in" style="--i:2">
-      <span>Vuốt ngang bỏ giỏ, chạm món xem chi tiết.</span>
+      <span>Vuốt ngang bỏ giỏ, bấm bút chì để nhập số lượng mua thực tế.</span>
       <button id="btn-dismiss-swipe-tip" type="button" class="hint-strip-dismiss" aria-label="Đóng gợi ý">${icon('close')}</button>
     </div>
   ` : '';
@@ -721,13 +1218,13 @@ function renderShopTab() {
     groups[item.cat].push(item);
   });
 
-  const isNoBuyDay = state.shopMode === 'day' && scopedAll.length === 0;
+  const isNoBuyScope = (state.shopMode === 'day' || state.shopMode === 'trip2') && scopedAll.length === 0;
   let globalIdx = 0;
   const listHtml = Object.keys(groups).length === 0
-    ? `<div class="bento-card ${isNoBuyDay ? 'bento-card--accent' : ''}" style="padding:28px 18px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px">
+    ? `<div class="bento-card ${isNoBuyScope ? 'bento-card--accent' : ''}" style="padding:28px 18px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px">
          <span style="width:44px;height:44px;border-radius:999px;background:var(--app-accent-soft);color:var(--app-accent-ink);display:inline-flex;align-items:center;justify-content:center">${icon('check')}</span>
-         <p style="font-size:15px;font-weight:700">${isNoBuyDay ? `Hôm nay (${state.shopDay}) không cần đi chợ` : 'Không còn món nào phù hợp'}</p>
-         <p style="font-size:13px;color:var(--app-muted)">${isNoBuyDay ? 'Toàn bộ nguyên liệu đều đã có sẵn trong tủ lạnh.' : 'Thử đổi nơi mua, nhóm hàng hoặc tắt ẩn đã mua.'}</p>
+         <p style="font-size:15px;font-weight:700">${isNoBuyScope ? (state.shopMode === 'trip2' ? 'Đợt 2 không cần mua thêm món nào' : `Hôm nay (${state.shopDay}) không cần đi chợ`) : 'Không còn món nào phù hợp'}</p>
+         <p style="font-size:13px;color:var(--app-muted)">${isNoBuyScope ? 'Toàn bộ nguyên liệu đều đã có sẵn từ các pack đã mua trước đó.' : 'Thử đổi nơi mua, nhóm hàng hoặc tắt ẩn đã mua.'}</p>
        </div>`
     : Object.entries(groups).map(([cat, items], gIdx) => {
         const catSum = items.reduce((s, it) => s + it.activePrice, 0);
@@ -751,7 +1248,7 @@ function renderShopTab() {
                           <span class="check-circle">${checked ? icon('check') : ''}</span>
                         </button>
                         <img src="${item.img}" alt="${escapeHtml(item.name)}" width="50" height="50" class="shop-thumb" loading="${eager ? 'eager' : 'lazy'}" data-open-item="${item.id}" style="cursor:pointer" />
-                        <button type="button" class="shop-body-btn" data-open-item="${item.id}" data-active-qty="${escapeHtml(item.activeQty)}" data-active-price="${item.activePrice}">
+                        <button type="button" class="shop-body-btn" data-open-item="${item.id}">
                           <span class="shop-text-col">
                             <span class="shop-name">${escapeHtml(item.name)}</span>
                             <span class="shop-sub">
@@ -762,8 +1259,10 @@ function renderShopTab() {
                           </span>
                           <span class="shop-right-col">
                             <span class="shop-price tabular-nums">${fmtVnd(item.activePrice)}</span>
-                            <span class="shop-chevron">${icon('chevron-right')}</span>
                           </span>
+                        </button>
+                        <button type="button" class="shop-edit-btn ${item.hasOverride ? 'is-edited' : ''}" data-edit-qty="${item.id}" aria-label="Sửa số lượng đã mua ${escapeHtml(item.name)}">
+                          ${icon('edit')}
                         </button>
                       </div>
                     </div>
@@ -775,10 +1274,15 @@ function renderShopTab() {
         `;
       }).join('');
 
-  const inStockHtml = state.shopMode === 'day' && filteredInStock.length > 0 ? `
+  const showInStockSection = (state.shopMode === 'day' || state.shopMode === 'trip2') && filteredInStock.length > 0;
+  const inStockTitle = state.shopMode === 'trip2'
+    ? `Đã có sẵn từ Đợt 1 (${filteredInStock.length} món)`
+    : `Đã có sẵn trong tủ (${filteredInStock.length} món)`;
+
+  const inStockHtml = showInStockSection ? `
     <section style="display:flex;flex-direction:column;gap:8px">
       <button id="btn-toggle-instock" type="button" class="instock-toggle" aria-expanded="${state.showInStock}">
-        <span style="display:flex;align-items:center;gap:8px">${icon('fridge')} <span>Đã có sẵn trong tủ (${filteredInStock.length} món)</span></span>
+        <span style="display:flex;align-items:center;gap:8px">${icon('fridge')} <span>${inStockTitle}</span></span>
         ${icon(state.showInStock ? 'chevron-up' : 'chevron-down')}
       </button>
       ${state.showInStock ? `
@@ -800,22 +1304,31 @@ function renderShopTab() {
 
   const pantryHtml = `
     <section class="bento-card bento-card--warm">
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-        <span style="color:var(--app-accent-ink)">${icon('package')}</span>
-        <h2 style="font-size:14px;font-weight:700;color:var(--app-text)">Tủ đồ khô dự trữ</h2>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="color:var(--app-accent-ink)">${icon('package')}</span>
+          <h2 style="font-size:14px;font-weight:700;color:var(--app-text)">Tủ đồ khô &amp; Gia vị Việt</h2>
+        </div>
+        <button id="btn-open-catalog-pantry" type="button" class="filter-pill" style="height:28px;min-block-size:28px;font-size:11px;padding:0 9px">Xem / Sửa giá</button>
       </div>
       <div>
-        ${PANTRY_ITEMS.map((p) => `
-          <div class="pantry-row">
-            ${p.img
-              ? `<img src="${p.img}" alt="${escapeHtml(p.name)}" width="42" height="42" loading="lazy" class="pantry-thumb" />`
-              : `<span class="pantry-thumb">${icon('sparkles')}</span>`}
-            <div style="min-inline-size:0">
-              <p style="font-size:13px;font-weight:600;color:var(--app-text)">${escapeHtml(p.name)}</p>
-              <p style="font-size:12px;color:var(--app-muted);margin-top:1px">${escapeHtml(p.detail)}</p>
+        ${PANTRY_ITEMS.map((p) => {
+          const eff = p.foodId && FOOD_MAP[p.foodId] ? getEffectiveFood(FOOD_MAP[p.foodId]) : null;
+          const detailText = eff && eff.isOverridden
+            ? `${eff.packLabel} — ${fmtVnd(eff.packPrice)} · ${p.detail}`
+            : p.detail;
+          return `
+            <div class="pantry-row">
+              ${p.img
+                ? `<img src="${p.img}" alt="${escapeHtml(p.name)}" width="42" height="42" loading="lazy" class="pantry-thumb" />`
+                : `<span class="pantry-thumb">${icon('sparkles')}</span>`}
+              <div style="min-inline-size:0">
+                <p style="font-size:13px;font-weight:600;color:var(--app-text)">${escapeHtml(p.name)}</p>
+                <p style="font-size:12px;color:var(--app-muted);margin-top:1px">${escapeHtml(detailText)}</p>
+              </div>
             </div>
-          </div>
-        `).join('')}
+          `;
+        }).join('')}
       </div>
     </section>
   `;
@@ -969,7 +1482,7 @@ function setupSwipeableShopLists() {
     const nowChecked = toggleShopCheck(key, name);
     showToast(`${nowChecked ? 'Đã bỏ giỏ' : 'Đã hoàn tác'}: ${name}`);
 
-    if (state.shopMode === 'day') {
+    if (state.shopMode === 'day' || state.shopMode === 'trip1' || state.shopMode === 'trip2') {
       track.scrollTo({ left: track.clientWidth, behavior: reduceMotion() ? 'instant' : 'smooth' });
       setTimeout(() => render(), 240);
       return;
@@ -1168,9 +1681,9 @@ function renderPrepTab() {
 
   const presets = [
     { secs: 1200, short: "Hấp khoai 20'", label: "Hấp khoai lang & khoai tây (20')" },
-    { secs: 660,  short: "Saba 175°C 11'", label: "NCKD cá saba 175°C (11')" },
-    { secs: 900,  short: "Thịt NCKD 15'", label: "NCKD thịt & đậu hũ 180°C (15')" },
-    { secs: 240,  short: "Vi sóng rau 4'", label: "Vi sóng rau có nắp (4')" }
+    { secs: 600,  short: "Saba áp chảo 10'", label: "Áp chảo cá saba sốt cà (10')" },
+    { secs: 600,  short: "Bún canh 10'", label: "Nấu bún canh sáng nhanh (10')" },
+    { secs: 480,  short: "Rim / Xào 8'", label: "Rim sườn / xào dầu hào (8')" }
   ];
 
   const stepsHtml = PREP_STEPS.map((step, idx) => {
@@ -1210,7 +1723,7 @@ function renderPrepTab() {
 
       <div class="timer-presets">
         ${presets.map((p) => {
-          const active = timerState.total === p.secs;
+          const active = timerState.label === p.label;
           return `<button data-preset="${p.secs}" data-preset-label="${p.label}" type="button" class="btn-preset ${active ? 'is-active' : ''}">${p.short}</button>`;
         }).join('')}
       </div>
@@ -1237,8 +1750,8 @@ function renderGuideTab() {
   const leadCard = `
     <section class="mag-lead-card stagger-in" style="--i:0">
       <span class="mag-lead-kicker">Chuyên đề dinh dưỡng</span>
-      <h2 class="mag-lead-title">Dinh dưỡng từ thực phẩm tự nhiên</h2>
-      <p class="mag-lead-copy">Một cơ thể khỏe mạnh, giàu năng lượng và phục hồi tốt bắt đầu từ những bữa ăn đa dạng thực phẩm tươi mỗi ngày — cân bằng giữa đạm nạc, chất béo tốt, rau củ giàu sắc tố và chất xơ nuôi hệ vi sinh đường ruột.</p>
+      <h2 class="mag-lead-title">Bữa cơm Việt cân bằng &amp; nhẹ bụng</h2>
+      <p class="mag-lead-copy">Thực đơn 7 ngày được tính trực tiếp từ kho 36 thực phẩm đo chuẩn — kết hợp đạm nạc luân phiên, cá biển giàu Omega-3, canh rau nóng và các món cuốn kiểu Việt giúp dễ ăn lâu dài mà vẫn bám sát mục tiêu hình thể.</p>
     </section>
   `;
 
@@ -1282,17 +1795,17 @@ function renderGuideTab() {
         <div class="mag-plate-item">
           <span class="mag-plate-num" style="color:var(--app-accent-ink)">1/2</span>
           <span class="mag-plate-label">Rau củ &amp; trái cây</span>
-          <span class="mag-plate-desc">Đa dạng màu sắc, giàu vitamin và chất xơ tươi</span>
+          <span class="mag-plate-desc">Canh rau nóng, rau cuốn sống, cà chua và ổi tươi</span>
         </div>
         <div class="mag-plate-item">
           <span class="mag-plate-num" style="color:var(--tone-amber-ink)">1/4</span>
           <span class="mag-plate-label">Đạm nạc luân phiên</span>
-          <span class="mag-plate-desc">Cá biển, gia cầm, trứng, bò nạc, tôm và đậu hũ</span>
+          <span class="mag-plate-desc">Cá biển, gà, thăn lợn, sườn cốt lết, bò, tôm &amp; trứng</span>
         </div>
         <div class="mag-plate-item">
           <span class="mag-plate-num" style="color:var(--tone-sky-ink)">1/4</span>
-          <span class="mag-plate-label">Tinh bột phức</span>
-          <span class="mag-plate-desc">Khoai lang, khoai tây, gạo lứt và bánh mì nguyên cám</span>
+          <span class="mag-plate-label">Tinh bột hợp vị Việt</span>
+          <span class="mag-plate-desc">Cơm ST25, bún tươi, bánh tráng cuốn, khoai lang &amp; khoai tây</span>
         </div>
         <div class="mag-plate-item">
           <span class="mag-plate-num" style="color:var(--tone-purple-ink)">2–2,5L</span>
@@ -1390,6 +1903,9 @@ function bindDynamicEvents() {
   if (state.activeTab === 'shop') {
     setupSwipeableShopLists();
 
+    document.getElementById('btn-open-catalog')?.addEventListener('click', openCatalogSheet);
+    document.getElementById('btn-open-catalog-pantry')?.addEventListener('click', openCatalogSheet);
+
     document.querySelectorAll('[data-shop-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.shopMode = btn.dataset.shopMode;
@@ -1474,20 +1990,20 @@ function bindDynamicEvents() {
       });
     });
 
+    document.querySelectorAll('[data-edit-qty]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const itemId = btn.dataset.editQty;
+        const scopedItem = getScopedShoppingData().toBuy.find((i) => i.id === itemId);
+        if (scopedItem) openEditQtySheet(scopedItem);
+      });
+    });
+
     document.querySelectorAll('[data-open-item]').forEach((el) => {
       el.addEventListener('click', () => {
-        const row = el.closest('.shop-row');
         const itemId = el.dataset.openItem;
-        const key = row?.dataset.checkKey || '';
         const scopedItem = getScopedShoppingData().toBuy.find((i) => i.id === itemId);
-        const bodyBtn = row?.querySelector('.shop-body-btn');
-        openItemSheet(
-          itemId,
-          key,
-          bodyBtn?.dataset.activeQty || scopedItem?.activeQty || '',
-          Number(bodyBtn?.dataset.activePrice || scopedItem?.activePrice || 0),
-          scopedItem?.lines || null
-        );
+        if (scopedItem) openItemSheet(scopedItem, false);
       });
     });
 
@@ -1495,7 +2011,7 @@ function bindDynamicEvents() {
       el.addEventListener('click', () => {
         const itemId = el.dataset.openInstock;
         const inItem = getScopedShoppingData().inStock.find((i) => i.id === itemId);
-        if (inItem) openItemSheet(itemId, '', inItem.activeQty, 0, inItem.lines);
+        if (inItem) openItemSheet(inItem, true);
       });
     });
   } else if (state.activeTab === 'menu') {
@@ -1604,8 +2120,6 @@ function bindDynamicEvents() {
         render();
       });
     }
-  } else if (state.activeTab === 'guide') {
-    // Editorial Nutrition Magazine feed — static read-only view
   }
 }
 
@@ -1657,12 +2171,44 @@ document.getElementById('btn-theme-toggle').addEventListener('click', () => {
 
 const mealDialog = document.getElementById('meal-dialog');
 const itemDialog = document.getElementById('item-dialog');
+const editQtyDialog = document.getElementById('edit-qty-dialog');
+const catalogDialog = document.getElementById('catalog-dialog');
 const resetDialog = document.getElementById('reset-dialog');
 
-[mealDialog, itemDialog, resetDialog].forEach(wireBottomSheet);
+[mealDialog, itemDialog, editQtyDialog, catalogDialog, resetDialog].forEach(wireBottomSheet);
 
 document.getElementById('btn-meal-dialog-close').addEventListener('click', () => closeTopLayer(mealDialog));
 document.getElementById('btn-item-dialog-close').addEventListener('click', () => closeTopLayer(itemDialog));
+document.getElementById('btn-edit-qty-close').addEventListener('click', () => closeTopLayer(editQtyDialog));
+document.getElementById('btn-catalog-dialog-close').addEventListener('click', () => closeTopLayer(catalogDialog));
+
+document.getElementById('btn-edit-qty-save').addEventListener('click', async () => {
+  if (!currentEditTarget) return;
+  const qtyRaw = Number(document.getElementById('edit-qty-input')?.value);
+  const qty = Number.isFinite(qtyRaw) && qtyRaw >= 0 ? +qtyRaw.toFixed(2) : 0;
+  const priceStr = (document.getElementById('edit-price-input')?.value || '').trim();
+  const customPrice = priceStr === '' ? null : Math.max(0, Math.round(Number(priceStr) || 0));
+
+  state.purchasedOverrides[currentEditTarget.checkKey] = { qty, price: customPrice };
+  state.checkedShop[currentEditTarget.checkKey] = qty > 0;
+  saveState();
+  haptic(14);
+  const savedName = currentEditTarget.name;
+  const savedUnit = currentEditTarget.packUnit;
+  await closeTopLayer(editQtyDialog);
+  render();
+  showToast(qty > 0 ? `Đã lưu ${fmtQty(qty, savedUnit)}: ${savedName}` : `Đã cập nhật chưa mua (0): ${savedName}`);
+});
+
+document.getElementById('btn-edit-qty-reset').addEventListener('click', async () => {
+  if (!currentEditTarget) return;
+  delete state.purchasedOverrides[currentEditTarget.checkKey];
+  saveState();
+  haptic(10);
+  await closeTopLayer(editQtyDialog);
+  render();
+  showToast('Đã đưa số lượng về mức quy định');
+});
 
 document.getElementById('btn-reset-open').addEventListener('click', () => {
   haptic(10);
@@ -1671,6 +2217,7 @@ document.getElementById('btn-reset-open').addEventListener('click', () => {
 document.getElementById('btn-reset-cancel').addEventListener('click', () => closeTopLayer(resetDialog));
 document.getElementById('btn-reset-confirm').addEventListener('click', async () => {
   state.checkedShop = {};
+  state.purchasedOverrides = {};
   state.checkedPrep = {};
   state.checkedLifestyle = {};
   state.hideChecked = false;

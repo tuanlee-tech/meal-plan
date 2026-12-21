@@ -1,152 +1,220 @@
 {
   "currency": "VND",
-  "reference_date": "2026-12-20",
-  "weekly_estimated_total_vnd": 846800,
-  "daily_average_vnd": 120971,
+  "reference_date": "2026-12-21",
+  "weekly_estimated_total_vnd": 918600,
+  "daily_average_vnd": 131229,
   "stores": {
     "kfm": {
-      "name": "Kingfoodmart (đối diện nhà)",
-      "subtotal_vnd": 361600,
+      "name": "Kingfoodmart",
+      "subtotal_vnd": 388600,
       "items": [
         {
-          "name": "Phi lê ức gà không da Japfa",
-          "pack": "Khay 500g",
+          "id": "p1",
+          "food_id": "uc_ga",
+          "name": "Phi lê ức gà không da",
+          "pack": "1 khay 500g",
           "price_vnd": 52000,
           "estimated": false
         },
         {
-          "name": "Phi lê má đùi không da Japfa",
-          "pack": "Khay 500g",
+          "id": "p2",
+          "food_id": "ma_dui_ga",
+          "name": "Má đùi gà không xương, không da",
+          "pack": "1 khay 500g",
           "price_vnd": 59500,
           "estimated": false
         },
         {
-          "name": "Thăn chuột heo Vĩnh Tân",
-          "pack": "Khay 400g",
+          "id": "p3",
+          "food_id": "than_lon",
+          "name": "Thịt thăn lợn",
+          "pack": "1 khay 400g",
           "price_vnd": 69200,
           "estimated": false
         },
         {
-          "name": "Cá saba Na Uy Fillet Ocean Gift",
-          "pack": "Gói 250g (đông lạnh rút xương)",
+          "id": "p10",
+          "food_id": "suon_cot_let",
+          "name": "Sườn cốt lết heo",
+          "pack": "1 khay 300g",
+          "price_vnd": 54000,
+          "estimated": true
+        },
+        {
+          "id": "p9",
+          "food_id": "ca_saba",
+          "name": "Cá saba Na Uy phi lê",
+          "pack": "1 gói 250g (đông lạnh rút xương)",
           "price_vnd": 79900,
           "estimated": false
         },
         {
+          "id": "p4",
+          "food_id": "ca_basa",
           "name": "Cá basa phi lê VietGAP",
-          "pack": "Vỉ 300g",
+          "pack": "1 vỉ 300g",
           "price_vnd": 40000,
           "estimated": false
         },
         {
+          "id": "v2",
+          "food_id": "cai_thia",
           "name": "Cải thìa VietGAP",
-          "pack": "2 gói x 300g (18.000đ/gói)",
-          "price_vnd": 36000,
+          "pack": "1 gói 300g",
+          "price_vnd": 18000,
           "estimated": false
         },
         {
-          "name": "Sandwich khoai tây gạo lứt Momiji",
-          "pack": "Gói 300g (8 lát)",
-          "price_vnd": 25000,
-          "estimated": false
+          "id": "v9",
+          "food_id": "xa_lach",
+          "name": "Rau xà lách",
+          "pack": "1 gói 300g",
+          "price_vnd": 16000,
+          "estimated": true
         }
       ]
     },
     "market": {
       "name": "Chợ",
-      "subtotal_vnd": 40000,
+      "subtotal_vnd": 120000,
       "items": [
         {
-          "name": "Tôm thẻ tươi chưa lột vỏ",
-          "pack": "200g (20.000đ/100g, ~140g thịt)",
-          "price_vnd": 40000,
+          "id": "p6",
+          "food_id": "tom_the",
+          "name": "Tôm thẻ tươi (cả vỏ)",
+          "pack": "3 túi x 200g (600g vỏ ~ 420g thịt)",
+          "price_vnd": 120000,
           "estimated": false
         }
       ]
     },
     "supermarket": {
-      "name": "Siêu thị giá rẻ (tham chiếu bill 20/12/2026)",
-      "subtotal_vnd": 445200,
+      "name": "Siêu thị",
+      "subtotal_vnd": 410000,
       "items": [
         {
-          "name": "Đùi bò nạc",
-          "pack": "300g (237.750đ/kg)",
-          "price_vnd": 71300,
+          "id": "p5",
+          "food_id": "dui_bo",
+          "name": "Thịt đùi bò nạc",
+          "pack": "2 khay x 200g (400g)",
+          "price_vnd": 95000,
           "estimated": false
         },
         {
-          "name": "Trứng gà tươi",
-          "pack": "2 vỉ / 20 quả (28.000đ/vỉ 10 quả)",
+          "id": "p7",
+          "food_id": "trung",
+          "name": "Trứng gà công nghiệp",
+          "pack": "2 vỉ x 10 quả (20 quả)",
           "price_vnd": 56000,
           "estimated": false
         },
         {
+          "id": "p8",
+          "food_id": "dau_hu",
           "name": "Đậu hũ ta Vị Nguyên",
-          "pack": "5 hộp x 280g (13.500đ/hộp)",
-          "price_vnd": 67500,
+          "pack": "1 hộp 280g",
+          "price_vnd": 13500,
           "estimated": false
         },
         {
+          "id": "c4",
+          "food_id": "bun_tuoi",
+          "name": "Bún tươi sợi nhỏ Ba Khánh",
+          "pack": "2 gói x 300g (600g)",
+          "price_vnd": 24000,
+          "estimated": true
+        },
+        {
+          "id": "c2",
+          "food_id": "khoai_lang",
           "name": "Khoai lang mật",
-          "pack": "~1kg (24.150đ/kg)",
-          "price_vnd": 24100,
+          "pack": "1 túi 500g",
+          "price_vnd": 12500,
           "estimated": false
         },
         {
-          "name": "Khoai tây bi",
-          "pack": "Túi 500g",
+          "id": "c3",
+          "food_id": "khoai_tay",
+          "name": "Khoai tây",
+          "pack": "1 túi 500g",
           "price_vnd": 15300,
           "estimated": false
         },
         {
-          "name": "Bông cải xanh",
-          "pack": "~600g (37.100đ/kg)",
-          "price_vnd": 22300,
+          "id": "v1",
+          "food_id": "sup_lo",
+          "name": "Súp lơ xanh",
+          "pack": "1 bông ~500g",
+          "price_vnd": 19000,
           "estimated": false
         },
         {
-          "name": "Đậu cove",
-          "pack": "2 túi x 250g (8.610đ/túi)",
+          "id": "v7",
+          "food_id": "cai_thao",
+          "name": "Cải thảo",
+          "pack": "1 bắp ~500g",
+          "price_vnd": 16000,
+          "estimated": true
+        },
+        {
+          "id": "v3",
+          "food_id": "dau_que",
+          "name": "Đậu que",
+          "pack": "2 túi x 250g (500g)",
           "price_vnd": 17200,
           "estimated": false
         },
         {
-          "name": "Cà chua beef",
-          "pack": "~500g (36.500đ/kg)",
+          "id": "v8",
+          "food_id": "dua_leo",
+          "name": "Dưa leo",
+          "pack": "1 túi 500g",
+          "price_vnd": 12000,
+          "estimated": true
+        },
+        {
+          "id": "v4",
+          "food_id": "ca_chua",
+          "name": "Cà chua",
+          "pack": "1 khay ~500g",
           "price_vnd": 18300,
           "estimated": false
         },
         {
-          "name": "Ổi Đài Loan",
-          "pack": "~1kg (13.000đ/kg)",
+          "id": "v10",
+          "food_id": "rau_cu_3",
+          "name": "Rau củ 3 loại tổng hợp",
+          "pack": "1 gói 300g",
+          "price_vnd": 22000,
+          "estimated": true
+        },
+        {
+          "id": "v5",
+          "food_id": "oi",
+          "name": "Ổi (nguyên trái)",
+          "pack": "2 túi x 500g (~1kg cả hạt)",
           "price_vnd": 13000,
           "estimated": false
         },
         {
+          "id": "v6",
+          "food_id": "hanh_la",
           "name": "Hành lá",
-          "pack": "Gói 100g",
+          "pack": "1 gói 100g",
           "price_vnd": 7200,
           "estimated": false
         },
         {
-          "name": "Sữa đậu nành Fami Canxi hộp 1L",
-          "pack": "2 hộp 1L (22.000đ/hộp)",
-          "price_vnd": 44000,
-          "estimated": false
-        },
-        {
-          "name": "Sữa đậu nành Fami Canxi ít đường bịch 200ml",
-          "pack": "5 bịch (4.000đ/bịch)",
-          "price_vnd": 20000,
-          "estimated": false
-        },
-        {
-          "name": "Sữa tươi Vinamilk socola bịch 220ml",
-          "pack": "5 bịch (8.400đ/bịch)",
+          "id": "d3",
+          "food_id": "sua_socola",
+          "name": "Sữa tươi Vinamilk Socola bịch 220ml",
+          "pack": "5 bịch x 220ml",
           "price_vnd": 42000,
           "estimated": false
         },
         {
+          "id": "d4",
+          "food_id": "sua_chua",
           "name": "Sữa chua không đường Vinamilk",
           "pack": "1 lốc 4 hộp (100g/hộp)",
           "price_vnd": 27000,
@@ -157,16 +225,81 @@
   },
   "pantry_optional_bulk": [
     {
-      "name": "Hạt bí xanh rang sấy chín Hoàng Nguyên",
-      "pack": "Túi lớn 500g cả bì (dùng dần 15g/lần)",
+      "food_id": "hat_bi",
+      "name": "Hạt bí xanh rang không muối",
+      "pack": "1 túi 500g",
       "price_vnd": 145000,
-      "estimated": false,
-      "note": "Giàu Magiê, Kẽm, Vitamin E — tách riêng khỏi giỏ tuần (~290đ/g, 15g/lần ≈ 4.350đ, dùng ~33 lần)."
+      "estimated": false
     },
     {
+      "food_id": "cacao",
       "name": "Bột cacao nguyên chất không đường",
-      "pack": "Túi/hũ 250g–500g",
-      "note": "Dùng 10g/ngày T2–T6 trước 15h để lấy flavanol mà hạn chế caffeine & oxalate."
+      "pack": "1 túi 250g",
+      "price_vnd": 95000,
+      "estimated": true
+    },
+    {
+      "food_id": "com_st25",
+      "name": "Gạo trắng ST25",
+      "pack": "1 túi 5kg",
+      "price_vnd": 185000,
+      "estimated": true
+    },
+    {
+      "food_id": "banh_trang",
+      "name": "Bánh tráng cuốn mè đen Phương Nguyên",
+      "pack": "1 gói 200g",
+      "price_vnd": 28000,
+      "estimated": true
+    },
+    {
+      "food_id": "dau_oliu",
+      "name": "Dầu oliu Olivolà",
+      "pack": "1 chai 250ml",
+      "price_vnd": 89000,
+      "estimated": true
+    },
+    {
+      "food_id": "dau_me",
+      "name": "Dầu mè Meizan",
+      "pack": "1 chai 250ml",
+      "price_vnd": 52000,
+      "estimated": true
+    },
+    {
+      "food_id": "dau_hao",
+      "name": "Dầu hào Maggi",
+      "pack": "1 chai 350g",
+      "price_vnd": 32000,
+      "estimated": true
+    },
+    {
+      "food_id": "nuoc_tuong",
+      "name": "Nước tương Nhị Ca",
+      "pack": "1 chai 500ml",
+      "price_vnd": 26000,
+      "estimated": true
+    },
+    {
+      "food_id": "tuong_ot",
+      "name": "Tương ớt cay vừa Nam Dương",
+      "pack": "1 chai 255g",
+      "price_vnd": 16000,
+      "estimated": true
+    },
+    {
+      "food_id": "mayo",
+      "name": "Xốt mayonnaise dịu ngọt",
+      "pack": "1 chai 260g",
+      "price_vnd": 38000,
+      "estimated": true
+    },
+    {
+      "food_id": "mam_chua_ngot",
+      "name": "Nước mắm chua ngọt pha sẵn",
+      "pack": "1 chai 300ml",
+      "price_vnd": 35000,
+      "estimated": true
     }
   ]
 }
