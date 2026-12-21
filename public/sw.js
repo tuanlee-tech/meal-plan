@@ -1,8 +1,8 @@
 /* Service Worker — NetworkFirst for HTML & unhashed app shell (CSS/JS/manifest), CacheFirst with cap for images */
-const CACHE_VERSION = 'meal-pwa-v13';
+const CACHE_VERSION = 'meal-pwa-v23';
 const PAGES_CACHE = `${CACHE_VERSION}-pages`;
 const ASSETS_CACHE = `${CACHE_VERSION}-assets`;
-const MAX_ASSET_ENTRIES = 80;
+const MAX_ASSET_ENTRIES = 160;
 
 const PRECACHE_URLS = [
   './index.html',
@@ -23,7 +23,11 @@ const PRECACHE_URLS = [
   './assets/images/beef.webp',
   './assets/images/shrimp.webp',
   './assets/images/cacao.webp',
-  './assets/images/yogurt_snack.webp'
+  './assets/images/yogurt_snack.webp',
+  './assets/images/meal_15_com_ga_cai_thia.webp',
+  './assets/images/meal_28_goi_cuon_ca_nuong.webp',
+  './assets/images/meal_35_banh_da_bo_kim_chi.webp',
+  './assets/images/meal_43_udon_tom_rau_cu.webp'
 ];
 
 self.addEventListener('install', (event) => {

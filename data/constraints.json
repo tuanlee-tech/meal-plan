@@ -1,73 +1,36 @@
 {
+  "version": "v8.3",
   "user_profile": {
     "age": 29,
     "gender": "male",
-    "lifestyle": "Nhân viên văn phòng, ngồi nhiều, độc thân; ăn sáng & tối tại nhà, trưa T2–T6 mang cơm đi làm",
+    "lifestyle": "Nhân viên văn phòng, ưu tiên ngon miệng, dễ nấu 10–25 phút, có nồi chiên không dầu",
     "location": "Bình Tân, TP.HCM, Việt Nam",
     "primary_goals": [
       "Giảm mỡ, tăng cơ (Body Recomposition)",
-      "Sức khỏe tế bào, dưỡng nhan & giảm nguy cơ bệnh mạn tính lâu dài",
-      "Hỗ trợ sức khỏe sinh sản nam giới & tiêu hóa nhẹ nhàng (bỏ sữa đậu nành, giảm tối đa đậu hũ)"
+      "Ngon miệng, đậm sốt kiểu Việt, tự xay thịt vo viên sạch",
+      "Chủ động chỉnh giá & số lượng thực mua trực tiếp trên ứng dụng"
     ],
-    "ecosystem_scope": "Nền tảng dinh dưỡng & đi chợ thông minh kiểu Việt Nam (v7): kho thực phẩm đo thực tế, thực đơn nấu kiểu Việt đậm đà dễ ăn, động cơ tồn kho pack siêu thị cho cả 2 đợt và Theo ngày, cho phép chỉnh số lượng đã mua & sửa giá kho."
+    "ecosystem_scope": "Nền tảng dinh dưỡng & đi chợ đa thực đơn (v8.3): 61 thực phẩm đã gắn ảnh & giá thật (Kingfoodmart + Bách Hóa Xanh), 4 bộ thực đơn thuần Việt chuẩn hồ sơ & thuần công thức (Chuẩn Vị, Thanh Mát, Đậm Đà, Bếp Nhanh)."
   },
   "daily_macro_targets": {
     "calories_kcal": 1750,
-    "protein_g": 145,
-    "carb_g": 165,
-    "fat_g": 60,
-    "meal_structure": "3 bữa chính kiểu Việt (Sáng mềm nóng tại nhà, Trưa đậm đà mang đi làm, Tối đa dạng tại nhà) + 1 bữa phụ cố định"
+    "calories_tolerance_kcal": 40,
+    "protein_range_g": [140, 155],
+    "carb_target_g": 165,
+    "fat_range_g": [55, 65],
+    "meal_structure": "Sáng nhanh gọn + Trưa + Tối (không ép cứng bữa phụ cacao cố định)"
   },
-  "fixed_habits": {
-    "workday_cacao_snack_mon_to_fri": {
-      "kcal": 209.8,
-      "protein_g": 8.6,
-      "carb_g": 26.2,
-      "fat_g": 7.8,
-      "components": "Sữa tươi Vinamilk Socola bịch 220ml + 10g bột cacao nguyên chất (uống trước 15h để bảo vệ giấc ngủ sâu)"
-    },
-    "breakfast_style": "Ăn ở nhà, ưu tiên nhẹ bụng, mềm nóng, không khô khan (bún canh cà chua/cải thảo, trứng ốp la/chiên cà chua + khoai hấp + sữa chua/ổi)",
-    "lunch_style": "Trưa T2–T6 mang hộp đi làm: món mặn Việt Nam có sốt/rim/xào dầu hào + cơm trắng ST25, hâm vi sóng không bị khô"
-  },
+  "menu_presets": [
+    { "id": "com_nha", "name": "Chuẩn Vị", "full_name": "Chuẩn Vị Quen Thuộc", "desc": "Kho cơ bản sẵn có, nấu theo công thức mới đẫm sốt" },
+    { "id": "bun_cuon", "name": "Thanh Mát", "full_name": "Thanh Mát Bún Cuốn", "desc": "Gỏi cuốn cá nướng, bún trộn chanh mè, bún sườn chua, bún tôm mọc tự xay" },
+    { "id": "com_bo", "name": "Đậm Đà", "full_name": "Đậm Đà Cơm Chảo", "desc": "Bánh bao kẹp bò, bánh đa kim chi, bún bò viên tự xay, cơm rang bò nấm" },
+    { "id": "udon_nuong", "name": "Bếp Nhanh", "full_name": "Bếp Nhanh Nồi Chiên", "desc": "Bánh táo trứng sữa NCKD (bột bắp), mì udon xào, nấm kẹp tôm quết NCKD" }
+  ],
   "hard_exclusions": [
-    "Yến mạch (khó ăn)",
-    "Sữa đậu nành (bỏ hoàn toàn vì khó tiêu và hạn chế đậu nành)"
+    "Sữa đậu nành",
+    "Yến mạch (dùng bột bắp cho Bánh táo trứng sữa NCKD)",
+    "Thịt viên/chả chế biến sẵn (mọc heo, bò viên, chả tôm — thay bằng tự xay từ thịt thăn, đùi bò, tôm thẻ)",
+    "Tương cà chua"
   ],
-  "soft_limits": {
-    "tofu_max_boxes_per_week": 1,
-    "tofu_note": "Chỉ dùng tối đa 1 hộp đậu hũ ta Vị Nguyên 280g/tuần (2 bữa x 140g) cho các món canh đặc thù như Canh tôm đậu hũ cà chua và Canh cá basa đậu hũ cải thìa."
-  },
-  "reintroduced_high_value_foods": [
-    "Cá saba Na Uy phi lê Ocean Gift gói 250g — bắt buộc 2 bữa/tuần (125g/bữa) cung cấp Omega-3 EPA+DHA, Vitamin D, Selen, B12",
-    "Cá basa phi lê VietGAP vỉ 300g — nấu canh cải thìa/cà chua đi kèm cá saba (2 bữa x 150g)",
-    "Sữa chua không đường Vinamilk lốc 4 hộp 100g — hỗ trợ tiêu hóa và lợi khuẩn",
-    "Hạt bí xanh rang không muối — giàu Magiê, Kẽm, Vitamin E"
-  ],
-  "pantry_staples_excluded_from_weekly_cart": [
-    "Gạo trắng ST25",
-    "Bột cacao nguyên chất không đường",
-    "Hạt bí xanh rang không muối",
-    "Bánh tráng cuốn mè đen Phương Nguyên (mua gói dùng nhiều tuần)",
-    "Dầu oliu Olivolà, Dầu mè Meizan, Dầu hào Maggi, Nước tương Nhị Ca, Tương ớt Nam Dương, Xốt mayonnaise dịu ngọt, Nước mắm chua ngọt"
-  ],
-  "portion_and_cooking_rules": {
-    "chicken_breast_max_per_meal_g": 150,
-    "chicken_breast_sweet_spot_g": 125,
-    "saba_per_week_g": 250,
-    "basa_per_week_g": 300,
-    "preferred_cooking_methods": [
-      "Xào nhanh ít dầu oliu + dầu hào Maggi + tỏi",
-      "Áp chảo / rim tiêu / sốt cà chua hành lá",
-      "Nấu canh Việt nóng hổi (canh cá basa cải thìa, canh tôm đậu hũ cà chua, bún canh thịt bằm/gà xé)",
-      "Cuốn bánh tráng mè đen với rau xà lách, dưa leo, bún tươi chấm mắm chua ngọt",
-      "Hấp / luộc giữ vị ngọt tự nhiên"
-    ],
-    "zero_waste_rule": "Định lượng bữa ăn khớp trọn pack/khay bán lẻ siêu thị. Ở chế độ 2 đợt (T2–T4 và T5–CN), hệ thống mua nguyên pack ở Đợt 1 và chỉ trừ tồn kho sang Đợt 2 sau khi người dùng đánh dấu đã mua (hoặc nhập số lượng thực tế đã mua) ở Đợt 1."
-  },
-  "ui_ux_preferences": [
-    "Tối ưu mobile-first 4 tab dưới cùng (Đi chợ, Thực đơn, Sơ chế, Cẩm nang)",
-    "Nút 'Kho & Giá' ngay trên tab Đi chợ để xem toàn bộ 36 thực phẩm đã đo và chỉnh sửa giá pack, kích thước pack, nơi mua (lưu localStorage, giữ nguyên khi đặt lại tuần mới)",
-    "Chế độ 2 đợt và Theo ngày dùng chung động cơ tồn kho pack siêu thị: món đã đủ từ Đợt 1/ngày trước tự chuyển xuống mục 'Đã có sẵn (0đ)'",
-    "Nút Edit (bút chì) trên từng món đi chợ ở mọi chế độ (Cả tuần / 2 đợt / Theo ngày) cho phép nhập số lượng thực tế đã mua theo đơn vị (g, ml, quả, bịch, hộp...) kèm nút +/- theo pack và ô tùy chọn sửa tiền thực trả; khi lưu > 0 tự đánh dấu đã mua và cập nhật tồn kho các ngày/đợt sau"
-  ]
+  "zero_waste_rule": "Mọi nguyên liệu tươi trong cả 4 bộ thực đơn đều cộng lại khớp bội số nguyên pack bán lẻ siêu thị (stock cuối tuần = 0). Không chèn thực phẩm lạ lệch công thức để bù macro."
 }

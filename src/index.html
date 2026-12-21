@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Dinh dưỡng 7 Ngày — Đi chợ &amp; Thực đơn</title>
   <meta name="description" content="Danh sách đi chợ gọn nhẹ theo tuần, thực đơn 7 ngày cân bằng dinh dưỡng, hướng dẫn sơ chế nhanh và tạp chí sức khỏe." />
-  <meta name="theme-color" id="meta-theme-color" content="#f6f5f1" />
+  <meta name="theme-color" id="meta-theme-color" content="#f7f6f2" />
+  <meta name="color-scheme" content="light dark" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -32,7 +33,7 @@
           : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.classList.toggle('dark', !!dark);
         var meta = document.getElementById('meta-theme-color');
-        if (meta) meta.setAttribute('content', dark ? '#0b0d10' : '#f6f5f1');
+        if (meta) meta.setAttribute('content', dark ? '#0a0c0f' : '#f7f6f2');
       } catch (e) {}
     })();
   </script>
@@ -120,6 +121,18 @@
     <symbol id="ico-database" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
       <ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/>
     </symbol>
+    <symbol id="ico-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2.2" fill="var(--app-surface)"/><circle cx="15" cy="17" r="2.2" fill="var(--app-surface)"/>
+    </symbol>
+    <symbol id="ico-more" viewBox="0 0 24 24" fill="currentColor">
+      <circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/>
+    </symbol>
+    <symbol id="ico-book-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H10a2 2 0 0 1 2 2v14a1.5 1.5 0 0 0-1.5-1.5H4.5A2.5 2.5 0 0 1 2 15V5.5Z"/><path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H14a2 2 0 0 0-2 2v14a1.5 1.5 0 0 1 1.5-1.5h6A2.5 2.5 0 0 0 22 15V5.5Z"/>
+    </symbol>
+    <symbol id="ico-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m12 2 10 5-10 5L2 7l10-5Z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/>
+    </symbol>
   </svg>
 
   <div id="phone-shell" class="phone-shell">
@@ -127,15 +140,13 @@
       <!-- Sticky Frosted Editorial Topbar -->
       <header class="app-topbar">
         <div class="topbar-left">
-          <h1 id="header-title" class="app-page-heading" tabindex="-1">Đi chợ siêu thị</h1>
+          <h1 id="header-title" class="app-page-heading" tabindex="-1">Đi chợ</h1>
+          <p id="header-subtitle" class="app-page-sub"></p>
         </div>
         <div class="topbar-actions">
-          <button id="btn-theme-toggle" type="button" class="app-icon-btn" aria-label="Đổi giao diện sáng tối">
-            <svg class="svg-icon" aria-hidden="true"><use href="#ico-moon"></use></svg>
-          </button>
-          <button id="btn-reset-open" type="button" class="app-cta-pill" aria-label="Bắt đầu tuần mới">
-            <svg class="svg-icon" style="inline-size:14px;block-size:14px" aria-hidden="true"><use href="#ico-rotate"></use></svg>
-            <span>Tuần mới</span>
+          <div id="topbar-ctx-slot" class="topbar-ctx-slot"></div>
+          <button id="btn-tools-open" type="button" class="app-icon-btn" aria-label="Công cụ và cài đặt">
+            <svg class="svg-icon" aria-hidden="true"><use href="#ico-more"></use></svg>
           </button>
         </div>
       </header>
@@ -244,6 +255,45 @@
         <button id="btn-reset-cancel" type="button" class="app-btn-secondary" autofocus>Hủy</button>
         <button id="btn-reset-confirm" type="button" class="app-btn-primary">Đặt lại ngay</button>
       </div>
+    </div>
+  </dialog>
+
+  <!-- Native <dialog> Bottom Sheet 6: Filter & Scope Sheet (Facade) -->
+  <dialog id="filter-dialog" class="bottom-sheet bottom-sheet--tall" closedby="any" aria-labelledby="filter-dialog-title">
+    <div class="sheet-grabber" aria-hidden="true"><span class="sheet-grabber-bar"></span></div>
+    <div id="filter-dialog-body" class="sheet-scroll"></div>
+    <div class="sheet-footer">
+      <div class="reset-sheet-actions">
+        <button id="btn-filter-reset" type="button" class="app-btn-secondary">Đặt lại</button>
+        <button id="btn-filter-apply" type="button" class="app-btn-primary" autofocus>Xem kết quả</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native <dialog> Bottom Sheet 7: Tools & Settings Sheet (Facade) -->
+  <dialog id="tools-dialog" class="bottom-sheet" closedby="any" aria-labelledby="tools-dialog-title">
+    <div class="sheet-grabber" aria-hidden="true"><span class="sheet-grabber-bar"></span></div>
+    <div id="tools-dialog-body" class="sheet-scroll"></div>
+    <div class="sheet-footer">
+      <button id="btn-tools-close" type="button" class="app-btn-secondary" autofocus>Đóng</button>
+    </div>
+  </dialog>
+
+  <!-- Native <dialog> Bottom Sheet 8: Editorial Article Reader (Facade) -->
+  <dialog id="article-dialog" class="bottom-sheet bottom-sheet--tall" closedby="any" aria-labelledby="article-dialog-title">
+    <div class="sheet-grabber" aria-hidden="true"><span class="sheet-grabber-bar"></span></div>
+    <div id="article-dialog-body" class="sheet-scroll"></div>
+    <div class="sheet-footer">
+      <button id="btn-article-close" type="button" class="app-btn-primary" autofocus>Đóng bài viết</button>
+    </div>
+  </dialog>
+
+  <!-- Native <dialog> Bottom Sheet 9: Menu Theme Picker (v8 — 4 Themed Menus) -->
+  <dialog id="menu-picker-dialog" class="bottom-sheet bottom-sheet--tall" closedby="any" aria-labelledby="menu-picker-title">
+    <div class="sheet-grabber" aria-hidden="true"><span class="sheet-grabber-bar"></span></div>
+    <div id="menu-picker-body" class="sheet-scroll"></div>
+    <div class="sheet-footer">
+      <button id="btn-menu-picker-close" type="button" class="app-btn-secondary" autofocus>Đóng</button>
     </div>
   </dialog>
 
