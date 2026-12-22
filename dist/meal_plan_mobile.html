@@ -6251,7 +6251,13 @@ const createMealFacade = (() => {
     const dayLabelMap = Object.fromEntries(days.map((d) => [d.id, d.label]));
     const dayPeriods = days.map((d) => ({ id: d.id, label: d.short || d.id, fullLabel: `Ngày ${d.short || d.id}`, days: [d.id] }));
     const foodCategories = Array.isArray(template.foodCategories) ? template.foodCategories : [];
-    const shoppingCategories = foodCategories.filter((c) => c !== 'Đồ khô & Gia vị');
+    const mealImages = template.media?.mealImages || {};
+    const foodItems = Array.isArray(template.foodItems) ? template.foodItems : [];
+    const foodMap = Object.fromEntries(foodItems.map((f) => [f.id, f]));
+    const nonPantryCategories = new Set(foodItems.filter((f) => !f.isPantry).map((f) => f.cat));
+    const shoppingCategories = nonPantryCategories.size > 0
+      ? foodCategories.filter((c) => nonPantryCategories.has(c))
+      : foodCategories;
 
     const stores = [...(template.stores || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
     const storeMetaMap = {
@@ -6261,9 +6267,6 @@ const createMealFacade = (() => {
     };
     const shoppingTrips = [...(template.shoppingTrips || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
     const kitchenTimerPresets = [...(template.kitchenTimerPresets || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-    const mealImages = template.media?.mealImages || {};
-    const foodItems = Array.isArray(template.foodItems) ? template.foodItems : [];
-    const foodMap = Object.fromEntries(foodItems.map((f) => [f.id, f]));
     const menuPlans = Array.isArray(template.menuPlans) ? template.menuPlans : [];
     const defaultMenuId = menuPlans[0]?.id || 'default';
     const defaultTripId = shoppingTrips[0]?.id || 'week';
@@ -6469,23 +6472,24 @@ const createMealFacade = (() => {
 
     const Menu = {
       getPresets: () => menuPlans,
+      getDefaultTargetsWithPct() {
+        const pPct = Math.round(((defaultTargets.p * 4) / defaultTargets.kcal) * 100);
+        const fPct = Math.round(((defaultTargets.f * 9) / defaultTargets.kcal) * 100);
+        return {
+          ...defaultTargets,
+          pPct,
+          fPct,
+          cPct: Math.max(0, 100 - pPct - fPct),
+          isCustom: false
+        };
+      },
       getActiveTargets() {
         if (!state.customTargets) {
-          const pPct = Math.round(((defaultTargets.p * 4) / defaultTargets.kcal) * 100);
-          const fPct = Math.round(((defaultTargets.f * 9) / defaultTargets.kcal) * 100);
-          return {
-            ...defaultTargets,
-            pPct,
-            fPct,
-            cPct: Math.max(0, 100 - pPct - fPct),
-            isCustom: false
-          };
+          return Menu.getDefaultTargetsWithPct();
         }
         const computed = macroEngine.computeAutoMacroTargets(state.customTargets.kcal, state.customTargets.p);
         if (!computed.valid) {
-          const pPct = Math.round(((defaultTargets.p * 4) / defaultTargets.kcal) * 100);
-          const fPct = Math.round(((defaultTargets.f * 9) / defaultTargets.kcal) * 100);
-          return { ...defaultTargets, pPct, fPct, cPct: Math.max(0, 100 - pPct - fPct), isCustom: false };
+          return Menu.getDefaultTargetsWithPct();
         }
         return { ...computed, isCustom: true };
       },
@@ -6985,7 +6989,6 @@ const createMealFacade = (() => {
           activeTrip,
           activeTripIdx,
           isTripMode,
-          isTwoTrips: isTripMode,
           isLaterTrip,
           previousTripLabel,
           isNoBuyScope: (state.shopMode === 'day' || isLaterTrip) && scopedAll.length === 0,
@@ -8525,6 +8528,8 @@ function renderShopTab() {
   const circ = 2 * Math.PI * 25;
   const dashOffset = circ * (1 - vm.pct / 100);
 
+  const trips = vm.shoppingTrips;
+  const firstTripId = trips[0]?.id || 'week';
   const onboardingHtml = !state.dismissedOnboarding ? `
     <section class="onboarding-card stagger-in" style="--i:0" aria-label="Hướng dẫn bắt đầu nhanh">
       <div class="onboarding-head">
@@ -8534,7 +8539,7 @@ function renderShopTab() {
       <ol class="onboarding-steps">
         <li class="onboarding-step">
           <span class="onboarding-num">1</span>
-          <div><strong>Mua Đợt 1 (T2 – T4)</strong><span>Chạm vòng tròn hoặc vuốt ngang để bỏ giỏ</span></div>
+          <div><strong>Mua ${escapeHtml(trips[0]?.fullLabel || 'Cả tuần')}</strong><span>Chạm vòng tròn hoặc vuốt ngang để bỏ giỏ</span></div>
         </li>
         <li class="onboarding-step">
           <span class="onboarding-num">2</span>
@@ -8552,8 +8557,6 @@ function renderShopTab() {
   const scopePillLabel = state.shopMode === 'week'
     ? 'Đang xem: Cả tuần'
     : `Đang xem: ${MealFacade.getDayLabel(state.shopDay)}`;
-  const trips = vm.shoppingTrips;
-  const firstTripId = trips[0]?.id || 'week';
 
   const heroCard = `
     <section class="bento-card hero-card stagger-in" style="--i:0">

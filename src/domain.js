@@ -135,7 +135,13 @@ const createMealFacade = (() => {
     const dayLabelMap = Object.fromEntries(days.map((d) => [d.id, d.label]));
     const dayPeriods = days.map((d) => ({ id: d.id, label: d.short || d.id, fullLabel: `Ngày ${d.short || d.id}`, days: [d.id] }));
     const foodCategories = Array.isArray(template.foodCategories) ? template.foodCategories : [];
-    const shoppingCategories = foodCategories.filter((c) => c !== 'Đồ khô & Gia vị');
+    const mealImages = template.media?.mealImages || {};
+    const foodItems = Array.isArray(template.foodItems) ? template.foodItems : [];
+    const foodMap = Object.fromEntries(foodItems.map((f) => [f.id, f]));
+    const nonPantryCategories = new Set(foodItems.filter((f) => !f.isPantry).map((f) => f.cat));
+    const shoppingCategories = nonPantryCategories.size > 0
+      ? foodCategories.filter((c) => nonPantryCategories.has(c))
+      : foodCategories;
 
     const stores = [...(template.stores || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
     const storeMetaMap = {
@@ -145,9 +151,6 @@ const createMealFacade = (() => {
     };
     const shoppingTrips = [...(template.shoppingTrips || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
     const kitchenTimerPresets = [...(template.kitchenTimerPresets || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-    const mealImages = template.media?.mealImages || {};
-    const foodItems = Array.isArray(template.foodItems) ? template.foodItems : [];
-    const foodMap = Object.fromEntries(foodItems.map((f) => [f.id, f]));
     const menuPlans = Array.isArray(template.menuPlans) ? template.menuPlans : [];
     const defaultMenuId = menuPlans[0]?.id || 'default';
     const defaultTripId = shoppingTrips[0]?.id || 'week';
@@ -353,23 +356,24 @@ const createMealFacade = (() => {
 
     const Menu = {
       getPresets: () => menuPlans,
+      getDefaultTargetsWithPct() {
+        const pPct = Math.round(((defaultTargets.p * 4) / defaultTargets.kcal) * 100);
+        const fPct = Math.round(((defaultTargets.f * 9) / defaultTargets.kcal) * 100);
+        return {
+          ...defaultTargets,
+          pPct,
+          fPct,
+          cPct: Math.max(0, 100 - pPct - fPct),
+          isCustom: false
+        };
+      },
       getActiveTargets() {
         if (!state.customTargets) {
-          const pPct = Math.round(((defaultTargets.p * 4) / defaultTargets.kcal) * 100);
-          const fPct = Math.round(((defaultTargets.f * 9) / defaultTargets.kcal) * 100);
-          return {
-            ...defaultTargets,
-            pPct,
-            fPct,
-            cPct: Math.max(0, 100 - pPct - fPct),
-            isCustom: false
-          };
+          return Menu.getDefaultTargetsWithPct();
         }
         const computed = macroEngine.computeAutoMacroTargets(state.customTargets.kcal, state.customTargets.p);
         if (!computed.valid) {
-          const pPct = Math.round(((defaultTargets.p * 4) / defaultTargets.kcal) * 100);
-          const fPct = Math.round(((defaultTargets.f * 9) / defaultTargets.kcal) * 100);
-          return { ...defaultTargets, pPct, fPct, cPct: Math.max(0, 100 - pPct - fPct), isCustom: false };
+          return Menu.getDefaultTargetsWithPct();
         }
         return { ...computed, isCustom: true };
       },
@@ -869,7 +873,6 @@ const createMealFacade = (() => {
           activeTrip,
           activeTripIdx,
           isTripMode,
-          isTwoTrips: isTripMode,
           isLaterTrip,
           previousTripLabel,
           isNoBuyScope: (state.shopMode === 'day' || isLaterTrip) && scopedAll.length === 0,

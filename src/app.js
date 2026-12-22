@@ -1317,6 +1317,8 @@ function renderShopTab() {
   const circ = 2 * Math.PI * 25;
   const dashOffset = circ * (1 - vm.pct / 100);
 
+  const trips = vm.shoppingTrips;
+  const firstTripId = trips[0]?.id || 'week';
   const onboardingHtml = !state.dismissedOnboarding ? `
     <section class="onboarding-card stagger-in" style="--i:0" aria-label="Hướng dẫn bắt đầu nhanh">
       <div class="onboarding-head">
@@ -1326,7 +1328,7 @@ function renderShopTab() {
       <ol class="onboarding-steps">
         <li class="onboarding-step">
           <span class="onboarding-num">1</span>
-          <div><strong>Mua Đợt 1 (T2 – T4)</strong><span>Chạm vòng tròn hoặc vuốt ngang để bỏ giỏ</span></div>
+          <div><strong>Mua ${escapeHtml(trips[0]?.fullLabel || 'Cả tuần')}</strong><span>Chạm vòng tròn hoặc vuốt ngang để bỏ giỏ</span></div>
         </li>
         <li class="onboarding-step">
           <span class="onboarding-num">2</span>
@@ -1344,8 +1346,6 @@ function renderShopTab() {
   const scopePillLabel = state.shopMode === 'week'
     ? 'Đang xem: Cả tuần'
     : `Đang xem: ${MealFacade.getDayLabel(state.shopDay)}`;
-  const trips = vm.shoppingTrips;
-  const firstTripId = trips[0]?.id || 'week';
 
   const heroCard = `
     <section class="bento-card hero-card stagger-in" style="--i:0">
