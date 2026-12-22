@@ -1,15 +1,18 @@
-/* Service Worker — NetworkFirst for HTML & unhashed app shell (CSS/JS/manifest), CacheFirst with cap for images */
-const CACHE_VERSION = 'meal-pwa-v26';
+/* Service Worker — Auto-updating shell (NetworkFirst + no-cache) with offline fallback & CacheFirst images */
+const CACHE_VERSION = 'meal-pwa-dev';
 const PAGES_CACHE = `${CACHE_VERSION}-pages`;
 const ASSETS_CACHE = `${CACHE_VERSION}-assets`;
 const MAX_ASSET_ENTRIES = 160;
 
-const PRECACHE_URLS = [
+const SHELL_PRECACHE_URLS = [
   './index.html',
   './styles.css',
   './data.js',
   './app.js',
-  './manifest.webmanifest',
+  './manifest.webmanifest'
+];
+
+const IMAGE_PRECACHE_URLS = [
   '../assets/icons/icon-192.png',
   '../assets/icons/apple-touch-icon-180.png',
   '../assets/icons/favicon-32.png',
@@ -31,13 +34,29 @@ const PRECACHE_URLS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(ASSETS_CACHE)
-      .then((cache) =>
-        cache.addAll(PRECACHE_URLS.map((url) => new Request(url, { cache: 'reload' })))
+  event.waitUntil((async () => {
+    const assetsCache = await caches.open(ASSETS_CACHE);
+    const pagesCache = await caches.open(PAGES_CACHE);
+    await assetsCache.addAll(
+      SHELL_PRECACHE_URLS.map((url) => new Request(url, { cache: 'reload' }))
+    );
+    const indexRes = await assetsCache.match('./index.html');
+    if (indexRes) {
+      await pagesCache.put('./index.html', indexRes.clone());
+    }
+    await Promise.allSettled(
+      IMAGE_PRECACHE_URLS.map((url) =>
+        assetsCache.add(new Request(url, { cache: 'reload' }))
       )
-      .then(() => self.skipWaiting())
-  );
+    );
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -66,26 +85,37 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // 1. HTML Documents: NetworkFirst so updates arrive immediately, fallback to cache offline
-  if (request.mode === 'navigate' || request.destination === 'document') {
+  // 0. Build version check: never cache
+  if (url.pathname.endsWith('/version.json')) {
     event.respondWith(
-      fetch(request)
-        .then((res) => {
-          if (res && res.status === 200) {
-            const copy = res.clone();
-            caches.open(PAGES_CACHE).then((c) => c.put(request, copy));
-          }
-          return res;
-        })
-        .catch(async () => (await caches.match(request)) || (await caches.match('./index.html')))
+      fetch(request.url, { cache: 'no-store', credentials: 'same-origin' })
     );
     return;
   }
 
-  // 2. Unhashed app shell assets (CSS, JS, manifest): NetworkFirst so UI/data fixes appear immediately
-  if (['style', 'script', 'manifest'].includes(request.destination)) {
+  // 1. HTML Documents: NetworkFirst with no-cache revalidation
+  if (request.mode === 'navigate' || request.destination === 'document') {
     event.respondWith(
-      fetch(request)
+      fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' })
+        .then((res) => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(PAGES_CACHE).then((c) => c.put('./index.html', copy));
+          }
+          return res;
+        })
+        .catch(async () => (await caches.match('./index.html')) || (await caches.match(request)))
+    );
+    return;
+  }
+
+  // 2. App shell assets (CSS, JS, manifest): NetworkFirst with no-cache revalidation
+  if (
+    ['style', 'script', 'manifest'].includes(request.destination) ||
+    /\.(css|js|webmanifest)$/i.test(url.pathname)
+  ) {
+    event.respondWith(
+      fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' })
         .then((res) => {
           if (res && res.status === 200) {
             const copy = res.clone();
@@ -101,7 +131,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Images (WebP/PNG): CacheFirst with entry cap
+  // 3. Images (WebP/PNG/JPG): CacheFirst with entry cap
   if (request.destination === 'image') {
     event.respondWith(
       caches.match(request).then((cached) => {

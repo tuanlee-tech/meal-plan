@@ -3,6 +3,7 @@
 
 Uses only the Python 3 standard library so it runs in CI/Cloudflare Pages with zero pip installs.
 """
+import hashlib
 import json
 import os
 import re
@@ -25,23 +26,47 @@ ICON_FILES = [
     "icon-maskable-512.png",
 ]
 
+HASH_FILES = (
+    "index.html",
+    "styles.css",
+    "data.js",
+    "app.js",
+    "manifest.webmanifest",
+    "sw.js",
+)
+
 HEADERS_CONTENT = """/
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: no-cache, must-revalidate
 /index.html
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: no-cache, must-revalidate
 /sw.js
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: no-cache, no-store, must-revalidate
+/version.json
+  Cache-Control: no-cache, no-store, must-revalidate
 /manifest.webmanifest
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: no-cache, must-revalidate
 /styles.css
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: no-cache, must-revalidate
 /app.js
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: no-cache, must-revalidate
 /data.js
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: no-cache, must-revalidate
+/assets/og-share.jpg
+  Cache-Control: public, max-age=3600
 /assets/*
   Cache-Control: public, max-age=604800
 """
+
+
+def compute_build_id():
+    h = hashlib.sha256()
+    for name in sorted(HASH_FILES):
+        h.update(name.encode("utf-8"))
+        h.update(b"\0")
+        with open(os.path.join(SRC_DIR, name), "rb") as f:
+            h.update(f.read())
+        h.update(b"\0")
+    return h.hexdigest()[:10]
 
 ASSET_REF_RE = re.compile(r"\./assets/[A-Za-z0-9_./-]+")
 
@@ -62,15 +87,40 @@ def main():
         shutil.rmtree(OUT_DIR)
     os.makedirs(OUT_DIR, exist_ok=True)
 
+    build_id = compute_build_id()
+
     # 1. Copy CSS & app logic unchanged
     for name in ("styles.css", "app.js"):
         shutil.copy2(os.path.join(SRC_DIR, name), os.path.join(OUT_DIR, name))
 
-    # 2. Copy HTML, data.js, and sw.js with ../assets/ rewritten to ./assets/
-    for name in ("index.html", "data.js", "sw.js"):
-        raw = read_text(os.path.join(SRC_DIR, name))
-        rewritten = raw.replace("../assets/", "./assets/")
-        write_text(os.path.join(OUT_DIR, name), rewritten)
+    # 2. Copy HTML, data.js, and sw.js with ../assets/ rewritten and build_id stamped
+    data_raw = read_text(os.path.join(SRC_DIR, "data.js")).replace("../assets/", "./assets/")
+    write_text(os.path.join(OUT_DIR, "data.js"), data_raw)
+
+    html_raw = read_text(os.path.join(SRC_DIR, "index.html")).replace("../assets/", "./assets/")
+    html_raw = html_raw.replace(
+        '<meta name="app-build" content="dev" />',
+        f'<meta name="app-build" content="{build_id}" />',
+    )
+    html_raw = html_raw.replace('href="./styles.css"', f'href="./styles.css?v={build_id}"')
+    html_raw = html_raw.replace('src="./data.js"', f'src="./data.js?v={build_id}"')
+    html_raw = html_raw.replace('src="./app.js"', f'src="./app.js?v={build_id}"')
+    write_text(os.path.join(OUT_DIR, "index.html"), html_raw)
+
+    sw_raw = read_text(os.path.join(SRC_DIR, "sw.js")).replace("../assets/", "./assets/")
+    sw_raw = sw_raw.replace(
+        "const CACHE_VERSION = 'meal-pwa-dev';",
+        f"const CACHE_VERSION = 'meal-pwa-{build_id}';",
+    )
+    sw_raw = sw_raw.replace("'./styles.css'", f"'./styles.css?v={build_id}'")
+    sw_raw = sw_raw.replace("'./data.js'", f"'./data.js?v={build_id}'")
+    sw_raw = sw_raw.replace("'./app.js'", f"'./app.js?v={build_id}'")
+    write_text(os.path.join(OUT_DIR, "sw.js"), sw_raw)
+
+    write_text(
+        os.path.join(OUT_DIR, "version.json"),
+        json.dumps({"version": build_id}, ensure_ascii=False) + "\n",
+    )
 
     # 3. Transform manifest.webmanifest to root scope and ./assets/
     manifest = json.loads(read_text(os.path.join(SRC_DIR, "manifest.webmanifest")))
@@ -140,7 +190,9 @@ def main():
             total_files += 1
             total_bytes += os.path.getsize(os.path.join(dirpath, fn))
 
-    print(f"Built {OUT_DIR} ({total_files} files, {total_bytes / 1024:.1f} KB) — 0 missing assets.")
+    print(
+        f"Built {OUT_DIR} [build {build_id}] ({total_files} files, {total_bytes / 1024:.1f} KB) — 0 missing assets."
+    )
 
 
 if __name__ == "__main__":

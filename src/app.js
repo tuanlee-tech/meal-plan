@@ -555,7 +555,7 @@ const MealFacade = (() => {
               else if (afterStock > 0) shortNote = `Dư ${fmtQty(afterStock, item.packUnit)}${futurePeriods.length ? ` cho ${futurePeriods.join(', ')}` : ''}`;
               else shortNote = `Khớp đủ ${scopeWord}`;
             } else if (earlierUnbought.length > 0 && fromStock === 0) {
-              shortNote = `Chưa tick ở ${earlierUnbought.join(', ')}`;
+              shortNote = `Chưa mua ở ${earlierUnbought.join(', ')}`;
             } else if (afterStock > 0) {
               shortNote = `Dư ${fmtQty(afterStock, item.packUnit)}${futurePeriods.length ? ` cho ${futurePeriods.join(', ')}` : ''}`;
             } else {
@@ -2368,16 +2368,28 @@ function renderShopTab() {
                         <button type="button" class="shop-body-btn" data-open-item="${item.id}">
                           <img src="${item.img}" alt="${escapeHtml(item.name)}" width="48" height="48" class="shop-thumb" loading="${eager ? 'eager' : 'lazy'}" />
                           <span class="shop-text-col">
-                            <span class="shop-name">${escapeHtml(item.name)}</span>
-                            <span class="shop-sub">
-                              <span>${escapeHtml(item.activeQty)}</span>
-                              <span class="badge badge--${st.tone}" style="padding:2px 6px;font-size:10px">${st.short}</span>
-                              ${item.hasOverride ? '<span class="badge badge--emerald" style="padding:2px 6px;font-size:10px">Đã sửa</span>' : ''}
+                            <span class="shop-head-row">
+                              <span class="shop-name">${escapeHtml(item.name)}</span>
+                              <span class="badge badge--${st.tone} shop-store-badge">${st.short}</span>
                             </span>
-                            ${item.shortNote ? `<span class="shop-sub-note">${escapeHtml(item.shortNote)}</span>` : ''}
-                          </span>
-                          <span class="shop-right-col">
-                            <span class="shop-price tabular-nums">${fmtVnd(item.activePrice)}</span>
+                            ${item.shortNote ? `
+                              <span class="shop-sub">
+                                <span>${escapeHtml(item.activeQty)}</span>
+                                ${item.hasOverride ? '<span class="badge badge--emerald shop-store-badge">Đã sửa</span>' : ''}
+                              </span>
+                              <span class="shop-bottom-row">
+                                <span class="shop-sub-note">${escapeHtml(item.shortNote)}</span>
+                                <span class="shop-price tabular-nums">${fmtVnd(item.activePrice)}</span>
+                              </span>
+                            ` : `
+                              <span class="shop-bottom-row">
+                                <span class="shop-sub">
+                                  <span>${escapeHtml(item.activeQty)}</span>
+                                  ${item.hasOverride ? '<span class="badge badge--emerald shop-store-badge">Đã sửa</span>' : ''}
+                                </span>
+                                <span class="shop-price tabular-nums">${fmtVnd(item.activePrice)}</span>
+                              </span>
+                            `}
                           </span>
                         </button>
                       </div>
@@ -3641,10 +3653,123 @@ document.getElementById('btn-reset-confirm')?.addEventListener('click', async ()
   showToast('Đã đặt lại danh sách cho tuần mới');
 });
 
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+(function initPwaAutoUpdate() {
+  if (!location.protocol.startsWith('http')) return;
+
+  const RELOAD_KEY = 'meal_pwa_reloaded_ver';
+  const CHECK_INTERVAL_MS = 20000;
+  const currentBuild = document.querySelector('meta[name="app-build"]')?.getAttribute('content') || 'dev';
+
+  let registration = null;
+  let pendingRemoteVersion = '';
+  let lastCheckAt = 0;
+  let reloadScheduled = false;
+  let waitingForDialogClose = false;
+  const hadController = !!('serviceWorker' in navigator && navigator.serviceWorker.controller);
+
+  function executeReload(targetVersion) {
+    if (reloadScheduled) return;
+    try {
+      if (targetVersion && sessionStorage.getItem(RELOAD_KEY) === targetVersion) return;
+      sessionStorage.setItem(RELOAD_KEY, targetVersion || 'sw');
+    } catch (e) {}
+    reloadScheduled = true;
+    location.reload();
+  }
+
+  function triggerSafeReload(targetVersion) {
+    if (reloadScheduled) return;
+    try {
+      if (targetVersion && sessionStorage.getItem(RELOAD_KEY) === targetVersion) return;
+    } catch (e) {}
+
+    const openDialog = document.querySelector('dialog[open]');
+    if (openDialog) {
+      if (waitingForDialogClose) return;
+      waitingForDialogClose = true;
+      const onClose = () => {
+        waitingForDialogClose = false;
+        if (!document.querySelector('dialog[open]')) {
+          executeReload(targetVersion);
+        } else {
+          triggerSafeReload(targetVersion);
+        }
+      };
+      openDialog.addEventListener('close', onClose, { once: true });
+      return;
+    }
+    executeReload(targetVersion);
+  }
+
+  function watchInstallingWorker(worker) {
+    if (!worker) return;
+    worker.addEventListener('statechange', () => {
+      if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+        worker.postMessage({ type: 'SKIP_WAITING' });
+      }
+    });
+  }
+
+  async function checkForAppUpdate(force = false) {
+    if (navigator.onLine === false) return;
+    const now = Date.now();
+    if (!force && now - lastCheckAt < CHECK_INTERVAL_MS) return;
+    lastCheckAt = now;
+
+    if (registration) {
+      registration.update().catch(() => {});
+    }
+
+    if (currentBuild === 'dev') return;
+    try {
+      const res = await fetch(`./version.json?t=${now}`, { cache: 'no-store' });
+      if (!res || !res.ok) return;
+      const data = await res.json();
+      if (data && typeof data.version === 'string' && data.version && data.version !== currentBuild) {
+        pendingRemoteVersion = data.version;
+        if (registration) {
+          registration.update().catch(() => {});
+        }
+        setTimeout(() => triggerSafeReload(data.version), 1200);
+      }
+    } catch (e) {}
+  }
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController) {
+        triggerSafeReload(pendingRemoteVersion || 'sw');
+      }
+    });
+  }
+
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+        .then((reg) => {
+          registration = reg;
+          if (reg.waiting) {
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          }
+          reg.addEventListener('updatefound', () => watchInstallingWorker(reg.installing));
+          checkForAppUpdate(true);
+        })
+        .catch(() => {
+          checkForAppUpdate(true);
+        });
+    } else {
+      checkForAppUpdate(true);
+    }
   });
-}
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkForAppUpdate(false);
+  });
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) checkForAppUpdate(false);
+  });
+  window.addEventListener('focus', () => checkForAppUpdate(false));
+  window.addEventListener('online', () => checkForAppUpdate(false));
+})();
 
 render();

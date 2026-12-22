@@ -1244,18 +1244,45 @@ html.dark .seg-btn.is-active {
   text-align: left;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: flex-start;
+  gap: 10px;
 }
 
 .shop-text-col {
+  flex: 1;
   min-inline-size: 0;
   display: flex;
   flex-direction: column;
   gap: 3px;
 }
 
+.shop-head-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.shop-store-badge {
+  padding: 2px 6px;
+  font-size: 10px;
+  flex: none;
+  white-space: nowrap;
+  margin-top: 1px;
+}
+
+.shop-bottom-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
 .shop-name {
+  flex: 1;
+  min-inline-size: 0;
   font-size: 14px;
   font-weight: 600;
   line-height: 1.28;
@@ -1272,6 +1299,7 @@ html.dark .seg-btn.is-active {
 }
 
 .shop-sub {
+  min-inline-size: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1282,21 +1310,17 @@ html.dark .seg-btn.is-active {
 }
 
 .shop-sub-note {
+  min-inline-size: 0;
   font-size: var(--text-micro);
   font-weight: 600;
   color: var(--app-accent-ink);
 }
 
-.shop-right-col {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  flex: none;
-}
-
 .shop-price {
+  flex: none;
   font-size: 14px;
   font-weight: 700;
+  line-height: 1.2;
   color: var(--app-text);
   white-space: nowrap;
 }
