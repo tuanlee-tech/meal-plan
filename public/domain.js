@@ -434,6 +434,11 @@ const createMealFacade = (() => {
           .filter((f) => f.isPantry && !f.isArchived)
           .map(Catalog.getEffectiveFood);
       },
+      getActiveFoods() {
+        return foodItems
+          .filter((f) => !f.isArchived)
+          .map(Catalog.getEffectiveFood);
+      },
       validateFoodInput(raw, { existing = null, partial = false } = {}) {
         const VALID_ROLES = new Set(['protein', 'carb', 'fat', 'dairy', 'fixed']);
         const src = raw && typeof raw === 'object' ? raw : {};
@@ -1128,6 +1133,7 @@ const createMealFacade = (() => {
       getMacroTargetPresets: () => macroTargetPresets,
       getFoodCount: () => foodItems.length,
       getFoodById: (id) => foodMap[id] || null,
+      getActiveFoods: Catalog.getActiveFoods,
       getPantryStaples: Catalog.getPantryStaples,
       resolveMealImage,
       isDark: Theme.isDark,

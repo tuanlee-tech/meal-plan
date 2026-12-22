@@ -988,9 +988,10 @@ function openCatalogSheet() {
 }
 
 function readFoodEditorFormPayload() {
+  const existing = foodEditorState.editingId ? MealFacade.getFoodById(foodEditorState.editingId) : null;
   const isPantry = Boolean(document.getElementById('fe-is-pantry')?.checked);
   const packPrice = document.getElementById('fe-pack-price')?.value;
-  return {
+  const payload = {
     name: document.getElementById('fe-name')?.value || '',
     cat: document.getElementById('fe-cat')?.value || 'Đạm & Trứng',
     macroRole: document.getElementById('fe-macro-role')?.value || 'fixed',
@@ -1006,9 +1007,14 @@ function readFoodEditorFormPayload() {
     packPrice,
     store: document.getElementById('fe-store')?.value || (isPantry ? 'pantry' : (MealFacade.getStores()[0]?.id || 'kfm')),
     isPantry,
+    isArchived: existing ? Boolean(existing.isArchived) : false,
     estimated: Boolean(document.getElementById('fe-estimated')?.checked),
     img: foodEditorState.selectedImg
   };
+  if (existing && existing.buyRatio != null) {
+    payload.buyRatio = existing.buyRatio;
+  }
+  return payload;
 }
 
 function renderFoodEditorSheet(overrideValues = null) {
@@ -1063,23 +1069,9 @@ function renderFoodEditorSheet(overrideValues = null) {
     </div>
   ` : '';
 
-  const replaceCandidates = !isCreate ? (() => {
-    const savedList = [];
-    const curState = MealFacade.getState();
-    const origFilter = curState.catalogFilter;
-    const origSearch = curState.catalogSearch;
-    curState.catalogFilter = 'Tất cả';
-    curState.catalogSearch = '';
-    const allActive = MealFacade.getCatalogViewModel().foods;
-    curState.catalogFilter = origFilter;
-    curState.catalogSearch = origSearch;
-    for (const f of allActive) {
-      if (f.id !== foodEditorState.editingId && !f.isArchived) {
-        savedList.push(f);
-      }
-    }
-    return savedList;
-  })() : [];
+  const replaceCandidates = !isCreate
+    ? MealFacade.getActiveFoods().filter((f) => f.id !== foodEditorState.editingId)
+    : [];
 
   const conflict = foodEditorState.conflict;
   const conflictHtml = conflict ? `

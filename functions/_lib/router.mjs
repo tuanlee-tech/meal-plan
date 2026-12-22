@@ -279,8 +279,13 @@ export async function handleApiRequest(request, env) {
         let replaceWithFoodId = url.searchParams.get('replaceWith') || null;
         if (!replaceWithFoodId) {
           const parsed = await parseJsonBody(request);
-          if (parsed.ok && typeof parsed.data.replaceWithFoodId === 'string' && parsed.data.replaceWithFoodId.trim()) {
-            replaceWithFoodId = parsed.data.replaceWithFoodId.trim();
+          if (parsed.ok) {
+            if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+              return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+            }
+            if (typeof parsed.data.replaceWithFoodId === 'string' && parsed.data.replaceWithFoodId.trim()) {
+              replaceWithFoodId = parsed.data.replaceWithFoodId.trim();
+            }
           }
         }
         const result = await deleteWorkspaceFood(db, wsRow.id, foodId, { replaceWithFoodId });
