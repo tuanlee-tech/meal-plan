@@ -469,34 +469,59 @@ function wireBottomSheet(dialog) {
 }
 
 /* ==========================================================================
-   Bottom Sheet 1: Meal Macro Breakdown
+   Bottom Sheet 1: Meal Macro Breakdown & Interactive Meal Entries
    ========================================================================== */
-function openMealSheet(dayId, mealIdx) {
+const activeMealSheetCtx = { dayId: null, mealIdx: 0 };
+
+function renderMealHeroMedia(imgKey, alt, isLcp = false, isSheet = false) {
+  if (!imgKey) {
+    return `<div class="meal-hero--placeholder" style="width:100%;height:100%">${icon('utensils')}</div>`;
+  }
+  const imgSrc = MealFacade.resolveMealImage(imgKey);
+  if (isSheet) {
+    return `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(alt)}" width="640" height="400" />`;
+  }
+  return `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(alt)}" width="640" height="400" loading="${isLcp ? 'eager' : 'lazy'}" fetchpriority="${isLcp ? 'high' : 'low'}" />`;
+}
+
+function renderMealSheet(dayId, mealIdx) {
   const detail = MealFacade.getMealDetail(dayId, mealIdx);
-  if (!detail) return;
-  const { day, meal, totals: mt, imgSrc } = detail;
+  if (!detail) return false;
+  activeMealSheetCtx.dayId = dayId;
+  activeMealSheetCtx.mealIdx = mealIdx;
+  const { day, meal, totals: mt } = detail;
+  const planId = MealFacade.getActivePreset().id;
+  const activeFoods = MealFacade.getActiveFoods();
 
-  const rowsHtml = meal.items.map((it) => `
-    <tr>
-      <td style="font-weight:500;color:var(--app-text);line-height:1.35">
-        ${escapeHtml(it.name)}
-        ${it.isScaled ? '<span class="scaled-item-tag">đã chỉnh</span>' : ''}
-      </td>
-      <td style="font-weight:700">${Math.round(it.kcal)}</td>
-      <td style="font-weight:600;color:var(--tone-amber-ink)">${fmtNum(it.p)}</td>
-      <td style="font-weight:600;color:var(--tone-sky-ink)">${fmtNum(it.c)}</td>
-      <td style="font-weight:600;color:var(--tone-rose-ink)">${fmtNum(it.f)}</td>
-    </tr>
-  `).join('');
+  const entriesHtml = meal.items.length === 0
+    ? `<p style="font-size:12.5px;color:var(--app-muted);text-align:center;padding:12px 0">Bữa ăn chưa có nguyên liệu nào. Hãy thêm ở mục bên dưới.</p>`
+    : meal.items.map((it) => {
+        const food = MealFacade.getFoodById(it.foodId);
+        const unit = food?.baseUnit || 'g';
+        return `
+          <div class="meal-entry-row" data-meal-entry-row="${escapeHtml(it.id)}">
+            <div class="meal-entry-info">
+              <p class="meal-entry-name">${escapeHtml(it.name)}</p>
+              <p class="meal-entry-macros tabular-nums">${Math.round(it.kcal)} kcal · P ${fmtNum(it.p)} · C ${fmtNum(it.c)} · F ${fmtNum(it.f)}</p>
+            </div>
+            <div class="meal-entry-controls">
+              <input type="number" inputmode="decimal" step="any" min="0.1" class="meal-entry-qty-input tabular-nums" data-entry-qty-input="${escapeHtml(it.id)}" value="${escapeHtml(it.qty)}" aria-label="Số lượng ${escapeHtml(it.name)}" />
+              <span style="font-size:11px;color:var(--app-muted)">${escapeHtml(unit)}</span>
+              <button type="button" class="shop-edit-btn" data-entry-qty-save="${escapeHtml(it.id)}" aria-label="Lưu số lượng">${icon('check')}</button>
+              <button type="button" class="shop-edit-btn" data-entry-remove="${escapeHtml(it.id)}" aria-label="Xóa nguyên liệu" style="color:var(--tone-rose-ink)">${icon('trash')}</button>
+            </div>
+          </div>
+        `;
+      }).join('');
 
-  const dialog = document.getElementById('meal-dialog');
+  const defaultFood = activeFoods[0];
   document.getElementById('meal-dialog-body').innerHTML = `
     <div class="meal-hero meal-hero--sheet">
-      <img src="${imgSrc}" alt="${escapeHtml(meal.title)}" width="640" height="400" />
+      ${renderMealHeroMedia(meal.imgKey, meal.title, true, true)}
       <div class="meal-hero-shade"></div>
       <div class="meal-hero-top">
         <span class="glass-pill">Bữa ${escapeHtml(meal.type)}</span>
-        <span class="glass-pill glass-pill--light">${escapeHtml(meal.method)}</span>
+        ${meal.method ? `<span class="glass-pill glass-pill--light">${escapeHtml(meal.method)}</span>` : ''}
       </div>
       <div class="meal-hero-bottom">
         <p style="font-size:11px;font-weight:600;opacity:0.86;margin-bottom:2px">${escapeHtml(day.label)}</p>
@@ -504,6 +529,15 @@ function openMealSheet(dayId, mealIdx) {
       </div>
     </div>
     <div style="padding:16px;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;gap:8px">
+        <button id="btn-meal-sheet-edit" type="button" class="app-btn-secondary" style="height:38px;font-size:12.5px;gap:5px">
+          ${icon('edit')}<span>Sửa / Hoán đổi bữa</span>
+        </button>
+        <button id="btn-meal-sheet-delete" type="button" class="app-btn-secondary" style="height:38px;font-size:12.5px;color:var(--tone-rose-ink);gap:5px">
+          ${icon('trash')}<span>Xóa bữa</span>
+        </button>
+      </div>
+
       <div class="bento-grid-4">
         <div class="macro-tile-sheet" style="background:var(--app-accent-soft);border-radius:14px;padding:10px 6px;text-align:center">
           <p class="micro-label" style="color:var(--app-accent-ink)">Kcal</p>
@@ -524,33 +558,142 @@ function openMealSheet(dayId, mealIdx) {
       </div>
 
       <div>
-        <p class="section-title" style="margin-bottom:8px">Chi tiết từng nguyên liệu</p>
-        <div class="table-scroll">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Thực phẩm</th>
-                <th>Kcal</th>
-                <th style="color:var(--tone-amber-ink)">P(g)</th>
-                <th style="color:var(--tone-sky-ink)">C(g)</th>
-                <th style="color:var(--tone-rose-ink)">F(g)</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${rowsHtml}
-              <tr class="is-total">
-                <td>Tổng bữa</td>
-                <td style="color:var(--app-accent-ink)">${Math.round(mt.kcal)}</td>
-                <td style="color:var(--tone-amber-ink)">${fmtNum(mt.p)}</td>
-                <td style="color:var(--tone-sky-ink)">${fmtNum(mt.c)}</td>
-                <td style="color:var(--tone-rose-ink)">${fmtNum(mt.f)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <p class="section-title" style="margin-bottom:8px">Chi tiết nguyên liệu (${meal.items.length})</p>
+        <div class="meal-entry-list">${entriesHtml}</div>
       </div>
+
+      ${activeFoods.length > 0 ? `
+        <div class="meal-entry-add-box">
+          <span class="micro-label">Thêm nguyên liệu từ Kho thực phẩm</span>
+          <div class="form-field">
+            <select id="me-add-food" class="form-select" aria-label="Chọn thực phẩm thêm vào bữa">
+              ${activeFoods.map((f) => `<option value="${escapeHtml(f.id)}" data-base-qty="${escapeHtml(f.baseQty)}">${escapeHtml(f.name)} (${escapeHtml(f.baseQty)}${escapeHtml(f.baseUnit)})</option>`).join('')}
+            </select>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input id="me-add-qty" type="number" inputmode="decimal" step="any" min="0.1" class="form-input tabular-nums" style="flex:1;height:40px" value="${escapeHtml(defaultFood?.baseQty || 100)}" placeholder="Số lượng" aria-label="Số lượng nguyên liệu mới" />
+            <button id="btn-me-add-submit" type="button" class="btn-catalog-add" style="height:40px;padding:0 14px">${icon('plus')}<span>Thêm</span></button>
+          </div>
+        </div>
+      ` : ''}
     </div>
   `;
+
+  const foodSel = document.getElementById('me-add-food');
+  const qtyInp = document.getElementById('me-add-qty');
+  foodSel?.addEventListener('change', () => {
+    const opt = foodSel.selectedOptions[0];
+    if (opt?.dataset.baseQty && qtyInp) qtyInp.value = opt.dataset.baseQty;
+  });
+
+  document.getElementById('btn-meal-sheet-edit')?.addEventListener('click', async () => {
+    if (!(await ensureCanEditWorkspace(document.getElementById('meal-dialog'), 'chỉnh sửa bữa ăn'))) return;
+    await closeTopLayer(document.getElementById('meal-dialog'));
+    openMealEditorSheet(planId, dayId, meal.id);
+  });
+
+  document.getElementById('btn-meal-sheet-delete')?.addEventListener('click', async () => {
+    if (!(await ensureCanEditWorkspace(document.getElementById('meal-dialog'), 'xóa bữa ăn'))) return;
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const res = await applyCloudWorkspaceMutation(
+        `/api/workspace/menu-plans/${encodeURIComponent(planId)}/meals/${encodeURIComponent(meal.id)}`,
+        { method: 'DELETE' },
+        ['meal-dialog']
+      );
+      if (res.handled) return;
+      if (!res.ok) { showToast(res.data?.error || 'Không thể xóa bữa ăn.'); return; }
+    } else {
+      const res = MealFacade.deleteMeal(planId, meal.id);
+      if (!res.ok) { showToast(res.error); return; }
+    }
+    await closeTopLayer(document.getElementById('meal-dialog'));
+    render();
+    showToast('Đã xóa bữa ăn');
+  });
+
+  document.getElementById('btn-me-add-submit')?.addEventListener('click', async () => {
+    if (!(await ensureCanEditWorkspace(document.getElementById('meal-dialog'), 'thêm nguyên liệu vào bữa ăn'))) return;
+    const foodId = foodSel?.value;
+    const qty = Number(qtyInp?.value);
+    if (!foodId || !Number.isFinite(qty) || qty <= 0) {
+      showToast('Vui lòng nhập số lượng hợp lệ (> 0).');
+      return;
+    }
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const res = await applyCloudWorkspaceMutation(
+        `/api/workspace/menu-plans/${encodeURIComponent(planId)}/meals/${encodeURIComponent(meal.id)}/entries`,
+        { method: 'POST', body: JSON.stringify({ foodId, qty }) },
+        ['meal-dialog']
+      );
+      if (res.handled) return;
+      if (!res.ok) { showToast(res.data?.error || 'Không thể thêm nguyên liệu.'); return; }
+    } else {
+      const res = MealFacade.addMealEntry(planId, meal.id, { foodId, qty });
+      if (!res.ok) { showToast(res.error); return; }
+    }
+    haptic(8);
+    renderMealSheet(dayId, mealIdx);
+    render();
+    showToast('Đã thêm nguyên liệu');
+  });
+
+  document.querySelectorAll('[data-entry-qty-save]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!(await ensureCanEditWorkspace(document.getElementById('meal-dialog'), 'cập nhật định lượng'))) return;
+      const entryId = btn.dataset.entryQtySave;
+      const inp = document.querySelector(`[data-entry-qty-input="${CSS.escape(entryId)}"]`);
+      const qty = Number(inp?.value);
+      if (!Number.isFinite(qty) || qty <= 0) {
+        showToast('Số lượng phải lớn hơn 0.');
+        return;
+      }
+      if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+        const res = await applyCloudWorkspaceMutation(
+          `/api/workspace/menu-plans/${encodeURIComponent(planId)}/meals/${encodeURIComponent(meal.id)}/entries/${encodeURIComponent(entryId)}`,
+          { method: 'PATCH', body: JSON.stringify({ qty }) },
+          ['meal-dialog']
+        );
+        if (res.handled) return;
+        if (!res.ok) { showToast(res.data?.error || 'Không thể cập nhật số lượng.'); return; }
+      } else {
+        const res = MealFacade.updateMealEntry(planId, meal.id, entryId, { qty });
+        if (!res.ok) { showToast(res.error); return; }
+      }
+      haptic(8);
+      renderMealSheet(dayId, mealIdx);
+      render();
+      showToast('Đã cập nhật định lượng');
+    });
+  });
+
+  document.querySelectorAll('[data-entry-remove]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!(await ensureCanEditWorkspace(document.getElementById('meal-dialog'), 'xóa nguyên liệu'))) return;
+      const entryId = btn.dataset.entryRemove;
+      if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+        const res = await applyCloudWorkspaceMutation(
+          `/api/workspace/menu-plans/${encodeURIComponent(planId)}/meals/${encodeURIComponent(meal.id)}/entries/${encodeURIComponent(entryId)}`,
+          { method: 'DELETE' },
+          ['meal-dialog']
+        );
+        if (res.handled) return;
+        if (!res.ok) { showToast(res.data?.error || 'Không thể xóa nguyên liệu.'); return; }
+      } else {
+        const res = MealFacade.removeMealEntry(planId, meal.id, entryId);
+        if (!res.ok) { showToast(res.error); return; }
+      }
+      haptic(8);
+      renderMealSheet(dayId, mealIdx);
+      render();
+      showToast('Đã xóa nguyên liệu');
+    });
+  });
+  return true;
+}
+
+function openMealSheet(dayId, mealIdx) {
+  if (!renderMealSheet(dayId, mealIdx)) return;
+  const dialog = document.getElementById('meal-dialog');
   haptic(8);
   dialog.showModal();
   wireAllPointerRails(dialog);
@@ -2464,14 +2607,14 @@ function renderMenuThemeRail() {
     <section class="menu-theme-wrap stagger-in" style="--i:0" aria-label="Chọn menu thực đơn">
       <div class="menu-theme-head">
         <span class="micro-label">Menu thực đơn</span>
-        <button type="button" data-open-menu-picker class="menu-theme-compare-btn" aria-label="So sánh 4 menu thực đơn">
+        <button type="button" data-open-menu-picker class="menu-theme-compare-btn" aria-label="Quản lý và so sánh ${presets.length} bộ thực đơn">
           ${icon('layers')}
-          <span>So sánh 4 menu</span>
+          <span>Quản lý (${presets.length})</span>
         </button>
       </div>
       <div class="menu-theme-rail" role="group" aria-label="Danh sách menu">
         ${presets.map((p) => `
-          <button type="button" data-select-menu="${p.id}" class="menu-theme-pill ${p.id === active.id ? 'is-active' : ''}" aria-pressed="${p.id === active.id}">
+          <button type="button" data-select-menu="${escapeHtml(p.id)}" class="menu-theme-pill ${p.id === active.id ? 'is-active' : ''}" aria-pressed="${p.id === active.id}">
             <span>${escapeHtml(p.name)}</span>
           </button>
         `).join('')}
@@ -2480,7 +2623,7 @@ function renderMenuThemeRail() {
   `;
 }
 
-function openMenuPickerSheet() {
+function renderMenuPickerSheet() {
   const presets = MealFacade.getMenuPresets();
   const active = MealFacade.getActivePreset();
   const bodyEl = document.getElementById('menu-picker-body');
@@ -2488,33 +2631,47 @@ function openMenuPickerSheet() {
 
   bodyEl.innerHTML = `
     <div class="sheet-form-wrap" style="gap:14px">
-      <div>
-        <h1 id="menu-picker-title" class="sheet-title">Chọn bộ thực đơn</h1>
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
+        <div style="min-inline-size:0">
+          <h1 id="menu-picker-title" class="sheet-title">Bộ thực đơn (${presets.length})</h1>
+          <p style="font-size:12px;color:var(--app-muted);margin-top:2px">Tạo mới, nhân bản hoặc chỉnh sửa thực đơn tuần của riêng bạn.</p>
+        </div>
+        <button id="btn-menu-plan-add" type="button" class="btn-catalog-add">${icon('plus')}<span>Tạo mới</span></button>
       </div>
       <div class="menu-preset-list">
         ${presets.map((p) => {
           const st = MealFacade.getPresetStats(p);
           const isActive = p.id === active.id;
           return `
-            <button type="button" data-pick-menu="${p.id}" class="menu-preset-card ${isActive ? 'is-active' : ''}">
-              <div class="menu-preset-media">
-                <img src="${p.heroImg}" alt="${escapeHtml(p.fullName)}" width="76" height="76" loading="lazy" />
+            <div class="menu-preset-wrap">
+              <button type="button" data-pick-menu="${escapeHtml(p.id)}" class="menu-preset-card ${isActive ? 'is-active' : ''}">
+                <div class="menu-preset-media">
+                  ${p.heroImg
+                    ? `<img src="${escapeHtml(p.heroImg)}" alt="${escapeHtml(p.fullName)}" width="76" height="76" loading="lazy" />`
+                    : `<span class="menu-preset-icon-placeholder" aria-hidden="true">${icon('utensils')}</span>`}
+                </div>
+                <div class="menu-preset-body">
+                  <div class="menu-preset-head">
+                    <h2 class="menu-preset-title">${escapeHtml(p.fullName)}</h2>
+                    ${isActive ? '<span class="badge badge--emerald">Đang dùng</span>' : ''}
+                  </div>
+                  ${p.subtitle ? `<p class="menu-preset-sub">${escapeHtml(p.subtitle)}</p>` : ''}
+                  <div class="menu-preset-meta tabular-nums">
+                    <span>${st.itemCount} món · ${fmtVnd(st.weeklyTotal)}</span>
+                    <span>~${st.avgKcal} kcal/ngày</span>
+                  </div>
+                  ${(p.highlights || []).length > 0 ? `
+                    <div class="menu-preset-tags">
+                      ${p.highlights.slice(0, 3).map((h) => `<span class="menu-preset-tag">${escapeHtml(h)}</span>`).join('')}
+                    </div>
+                  ` : ''}
+                </div>
+              </button>
+              <div class="menu-preset-actions">
+                <button type="button" class="filter-pill" style="height:32px;min-block-size:32px;font-size:11.5px;padding:0 10px;gap:4px" data-menu-duplicate="${escapeHtml(p.id)}">${icon('copy')}<span>Nhân bản</span></button>
+                <button type="button" class="filter-pill" style="height:32px;min-block-size:32px;font-size:11.5px;padding:0 10px;gap:4px" data-menu-edit="${escapeHtml(p.id)}">${icon('edit')}<span>Sửa</span></button>
               </div>
-              <div class="menu-preset-body">
-                <div class="menu-preset-head">
-                  <h2 class="menu-preset-title">${escapeHtml(p.fullName)}</h2>
-                  ${isActive ? '<span class="badge badge--emerald">Đang dùng</span>' : ''}
-                </div>
-                <p class="menu-preset-sub">${escapeHtml(p.subtitle)}</p>
-                <div class="menu-preset-meta tabular-nums">
-                  <span>${st.itemCount} món · ${fmtVnd(st.weeklyTotal)}</span>
-                  <span>~${st.avgKcal} kcal/ngày</span>
-                </div>
-                <div class="menu-preset-tags">
-                  ${p.highlights.slice(0, 3).map((h) => `<span class="menu-preset-tag">${escapeHtml(h)}</span>`).join('')}
-                </div>
-              </div>
-            </button>
+            </div>
           `;
         }).join('')}
       </div>
@@ -2522,6 +2679,41 @@ function openMenuPickerSheet() {
   `;
 
   const dialog = document.getElementById('menu-picker-dialog');
+  document.getElementById('btn-menu-plan-add')?.addEventListener('click', async () => {
+    if (!(await ensureCanEditWorkspace(dialog, 'tạo bộ thực đơn mới'))) return;
+    openMenuPlanEditorSheet(null);
+  });
+
+  bodyEl.querySelectorAll('[data-menu-duplicate]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!(await ensureCanEditWorkspace(dialog, 'nhân bản bộ thực đơn'))) return;
+      const srcId = btn.dataset.menuDuplicate;
+      if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+        const res = await applyCloudWorkspaceMutation(
+          `/api/workspace/menu-plans/${encodeURIComponent(srcId)}/duplicate`,
+          { method: 'POST', body: '{}' },
+          ['menu-picker-dialog']
+        );
+        if (res.handled) return;
+        if (!res.ok) { showToast(res.data?.error || 'Không thể nhân bản thực đơn.'); return; }
+      } else {
+        const res = MealFacade.duplicateMenuPlan(srcId);
+        if (!res.ok) { showToast(res.error); return; }
+      }
+      haptic(8);
+      renderMenuPickerSheet();
+      render();
+      showToast('Đã nhân bản bộ thực đơn');
+    });
+  });
+
+  bodyEl.querySelectorAll('[data-menu-edit]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!(await ensureCanEditWorkspace(dialog, 'chỉnh sửa bộ thực đơn'))) return;
+      openMenuPlanEditorSheet(btn.dataset.menuEdit);
+    });
+  });
+
   bodyEl.querySelectorAll('[data-pick-menu]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const id = btn.dataset.pickMenu;
@@ -2535,9 +2727,404 @@ function openMenuPickerSheet() {
       }
     });
   });
+}
 
+function openMenuPickerSheet() {
+  renderMenuPickerSheet();
   haptic(8);
-  dialog?.showModal();
+  document.getElementById('menu-picker-dialog')?.showModal();
+}
+
+/* ==========================================================================
+   Bottom Sheet 16: Menu Plan Editor (Create Blank / Edit / Delete)
+   ========================================================================== */
+const menuPlanEditorState = { editingId: null, error: '', busy: false };
+
+function renderMenuPlanEditorSheet(overrideValues = null) {
+  const bodyEl = document.getElementById('menu-plan-editor-body');
+  const saveBtn = document.getElementById('btn-menu-plan-editor-save');
+  if (!bodyEl) return;
+
+  const isCreate = !menuPlanEditorState.editingId;
+  const presets = MealFacade.getMenuPresets();
+  const existing = isCreate ? null : presets.find((p) => p.id === menuPlanEditorState.editingId);
+  const vals = overrideValues || (existing ? {
+    name: existing.name || '',
+    fullName: existing.fullName || '',
+    subtitle: existing.subtitle || '',
+    tone: existing.tone || 'emerald',
+    heroImg: existing.heroImg || '',
+    highlights: (existing.highlights || []).join(', ')
+  } : {
+    name: '',
+    fullName: '',
+    subtitle: '',
+    tone: 'emerald',
+    heroImg: '',
+    highlights: ''
+  });
+
+  if (saveBtn) {
+    saveBtn.disabled = menuPlanEditorState.busy;
+    saveBtn.textContent = isCreate ? 'Tạo thực đơn trống' : 'Lưu thay đổi';
+  }
+  const isLastPlan = !isCreate && presets.length <= 1;
+
+  bodyEl.innerHTML = `
+    <div class="sheet-form-wrap" style="gap:12px">
+      <div>
+        <h1 id="menu-plan-editor-title" class="sheet-title">${isCreate ? 'Tạo bộ thực đơn mới' : 'Chỉnh sửa bộ thực đơn'}</h1>
+        <p style="font-size:12px;color:var(--app-muted);margin-top:2px">${isCreate ? 'Tạo khung 7 ngày trống để bạn tự thêm bữa ăn.' : 'Cập nhật tên gọi và mô tả hiển thị.'}</p>
+      </div>
+      ${menuPlanEditorState.error ? `<div class="auth-reason-card auth-reason-card--error" role="alert">${icon('shield')}<span>${escapeHtml(menuPlanEditorState.error)}</span></div>` : ''}
+      <div class="form-field">
+        <label class="form-label" for="mpe-name">Tên ngắn *</label>
+        <input id="mpe-name" class="form-input form-input--text" type="text" maxlength="40" value="${escapeHtml(vals.name)}" placeholder="Ví dụ: Thực đơn chay" />
+      </div>
+      <div class="form-field">
+        <label class="form-label" for="mpe-fullname">Tên đầy đủ</label>
+        <input id="mpe-fullname" class="form-input form-input--text" type="text" maxlength="80" value="${escapeHtml(vals.fullName)}" placeholder="Để trống sẽ dùng tên ngắn" />
+      </div>
+      <div class="form-field">
+        <label class="form-label" for="mpe-subtitle">Mô tả ngắn</label>
+        <input id="mpe-subtitle" class="form-input form-input--text" type="text" maxlength="160" value="${escapeHtml(vals.subtitle)}" placeholder="Ví dụ: Gọn nhẹ, nhiều đạm thực vật" />
+      </div>
+      <div class="form-field">
+        <label class="form-label" for="mpe-highlights">Nhãn nổi bật (phân cách bằng dấu phẩy)</label>
+        <input id="mpe-highlights" class="form-input form-input--text" type="text" value="${escapeHtml(vals.highlights)}" placeholder="Ví dụ: Dễ nấu, Tiết kiệm" />
+      </div>
+      ${!isCreate ? `
+        <div class="food-editor-danger-zone">
+          <button id="btn-menu-plan-delete" type="button" class="app-btn-secondary" style="height:42px;font-size:13px;color:var(--tone-rose-ink);gap:6px" ${isLastPlan ? 'disabled' : ''}>
+            ${icon('trash')}<span>${isLastPlan ? 'Không thể xóa bộ thực đơn cuối cùng' : 'Xóa bộ thực đơn'}</span>
+          </button>
+        </div>
+      ` : ''}
+    </div>
+  `;
+
+  document.getElementById('btn-menu-plan-delete')?.addEventListener('click', async () => {
+    if (!menuPlanEditorState.editingId || menuPlanEditorState.busy) return;
+    menuPlanEditorState.busy = true;
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const res = await applyCloudWorkspaceMutation(
+        `/api/workspace/menu-plans/${encodeURIComponent(menuPlanEditorState.editingId)}`,
+        { method: 'DELETE' },
+        ['menu-plan-editor-dialog', 'menu-picker-dialog']
+      );
+      menuPlanEditorState.busy = false;
+      if (res.handled) return;
+      if (!res.ok) {
+        menuPlanEditorState.error = res.data?.error || 'Không thể xóa bộ thực đơn.';
+        renderMenuPlanEditorSheet();
+        return;
+      }
+    } else {
+      const res = MealFacade.deleteMenuPlan(menuPlanEditorState.editingId);
+      menuPlanEditorState.busy = false;
+      if (!res.ok) {
+        menuPlanEditorState.error = res.error;
+        renderMenuPlanEditorSheet();
+        return;
+      }
+    }
+    await closeTopLayer(document.getElementById('menu-plan-editor-dialog'));
+    renderMenuPickerSheet();
+    render();
+    showToast('Đã xóa bộ thực đơn');
+  });
+}
+
+function openMenuPlanEditorSheet(planId = null) {
+  menuPlanEditorState.editingId = planId || null;
+  menuPlanEditorState.error = '';
+  menuPlanEditorState.busy = false;
+  renderMenuPlanEditorSheet(null);
+  haptic(8);
+  document.getElementById('menu-plan-editor-dialog')?.showModal();
+}
+
+async function saveMenuPlanEditorSheet() {
+  if (menuPlanEditorState.busy) return;
+  if (!(await ensureCanEditWorkspace(document.getElementById('menu-plan-editor-dialog'), 'lưu bộ thực đơn'))) return;
+  const isCreate = !menuPlanEditorState.editingId;
+  const name = document.getElementById('mpe-name')?.value || '';
+  const fullName = document.getElementById('mpe-fullname')?.value || '';
+  const subtitle = document.getElementById('mpe-subtitle')?.value || '';
+  const highlightsRaw = document.getElementById('mpe-highlights')?.value || '';
+  const highlights = highlightsRaw.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 6);
+  const existing = isCreate ? null : MealFacade.getMenuPresets().find((p) => p.id === menuPlanEditorState.editingId);
+  const payload = {
+    name,
+    fullName: fullName || name,
+    subtitle,
+    tone: existing?.tone || 'emerald',
+    heroImg: existing?.heroImg || '',
+    highlights
+  };
+  const checked = MealFacade.validateMenuPlanInput(payload);
+  if (!checked.ok) {
+    menuPlanEditorState.error = checked.error;
+    renderMenuPlanEditorSheet({ ...payload, highlights: highlightsRaw });
+    return;
+  }
+
+  menuPlanEditorState.busy = true;
+  let createdId = null;
+  if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+    const path = isCreate
+      ? '/api/workspace/menu-plans'
+      : `/api/workspace/menu-plans/${encodeURIComponent(menuPlanEditorState.editingId)}`;
+    const res = await applyCloudWorkspaceMutation(path, {
+      method: isCreate ? 'POST' : 'PUT',
+      body: JSON.stringify(checked.value)
+    }, ['menu-plan-editor-dialog', 'menu-picker-dialog']);
+    menuPlanEditorState.busy = false;
+    if (res.handled) return;
+    if (!res.ok) {
+      menuPlanEditorState.error = res.data?.error || 'Không thể lưu bộ thực đơn.';
+      renderMenuPlanEditorSheet({ ...payload, highlights: highlightsRaw });
+      return;
+    }
+    createdId = res.data?.menuPlan?.id || null;
+  } else {
+    const res = isCreate
+      ? MealFacade.createMenuPlan(checked.value)
+      : MealFacade.updateMenuPlan(menuPlanEditorState.editingId, checked.value);
+    menuPlanEditorState.busy = false;
+    if (!res.ok) {
+      menuPlanEditorState.error = res.error;
+      renderMenuPlanEditorSheet({ ...payload, highlights: highlightsRaw });
+      return;
+    }
+    createdId = res.menuPlan?.id || null;
+  }
+
+  if (isCreate && createdId) {
+    MealFacade.setActiveMenu(createdId);
+    syncAuthenticatedPreference('thực đơn đang chọn');
+  }
+  await closeTopLayer(document.getElementById('menu-plan-editor-dialog'));
+  renderMenuPickerSheet();
+  render();
+  showToast(isCreate ? `Đã tạo bộ thực đơn: ${checked.value.name}` : `Đã cập nhật: ${checked.value.name}`);
+}
+
+/* ==========================================================================
+   Bottom Sheet 17: Meal Editor (Create / Edit / Move / Swap / Delete)
+   ========================================================================== */
+const mealEditorState = { planId: null, mealId: null, dayId: 'T2', selectedImgKey: '', error: '', busy: false };
+
+function renderMealEditorSheet(overrideValues = null) {
+  const bodyEl = document.getElementById('meal-editor-body');
+  const saveBtn = document.getElementById('btn-meal-editor-save');
+  if (!bodyEl) return;
+
+  const isCreate = !mealEditorState.mealId;
+  const plan = MealFacade.getMenuPresets().find((p) => p.id === mealEditorState.planId) || MealFacade.getActivePreset();
+  let existingMeal = null;
+  let existingDayId = mealEditorState.dayId || 'T2';
+  if (!isCreate) {
+    for (const d of plan.mealPlan) {
+      const found = d.meals.find((m) => m.id === mealEditorState.mealId);
+      if (found) { existingMeal = found; existingDayId = d.id; break; }
+    }
+  }
+  const vals = overrideValues || (existingMeal ? {
+    dayId: existingDayId,
+    type: existingMeal.type || 'Trưa',
+    title: existingMeal.title || '',
+    method: existingMeal.method || '',
+    imgKey: existingMeal.imgKey || ''
+  } : {
+    dayId: mealEditorState.dayId || 'T2',
+    type: 'Trưa',
+    title: '',
+    method: '',
+    imgKey: ''
+  });
+  if (!overrideValues) mealEditorState.selectedImgKey = vals.imgKey || '';
+
+  if (saveBtn) {
+    saveBtn.disabled = mealEditorState.busy;
+    saveBtn.textContent = isCreate ? 'Thêm bữa ăn' : 'Lưu bữa ăn';
+  }
+
+  const swapCandidates = !isCreate
+    ? plan.mealPlan.flatMap((d) => d.meals.filter((m) => m.id !== mealEditorState.mealId).map((m) => ({
+        id: m.id,
+        label: `${d.short} · ${m.type}: ${m.title}`
+      })))
+    : [];
+
+  const imgOptions = MealFacade.getBuiltInMealImages().slice(0, 25);
+
+  bodyEl.innerHTML = `
+    <div class="sheet-form-wrap" style="gap:12px">
+      <div>
+        <h1 id="meal-editor-title" class="sheet-title">${isCreate ? 'Thêm bữa ăn mới' : 'Chỉnh sửa bữa ăn'}</h1>
+        <p style="font-size:12px;color:var(--app-muted);margin-top:2px">Cập nhật tên món, buổi ăn, ngày áp dụng hoặc hoán đổi giữa các ngày.</p>
+      </div>
+      ${mealEditorState.error ? `<div class="auth-reason-card auth-reason-card--error" role="alert">${icon('shield')}<span>${escapeHtml(mealEditorState.error)}</span></div>` : ''}
+      <div class="form-grid-2">
+        <div class="form-field">
+          <label class="form-label" for="ml-day">Ngày</label>
+          <select id="ml-day" class="form-select">
+            ${MealFacade.getDays().map((d) => `<option value="${escapeHtml(d.id)}" ${vals.dayId === d.id ? 'selected' : ''}>${escapeHtml(d.label)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="ml-type">Buổi *</label>
+          <input id="ml-type" class="form-input form-input--text" type="text" maxlength="24" value="${escapeHtml(vals.type)}" placeholder="Sáng, Trưa, Tối..." />
+        </div>
+      </div>
+      <div class="form-field">
+        <label class="form-label" for="ml-title">Tên bữa ăn *</label>
+        <input id="ml-title" class="form-input form-input--text" type="text" maxlength="100" value="${escapeHtml(vals.title)}" placeholder="Ví dụ: Cơm gà xé rau luộc" />
+      </div>
+      <div class="form-field">
+        <label class="form-label" for="ml-method">Cách chế biến / Ghi chú</label>
+        <input id="ml-method" class="form-input form-input--text" type="text" maxlength="80" value="${escapeHtml(vals.method)}" placeholder="Ví dụ: Hấp, áp chảo 10 phút" />
+      </div>
+      <div class="form-field">
+        <span class="form-label">Ảnh minh họa có sẵn</span>
+        <div class="media-picker-grid" role="group" aria-label="Chọn ảnh bữa ăn">
+          ${imgOptions.map((opt) => {
+            const active = mealEditorState.selectedImgKey === opt.key;
+            return `
+              <button type="button" class="media-picker-opt ${active ? 'is-active' : ''}" data-pick-meal-img="${escapeHtml(opt.key)}" aria-pressed="${active}">
+                ${opt.img ? `<img src="${escapeHtml(opt.img)}" alt="${escapeHtml(opt.label)}" width="56" height="56" loading="lazy" />` : icon('utensils')}
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+      ${!isCreate && swapCandidates.length > 0 ? `
+        <div class="meal-entry-add-box">
+          <span class="micro-label">Hoán đổi với bữa ăn khác</span>
+          <select id="ml-swap-target" class="form-select">
+            ${swapCandidates.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)}</option>`).join('')}
+          </select>
+          <button id="btn-meal-swap-exec" type="button" class="app-btn-secondary" style="height:38px;font-size:12.5px;gap:5px">${icon('swap')}<span>Hoán đổi ngay</span></button>
+        </div>
+      ` : ''}
+      ${!isCreate ? `
+        <div class="food-editor-danger-zone">
+          <button id="btn-meal-editor-delete" type="button" class="app-btn-secondary" style="height:42px;font-size:13px;color:var(--tone-rose-ink);gap:6px">${icon('trash')}<span>Xóa bữa ăn</span></button>
+        </div>
+      ` : ''}
+    </div>
+  `;
+
+  bodyEl.querySelectorAll('[data-pick-meal-img]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      mealEditorState.selectedImgKey = btn.dataset.pickMealImg;
+      bodyEl.querySelectorAll('[data-pick-meal-img]').forEach((b) => {
+        const active = b.dataset.pickMealImg === mealEditorState.selectedImgKey;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    });
+  });
+
+  document.getElementById('btn-meal-swap-exec')?.addEventListener('click', async () => {
+    const targetId = document.getElementById('ml-swap-target')?.value;
+    if (!targetId) return;
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const res = await applyCloudWorkspaceMutation(
+        `/api/workspace/menu-plans/${encodeURIComponent(plan.id)}/meals/swap`,
+        { method: 'POST', body: JSON.stringify({ mealIdA: mealEditorState.mealId, mealIdB: targetId }) },
+        ['meal-editor-dialog']
+      );
+      if (res.handled) return;
+      if (!res.ok) { showToast(res.data?.error || 'Không thể hoán đổi bữa ăn.'); return; }
+    } else {
+      const res = MealFacade.swapMeals(plan.id, mealEditorState.mealId, targetId);
+      if (!res.ok) { showToast(res.error); return; }
+    }
+    await closeTopLayer(document.getElementById('meal-editor-dialog'));
+    render();
+    showToast('Đã hoán đổi hai bữa ăn');
+  });
+
+  document.getElementById('btn-meal-editor-delete')?.addEventListener('click', async () => {
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const res = await applyCloudWorkspaceMutation(
+        `/api/workspace/menu-plans/${encodeURIComponent(plan.id)}/meals/${encodeURIComponent(mealEditorState.mealId)}`,
+        { method: 'DELETE' },
+        ['meal-editor-dialog']
+      );
+      if (res.handled) return;
+      if (!res.ok) { showToast(res.data?.error || 'Không thể xóa bữa ăn.'); return; }
+    } else {
+      const res = MealFacade.deleteMeal(plan.id, mealEditorState.mealId);
+      if (!res.ok) { showToast(res.error); return; }
+    }
+    await closeTopLayer(document.getElementById('meal-editor-dialog'));
+    render();
+    showToast('Đã xóa bữa ăn');
+  });
+}
+
+function openMealEditorSheet(planId, dayId, mealId = null) {
+  mealEditorState.planId = planId;
+  mealEditorState.dayId = dayId;
+  mealEditorState.mealId = mealId || null;
+  mealEditorState.error = '';
+  mealEditorState.busy = false;
+  renderMealEditorSheet(null);
+  haptic(8);
+  document.getElementById('meal-editor-dialog')?.showModal();
+}
+
+async function saveMealEditorSheet() {
+  if (mealEditorState.busy) return;
+  if (!(await ensureCanEditWorkspace(document.getElementById('meal-editor-dialog'), 'lưu bữa ăn'))) return;
+  const isCreate = !mealEditorState.mealId;
+  const payload = {
+    dayId: document.getElementById('ml-day')?.value || mealEditorState.dayId,
+    type: document.getElementById('ml-type')?.value || '',
+    title: document.getElementById('ml-title')?.value || '',
+    method: document.getElementById('ml-method')?.value || '',
+    imgKey: mealEditorState.selectedImgKey || ''
+  };
+  const checked = MealFacade.validateMealInput(payload);
+  if (!checked.ok) {
+    mealEditorState.error = checked.error;
+    renderMealEditorSheet(payload);
+    return;
+  }
+  mealEditorState.busy = true;
+  if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+    const path = isCreate
+      ? `/api/workspace/menu-plans/${encodeURIComponent(mealEditorState.planId)}/meals`
+      : `/api/workspace/menu-plans/${encodeURIComponent(mealEditorState.planId)}/meals/${encodeURIComponent(mealEditorState.mealId)}`;
+    const res = await applyCloudWorkspaceMutation(path, {
+      method: isCreate ? 'POST' : 'PUT',
+      body: JSON.stringify(checked.value)
+    }, ['meal-editor-dialog']);
+    mealEditorState.busy = false;
+    if (res.handled) return;
+    if (!res.ok) {
+      mealEditorState.error = res.data?.error || 'Không thể lưu bữa ăn.';
+      renderMealEditorSheet(payload);
+      return;
+    }
+  } else {
+    const res = isCreate
+      ? MealFacade.createMeal(mealEditorState.planId, checked.value)
+      : MealFacade.updateMeal(mealEditorState.planId, mealEditorState.mealId, checked.value);
+    mealEditorState.busy = false;
+    if (!res.ok) {
+      mealEditorState.error = res.error;
+      renderMealEditorSheet(payload);
+      return;
+    }
+  }
+  MealFacade.setActiveDay(checked.value.dayId);
+  await closeTopLayer(document.getElementById('meal-editor-dialog'));
+  render();
+  showToast(isCreate ? `Đã thêm bữa: ${checked.value.title}` : `Đã cập nhật: ${checked.value.title}`);
 }
 
 /* ==========================================================================
@@ -2546,11 +3133,13 @@ function openMenuPickerSheet() {
 function renderMacroLivePreview(rawKcal, rawP) {
   const previewEl = document.getElementById('macro-live-preview');
   const saveBtn = document.getElementById('btn-macro-target-save');
+  const scaleBtn = document.getElementById('btn-macro-target-scale');
   if (!previewEl) return;
 
   const preview = MealFacade.previewCustomTargets(rawKcal, rawP);
   if (!preview.valid) {
     if (saveBtn) saveBtn.disabled = true;
+    if (scaleBtn) scaleBtn.disabled = true;
     previewEl.innerHTML = `
       <div class="macro-notice-banner macro-notice-banner--rose" role="alert">
         <span class="macro-notice-icon">${icon('shield')}</span>
@@ -2561,10 +3150,21 @@ function renderMacroLivePreview(rawKcal, rawP) {
   }
 
   if (saveBtn) saveBtn.disabled = false;
-  const deltaCost = preview.weeklyTotal - preview.baseWeeklyTotal;
+  if (scaleBtn) scaleBtn.disabled = preview.changedCount === 0;
+  const deltaCost = preview.budgetDelta ?? (preview.weeklyTotal - preview.baseWeeklyTotal);
   const costDeltaText = Math.abs(deltaCost) < 1000
-    ? 'Tương đương mặc định'
-    : `${deltaCost > 0 ? '+' : '−'}${fmtVnd(Math.abs(deltaCost))}/tuần so với mặc định`;
+    ? 'Tương đương hiện tại'
+    : `${deltaCost > 0 ? '+' : '−'}${fmtVnd(Math.abs(deltaCost))}/tuần so với hiện tại`;
+
+  const changesHtml = preview.changedCount > 0 ? `
+    <div id="macro-scale-changes" class="bento-card bento-card--warm" style="padding:10px 12px;box-shadow:none">
+      <p class="micro-label" style="color:var(--app-text)">Dự kiến chỉnh ${preview.changedCount} dòng nguyên liệu</p>
+      <ul class="macro-changes-list tabular-nums">
+        ${preview.changes.slice(0, 12).map((ch) => `<li><strong>${escapeHtml(ch.foodName)}</strong> (${escapeHtml(ch.dayId)}): ${fmtNum(ch.oldQty)}${escapeHtml(ch.unit)} → <strong>${fmtNum(ch.newQty)}${escapeHtml(ch.unit)}</strong></li>`).join('')}
+        ${preview.changes.length > 12 ? `<li>...và ${preview.changes.length - 12} nguyên liệu khác</li>` : ''}
+      </ul>
+    </div>
+  ` : '';
 
   const constrainedHtml = preview.isConstrained ? `
     <div class="macro-notice-banner macro-notice-banner--amber" role="status">
@@ -2576,7 +3176,7 @@ function renderMacroLivePreview(rawKcal, rawP) {
   previewEl.innerHTML = `
     <div class="macro-preview-card">
       <div class="macro-preview-head">
-        <span class="micro-label" style="color:var(--app-accent-ink)">Phân bổ dinh dưỡng</span>
+        <span class="micro-label" style="color:var(--app-accent-ink)">Phân bổ mục tiêu (không tự đổi thực đơn)</span>
         <span class="badge ${preview.isDefault ? 'badge--neutral' : 'badge--emerald'} tabular-nums">${preview.isDefault ? 'Mặc định' : `${preview.kcal.toLocaleString('vi-VN')} kcal`}</span>
       </div>
 
@@ -2605,9 +3205,9 @@ function renderMacroLivePreview(rawKcal, rawP) {
       </div>
 
       <div class="macro-sim-summary">
-        <p class="macro-sim-title">Dự kiến trên bộ <strong>${escapeHtml(preview.preset.name)}</strong> (TB 7 ngày)</p>
+        <p class="macro-sim-title">Xem trước cân chỉnh <strong>${escapeHtml(preview.preset.name)}</strong> (TB 7 ngày)</p>
         <p class="macro-sim-vals tabular-nums">
-          <strong>${Math.round(preview.previewAvg.kcal).toLocaleString('vi-VN')} kcal</strong>
+          Hiện tại: ${Math.round(preview.currentAvg?.kcal || 0)} kcal → Dự kiến: <strong>${Math.round(preview.previewAvg.kcal).toLocaleString('vi-VN')} kcal</strong>
           · <span style="color:var(--tone-amber-ink)">${fmtNum(preview.previewAvg.p)}g P</span>
           · <span style="color:var(--tone-sky-ink)">${fmtNum(preview.previewAvg.c)}g C</span>
           · <span style="color:var(--tone-rose-ink)">${fmtNum(preview.previewAvg.f)}g F</span>
@@ -2615,6 +3215,7 @@ function renderMacroLivePreview(rawKcal, rawP) {
         <p class="macro-sim-cost tabular-nums">Đi chợ dự kiến: <strong>${fmtVnd(preview.weeklyTotal)}</strong> (${costDeltaText})</p>
       </div>
     </div>
+    ${changesHtml}
     ${constrainedHtml}
   `;
 }
@@ -3540,6 +4141,21 @@ function buildMenuSummaryInner(day) {
     </div>
   ` : '';
 
+  const gap = vm.targetGap || MealFacade.getTargetGap();
+  const gapBanner = gap && gap.needsScale ? `
+    <div class="macro-gap-banner" role="status">
+      <span class="tabular-nums">TB tuần lệch mục tiêu <strong>${gap.deltaKcal > 0 ? '+' : ''}${gap.deltaKcal} kcal</strong> · Đạm <strong>${gap.deltaP > 0 ? '+' : ''}${fmtNum(gap.deltaP)}g</strong></span>
+      <button id="btn-menu-open-scale" type="button" class="filter-pill" style="height:30px;min-block-size:30px;font-size:11.5px;padding:0 10px;background:var(--app-surface);flex:none">Cân chỉnh</button>
+    </div>
+  ` : '';
+
+  const undoBanner = vm.lastScaleUndo ? `
+    <div class="macro-undo-banner" role="status">
+      <span>Vừa cân chỉnh ${vm.lastScaleUndo.entries.length} nguyên liệu</span>
+      <button id="btn-menu-undo-scale" type="button" class="filter-pill" style="height:30px;min-block-size:30px;font-size:11.5px;padding:0 10px;background:var(--app-surface);flex:none">Hoàn tác</button>
+    </div>
+  ` : '';
+
   return `
     <div class="macro-hero-top">
       <div>
@@ -3587,6 +4203,8 @@ function buildMenuSummaryInner(day) {
       </div>
     </div>
 
+    ${gapBanner}
+    ${undoBanner}
     ${constrainedBanner}
 
     ${state.showWeekTable ? `
@@ -3628,46 +4246,60 @@ function renderMenuTab() {
 
   const pagesHtml = vm.mealPlan.map((d) => {
     const isInitialDay = d.id === activeDayObj.id;
+    const planId = vm.preset.id;
     const cards = d.meals.map((m, idx) => {
       const mt = MealFacade.getMealDetail(d.id, idx).totals;
-      const imgSrc = MealFacade.resolveMealImage(m.imgKey);
       const isLcp = isInitialDay && idx === 0;
       const visibleItems = m.items.slice(0, 3);
       const extraCount = m.items.length - visibleItems.length;
       return `
-        <button type="button" data-meal-day="${d.id}" data-meal-idx="${idx}" class="meal-card">
-          <div class="meal-hero">
-            <img src="${imgSrc}" alt="${escapeHtml(m.title)}" width="640" height="400" loading="${isLcp ? 'eager' : 'lazy'}" fetchpriority="${isLcp ? 'high' : 'low'}" />
-            <div class="meal-hero-shade"></div>
-            <div class="meal-hero-top">
-              <div style="display:flex;align-items:center;gap:6px">
-                <span class="glass-pill">${escapeHtml(m.type)}</span>
-              </div>
-              <span class="glass-pill glass-pill--light tabular-nums">${Math.round(mt.kcal)} kcal</span>
-            </div>
-            <div class="meal-hero-bottom">
-              <h3 class="meal-hero-title">${escapeHtml(m.title)}</h3>
-            </div>
+        <div class="meal-card-shell">
+          <div class="meal-card-toolbar">
+            <button type="button" class="shop-edit-btn" data-meal-up="${escapeHtml(m.id)}" data-meal-day="${escapeHtml(d.id)}" ${idx === 0 ? 'disabled' : ''} aria-label="Đưa bữa lên">${icon('chevron-up')}</button>
+            <button type="button" class="shop-edit-btn" data-meal-down="${escapeHtml(m.id)}" data-meal-day="${escapeHtml(d.id)}" ${idx === d.meals.length - 1 ? 'disabled' : ''} aria-label="Đưa bữa xuống">${icon('chevron-down')}</button>
+            <button type="button" class="shop-edit-btn" data-meal-edit="${escapeHtml(m.id)}" data-meal-day="${escapeHtml(d.id)}" aria-label="Sửa bữa ăn">${icon('edit')}</button>
           </div>
-          <div class="meal-body">
-            <ul class="bullet-list">
-              ${visibleItems.map((it) => `<li class="bullet-item"><span class="bullet-dot"></span><span>${escapeHtml(it.name)}</span></li>`).join('')}
-              ${extraCount > 0 ? `<li class="bullet-item meal-more-line">+${extraCount} nguyên liệu khác</li>` : ''}
-            </ul>
-            <div class="meal-macro-footer">
-              <div class="meal-macro-pills">
-                <span class="badge badge--amber tabular-nums">P ${fmtNum(mt.p)}g</span>
-                <span class="badge badge--sky tabular-nums">C ${fmtNum(mt.c)}g</span>
-                <span class="badge badge--rose tabular-nums">F ${fmtNum(mt.f)}g</span>
+          <button type="button" data-meal-day="${escapeHtml(d.id)}" data-meal-idx="${idx}" class="meal-card">
+            <div class="meal-hero">
+              ${renderMealHeroMedia(m.imgKey, m.title, isLcp, false)}
+              <div class="meal-hero-shade"></div>
+              <div class="meal-hero-top">
+                <div style="display:flex;align-items:center;gap:6px">
+                  <span class="glass-pill">${escapeHtml(m.type)}</span>
+                </div>
+                <span class="glass-pill glass-pill--light tabular-nums">${Math.round(mt.kcal)} kcal</span>
               </div>
-              <span class="meal-cta">Chi tiết ${icon('chevron-right')}</span>
+              <div class="meal-hero-bottom">
+                <h3 class="meal-hero-title">${escapeHtml(m.title)}</h3>
+              </div>
             </div>
-          </div>
-        </button>
+            <div class="meal-body">
+              <ul class="bullet-list">
+                ${visibleItems.map((it) => `<li class="bullet-item"><span class="bullet-dot"></span><span>${escapeHtml(it.name)}</span></li>`).join('')}
+                ${extraCount > 0 ? `<li class="bullet-item meal-more-line">+${extraCount} nguyên liệu khác</li>` : ''}
+                ${m.items.length === 0 ? `<li class="bullet-item meal-more-line">Chưa có nguyên liệu — chạm để thêm</li>` : ''}
+              </ul>
+              <div class="meal-macro-footer">
+                <div class="meal-macro-pills">
+                  <span class="badge badge--amber tabular-nums">P ${fmtNum(mt.p)}g</span>
+                  <span class="badge badge--sky tabular-nums">C ${fmtNum(mt.c)}g</span>
+                  <span class="badge badge--rose tabular-nums">F ${fmtNum(mt.f)}g</span>
+                </div>
+                <span class="meal-cta">Chi tiết ${icon('chevron-right')}</span>
+              </div>
+            </div>
+          </button>
+        </div>
       `;
     }).join('');
 
-    return `<section class="snap-page" data-pane-id="${d.id}" aria-label="Thực đơn ${escapeHtml(d.label)}">${cards}</section>`;
+    const addBtn = `
+      <button type="button" class="meal-add-btn" data-add-meal-day="${escapeHtml(d.id)}" data-plan-id="${escapeHtml(planId)}">
+        ${icon('plus')}
+        <span>Thêm bữa ăn cho ${escapeHtml(d.label)}</span>
+      </button>
+    `;
+    return `<section class="snap-page" data-pane-id="${escapeHtml(d.id)}" aria-label="Thực đơn ${escapeHtml(d.label)}">${cards}${addBtn}</section>`;
   }).join('');
 
   return `
@@ -4088,6 +4720,26 @@ function bindMenuSummaryToggle() {
   if (targetBtn) {
     targetBtn.onclick = () => openMacroTargetSheet();
   }
+  document.getElementById('btn-menu-open-scale')?.addEventListener('click', () => openMacroTargetSheet());
+  document.getElementById('btn-menu-undo-scale')?.addEventListener('click', async () => {
+    const planId = MealFacade.getActivePreset().id;
+    if (!(await ensureCanEditWorkspace(null, 'hoàn tác cân chỉnh'))) return;
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const res = await applyCloudWorkspaceMutation(
+        `/api/workspace/menu-plans/${encodeURIComponent(planId)}/scale/undo`,
+        { method: 'POST', body: '{}' },
+        []
+      );
+      if (res.handled) return;
+      if (!res.ok) { showToast(res.data?.error || 'Không thể hoàn tác.'); return; }
+    } else {
+      const res = MealFacade.undoLastMacroScale(planId);
+      if (!res.ok) { showToast(res.error); return; }
+    }
+    haptic(10);
+    render();
+    showToast('Đã hoàn tác cân chỉnh thực đơn');
+  });
 }
 
 function bindDynamicEvents() {
@@ -4244,10 +4896,56 @@ function bindDynamicEvents() {
       });
     });
 
-    document.querySelectorAll('[data-meal-day]').forEach((card) => {
+    document.querySelectorAll('.meal-card[data-meal-day]').forEach((card) => {
       card.addEventListener('click', () => {
         openMealSheet(card.dataset.mealDay, Number(card.dataset.mealIdx));
       });
+    });
+
+    document.querySelectorAll('[data-add-meal-day]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!(await ensureCanEditWorkspace(null, 'thêm bữa ăn mới'))) return;
+        openMealEditorSheet(btn.dataset.planId, btn.dataset.addMealDay, null);
+      });
+    });
+
+    document.querySelectorAll('[data-meal-edit]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!(await ensureCanEditWorkspace(null, 'chỉnh sửa bữa ăn'))) return;
+        openMealEditorSheet(MealFacade.getActivePreset().id, btn.dataset.mealDay, btn.dataset.mealEdit);
+      });
+    });
+
+    const moveMeal = async (dayId, mealId, delta) => {
+      if (!(await ensureCanEditWorkspace(null, 'sắp xếp bữa ăn'))) return;
+      const plan = MealFacade.getActivePreset();
+      const day = plan.mealPlan.find((d) => d.id === dayId);
+      if (!day) return;
+      const idx = day.meals.findIndex((m) => m.id === mealId);
+      const nextIdx = idx + delta;
+      if (idx < 0 || nextIdx < 0 || nextIdx >= day.meals.length) return;
+      const ids = day.meals.map((m) => m.id);
+      [ids[idx], ids[nextIdx]] = [ids[nextIdx], ids[idx]];
+      if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+        const res = await applyCloudWorkspaceMutation(
+          `/api/workspace/menu-plans/${encodeURIComponent(plan.id)}/days/${encodeURIComponent(dayId)}/meals/reorder`,
+          { method: 'PUT', body: JSON.stringify({ mealIds: ids }) },
+          []
+        );
+        if (res.handled) return;
+        if (!res.ok) { showToast(res.data?.error || 'Không thể sắp xếp bữa ăn.'); return; }
+      } else {
+        const res = MealFacade.reorderDayMeals(plan.id, dayId, ids);
+        if (!res.ok) { showToast(res.error); return; }
+      }
+      haptic(8);
+      render();
+    };
+    document.querySelectorAll('[data-meal-up]').forEach((btn) => {
+      btn.addEventListener('click', () => moveMeal(btn.dataset.mealDay, btn.dataset.mealUp, -1));
+    });
+    document.querySelectorAll('[data-meal-down]').forEach((btn) => {
+      btn.addEventListener('click', () => moveMeal(btn.dataset.mealDay, btn.dataset.mealDown, 1));
     });
   } else if (state.activeTab === 'prep') {
     document.querySelectorAll('[data-prep-id]').forEach((btn) => {
@@ -4377,8 +5075,10 @@ const foodEditorDialog = document.getElementById('food-editor-dialog');
 const storesDialog = document.getElementById('stores-dialog');
 const storeEditorDialog = document.getElementById('store-editor-dialog');
 const tripsDialog = document.getElementById('trips-dialog');
+const menuPlanEditorDialog = document.getElementById('menu-plan-editor-dialog');
+const mealEditorDialog = document.getElementById('meal-editor-dialog');
 
-[mealDialog, itemDialog, editQtyDialog, catalogDialog, resetDialog, filterDialog, toolsDialog, articleDialog, menuPickerDialog, macroTargetDialog, authDialog, foodEditorDialog, storesDialog, storeEditorDialog, tripsDialog].forEach(wireBottomSheet);
+[mealDialog, itemDialog, editQtyDialog, catalogDialog, resetDialog, filterDialog, toolsDialog, articleDialog, menuPickerDialog, macroTargetDialog, authDialog, foodEditorDialog, storesDialog, storeEditorDialog, tripsDialog, menuPlanEditorDialog, mealEditorDialog].forEach(wireBottomSheet);
 
 document.getElementById('btn-meal-dialog-close')?.addEventListener('click', () => closeTopLayer(mealDialog));
 document.getElementById('btn-item-dialog-close')?.addEventListener('click', () => closeTopLayer(itemDialog));
@@ -4396,6 +5096,41 @@ document.getElementById('btn-store-editor-close')?.addEventListener('click', () 
 document.getElementById('btn-store-editor-save')?.addEventListener('click', saveStoreEditorSheet);
 document.getElementById('btn-trips-close')?.addEventListener('click', () => closeTopLayer(tripsDialog));
 document.getElementById('btn-trips-save')?.addEventListener('click', saveTripsSheet);
+document.getElementById('btn-menu-plan-editor-close')?.addEventListener('click', () => closeTopLayer(menuPlanEditorDialog));
+document.getElementById('btn-menu-plan-editor-save')?.addEventListener('click', saveMenuPlanEditorSheet);
+document.getElementById('btn-meal-editor-close')?.addEventListener('click', () => closeTopLayer(mealEditorDialog));
+document.getElementById('btn-meal-editor-save')?.addEventListener('click', saveMealEditorSheet);
+
+document.getElementById('btn-macro-target-scale')?.addEventListener('click', async () => {
+  const kVal = document.getElementById('macro-kcal-input')?.value;
+  const pVal = document.getElementById('macro-p-input')?.value;
+  if (!(await ensureCanEditWorkspace(macroTargetDialog, 'cân chỉnh thực đơn theo mục tiêu'))) return;
+  const planId = MealFacade.getActivePreset().id;
+  let changedCount = 0;
+  if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+    const res = await applyCloudWorkspaceMutation(
+      `/api/workspace/menu-plans/${encodeURIComponent(planId)}/scale`,
+      { method: 'POST', body: JSON.stringify({ kcal: Number(kVal), p: Number(pVal), saveTarget: true }) },
+      ['macro-target-dialog']
+    );
+    if (res.handled) return;
+    if (!res.ok) {
+      showToast(res.data?.error || 'Không thể cân chỉnh thực đơn.');
+      return;
+    }
+    changedCount = res.data?.changedCount || 0;
+  } else {
+    const res = MealFacade.applyMacroScale(kVal, pVal, { presetId: planId, saveTarget: true });
+    if (!res.ok) {
+      showToast(res.error);
+      return;
+    }
+    changedCount = res.changedCount || 0;
+  }
+  await closeTopLayer(macroTargetDialog);
+  render();
+  showToast(`Đã cân chỉnh ${changedCount} nguyên liệu. Nhấn Hoàn tác để khôi phục.`);
+});
 
 document.getElementById('btn-macro-target-save')?.addEventListener('click', async () => {
   const kVal = document.getElementById('macro-kcal-input')?.value;
@@ -4415,8 +5150,8 @@ document.getElementById('btn-macro-target-save')?.addEventListener('click', asyn
   render();
   const active = MealFacade.getActiveTargets();
   showToast(active.isCustom
-    ? `Đã áp dụng: ${active.kcal.toLocaleString('vi-VN')} kcal · ${active.p}g P (C ${active.c}g · F ${active.f}g)`
-    : 'Đã đưa mục tiêu về mức mặc định');
+    ? `Đã lưu mục tiêu: ${active.kcal.toLocaleString('vi-VN')} kcal · ${active.p}g P (chưa thay đổi thực đơn)`
+    : 'Đã đưa mục tiêu về mức mặc định (chưa thay đổi thực đơn)');
 });
 
 document.getElementById('btn-macro-target-reset')?.addEventListener('click', async () => {

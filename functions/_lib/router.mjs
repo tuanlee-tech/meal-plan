@@ -37,6 +37,23 @@ import {
   updateWorkspaceShoppingTrip,
   updateWorkspaceStore
 } from './stores.mjs';
+import {
+  createWorkspaceMeal,
+  createWorkspaceMealEntry,
+  createWorkspaceMenuPlan,
+  deleteWorkspaceMeal,
+  deleteWorkspaceMealEntry,
+  deleteWorkspaceMenuPlan,
+  duplicateWorkspaceMenuPlan,
+  listWorkspaceMenuPlans,
+  reorderWorkspaceDayMeals,
+  scaleWorkspaceMenuPlan,
+  swapWorkspaceMeals,
+  undoWorkspaceMenuPlanScale,
+  updateWorkspaceMeal,
+  updateWorkspaceMealEntry,
+  updateWorkspaceMenuPlan
+} from './menus.mjs';
 
 function formatPublicUser(user) {
   return {
@@ -509,6 +526,234 @@ export async function handleApiRequest(request, env) {
         return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
       }
       return jsonResponse({ trip: result.trip, workspace: result.workspace });
+    }
+
+    // Menu Plans, Meals, Meal Entries & Explicit Macro Scaling CRUD
+    if (pathname === '/api/workspace/menu-plans' && (method === 'GET' || method === 'POST')) {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để quản lý thực đơn.');
+      let wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) {
+        await forkPersonalWorkspace(db, user.id, SYSTEM_TEMPLATE);
+        wsRow = await findWorkspaceRowByUserId(db, user.id);
+      }
+
+      if (method === 'GET') {
+        const menuPlans = await listWorkspaceMenuPlans(db, wsRow.id);
+        return jsonResponse({ menuPlans });
+      }
+
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+
+      const result = await createWorkspaceMenuPlan(db, wsRow.id, parsed.data);
+      if (!result.ok) {
+        return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
+      }
+      return jsonResponse({ menuPlan: result.menuPlan, workspace: result.workspace }, { status: 201 });
+    }
+
+    const planDupMatch = pathname.match(/^\/api\/workspace\/menu-plans\/([^/]+)\/duplicate$/);
+    if (planDupMatch && method === 'POST') {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để nhân bản thực đơn.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+      const result = await duplicateWorkspaceMenuPlan(db, wsRow.id, decodeURIComponent(planDupMatch[1]), parsed.data);
+      if (!result.ok) return errorResponse(result.status, result.code, result.error);
+      return jsonResponse({ menuPlan: result.menuPlan, workspace: result.workspace }, { status: 201 });
+    }
+
+    const planScaleUndoMatch = pathname.match(/^\/api\/workspace\/menu-plans\/([^/]+)\/scale\/undo$/);
+    if (planScaleUndoMatch && method === 'POST') {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để hoàn tác cân chỉnh.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+      const result = await undoWorkspaceMenuPlanScale(db, wsRow.id, decodeURIComponent(planScaleUndoMatch[1]));
+      if (!result.ok) return errorResponse(result.status, result.code, result.error);
+      return jsonResponse({ restoredCount: result.restoredCount, workspace: result.workspace });
+    }
+
+    const planScaleMatch = pathname.match(/^\/api\/workspace\/menu-plans\/([^/]+)\/scale$/);
+    if (planScaleMatch && method === 'POST') {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để cân chỉnh thực đơn.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+      const result = await scaleWorkspaceMenuPlan(db, wsRow.id, decodeURIComponent(planScaleMatch[1]), parsed.data);
+      if (!result.ok) return errorResponse(result.status, result.code, result.error);
+      return jsonResponse({
+        changedCount: result.changedCount,
+        actualAvg: result.actualAvg,
+        isConstrained: result.isConstrained,
+        canUndo: result.canUndo,
+        workspace: result.workspace
+      });
+    }
+
+    const dayMealsReorderMatch = pathname.match(/^\/api\/workspace\/menu-plans\/([^/]+)\/days\/([^/]+)\/meals\/reorder$/);
+    if (dayMealsReorderMatch && method === 'PUT') {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để sắp xếp bữa ăn.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+      const result = await reorderWorkspaceDayMeals(
+        db,
+        wsRow.id,
+        decodeURIComponent(dayMealsReorderMatch[1]),
+        decodeURIComponent(dayMealsReorderMatch[2]),
+        parsed.data.mealIds
+      );
+      if (!result.ok) return errorResponse(result.status, result.code, result.error);
+      return jsonResponse({ workspace: result.workspace });
+    }
+
+    const mealSwapMatch = pathname.match(/^\/api\/workspace\/menu-plans\/([^/]+)\/meals\/swap$/);
+    if (mealSwapMatch && method === 'POST') {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để hoán đổi bữa ăn.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+      const result = await swapWorkspaceMeals(
+        db,
+        wsRow.id,
+        decodeURIComponent(mealSwapMatch[1]),
+        parsed.data.mealIdA,
+        parsed.data.mealIdB
+      );
+      if (!result.ok) return errorResponse(result.status, result.code, result.error);
+      return jsonResponse({ workspace: result.workspace });
+    }
+
+    const mealEntriesMatch = pathname.match(/^\/api\/workspace\/menu-plans\/([^/]+)\/meals\/([^/]+)\/entries$/);
+    if (mealEntriesMatch && method === 'POST') {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để thêm nguyên liệu vào bữa ăn.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+      const result = await createWorkspaceMealEntry(
+        db,
+        wsRow.id,
+        decodeURIComponent(mealEntriesMatch[1]),
+        decodeURIComponent(mealEntriesMatch[2]),
+        parsed.data
+      );
+      if (!result.ok) return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
+      return jsonResponse({ entry: result.entry, workspace: result.workspace }, { status: 201 });
+    }
+
+    const mealEntryItemMatch = pathname.match(/^\/api\/workspace\/menu-plans\/([^/]+)\/meals\/([^/]+)\/entries\/([^/]+)$/);
+    if (mealEntryItemMatch && (method === 'PUT' || method === 'PATCH' || method === 'DELETE')) {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để chỉnh sửa nguyên liệu.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+      const planId = decodeURIComponent(mealEntryItemMatch[1]);
+      const mealId = decodeURIComponent(mealEntryItemMatch[2]);
+      const entryId = decodeURIComponent(mealEntryItemMatch[3]);
+      if (method === 'DELETE') {
+        const result = await deleteWorkspaceMealEntry(db, wsRow.id, planId, mealId, entryId);
+        if (!result.ok) return errorResponse(result.status, result.code, result.error);
+        return jsonResponse({ deletedId: result.deletedId, workspace: result.workspace });
+      }
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+      const result = await updateWorkspaceMealEntry(db, wsRow.id, planId, mealId, entryId, parsed.data, { partial: method === 'PATCH' });
+      if (!result.ok) return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
+      return jsonResponse({ entry: result.entry, workspace: result.workspace });
+    }
+
+    const mealsCreateMatch = pathname.match(/^\/api\/workspace\/menu-plans\/([^/]+)\/meals$/);
+    if (mealsCreateMatch && method === 'POST') {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để thêm bữa ăn.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+      const result = await createWorkspaceMeal(db, wsRow.id, decodeURIComponent(mealsCreateMatch[1]), parsed.data);
+      if (!result.ok) return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
+      return jsonResponse({ meal: result.meal, workspace: result.workspace }, { status: 201 });
+    }
+
+    const mealItemMatch = pathname.match(/^\/api\/workspace\/menu-plans\/([^/]+)\/meals\/([^/]+)$/);
+    if (mealItemMatch && (method === 'PUT' || method === 'PATCH' || method === 'DELETE')) {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để chỉnh sửa bữa ăn.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+      const planId = decodeURIComponent(mealItemMatch[1]);
+      const mealId = decodeURIComponent(mealItemMatch[2]);
+      if (method === 'DELETE') {
+        const result = await deleteWorkspaceMeal(db, wsRow.id, planId, mealId);
+        if (!result.ok) return errorResponse(result.status, result.code, result.error);
+        return jsonResponse({ deletedId: result.deletedId, workspace: result.workspace });
+      }
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+      const result = await updateWorkspaceMeal(db, wsRow.id, planId, mealId, parsed.data, { partial: method === 'PATCH' });
+      if (!result.ok) return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
+      return jsonResponse({ meal: result.meal, workspace: result.workspace });
+    }
+
+    const planItemMatch = pathname.match(/^\/api\/workspace\/menu-plans\/([^/]+)$/);
+    if (planItemMatch && (method === 'PUT' || method === 'PATCH' || method === 'DELETE')) {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để chỉnh sửa bộ thực đơn.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+      const planId = decodeURIComponent(planItemMatch[1]);
+      if (method === 'DELETE') {
+        const result = await deleteWorkspaceMenuPlan(db, wsRow.id, planId);
+        if (!result.ok) return errorResponse(result.status, result.code, result.error);
+        return jsonResponse({ deletedId: result.deletedId, workspace: result.workspace });
+      }
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+      const result = await updateWorkspaceMenuPlan(db, wsRow.id, planId, parsed.data, { partial: method === 'PATCH' });
+      if (!result.ok) return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
+      return jsonResponse({ menuPlan: result.menuPlan, workspace: result.workspace });
     }
 
     // Explicit workspace-ID routes enforce strict per-user ownership checks

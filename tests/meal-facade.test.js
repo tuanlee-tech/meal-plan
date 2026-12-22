@@ -46,9 +46,20 @@ test('MealFacade computes baseline macro averages and updates targets cleanly', 
   assert.equal(facade.getActiveTargets().kcal, 2000);
   assert.equal(facade.getActiveTargets().p, 155);
 
+  // ADR-0002: updating Macro Target does NOT silently alter concrete Meal Entry quantities
+  assert.ok(Math.abs(facade.getMenuViewModel().weeklyAvg.kcal - 1742.7) < 0.5);
+
+  // Explicit scaling applies concrete quantities and supports undo
+  const applied = facade.applyMacroScale(2000, 155, { saveTarget: true });
+  assert.equal(applied.ok, true);
+  assert.ok(applied.changedCount > 0);
   const scaledVm = facade.getMenuViewModel();
   assert.ok(Math.abs(scaledVm.weeklyAvg.kcal - 2000) <= 100);
   assert.ok(Math.abs(scaledVm.weeklyAvg.p - 155) <= 10);
+
+  const undone = facade.undoLastMacroScale();
+  assert.equal(undone.ok, true);
+  assert.ok(Math.abs(facade.getMenuViewModel().weeklyAvg.kcal - 1742.7) < 0.5);
 
   facade.resetCustomTargets();
   assert.equal(facade.getActiveTargets().isCustom, false);

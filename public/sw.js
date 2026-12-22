@@ -1,15 +1,15 @@
 /* Service Worker — Auto-updating shell (NetworkFirst + no-cache) with offline fallback & CacheFirst images */
-const CACHE_VERSION = 'meal-pwa-ad93cc94af';
+const CACHE_VERSION = 'meal-pwa-fd9f2b1512';
 const PAGES_CACHE = `${CACHE_VERSION}-pages`;
 const ASSETS_CACHE = `${CACHE_VERSION}-assets`;
 const MAX_ASSET_ENTRIES = 160;
 
 const SHELL_PRECACHE_URLS = [
   './index.html',
-  './styles.css?v=ad93cc94af',
-  './data.js?v=ad93cc94af',
-  './domain.js?v=ad93cc94af',
-  './app.js?v=ad93cc94af',
+  './styles.css?v=fd9f2b1512',
+  './data.js?v=fd9f2b1512',
+  './domain.js?v=fd9f2b1512',
+  './app.js?v=fd9f2b1512',
   './manifest.webmanifest'
 ];
 

@@ -21,6 +21,7 @@ export const DEFAULT_WORKSPACE_STATE = Object.freeze({
   dismissedOnboarding: false,
   pantryExpanded: false,
   customTargets: null,
+  lastScaleUndo: null,
   darkMode: null
 });
 
@@ -100,6 +101,34 @@ export function sanitizeWorkspaceState(raw, validContext = {}) {
   const rawStoreFilter = typeof src.storeFilter === 'string' && src.storeFilter.trim() ? src.storeFilter.trim().slice(0, 60) : 'all';
   const storeFilter = rawStoreFilter === 'all' || storeIds.includes(rawStoreFilter) ? rawStoreFilter : 'all';
 
+  const rawUndo = isPlainObject(src.lastScaleUndo) ? src.lastScaleUndo : null;
+  let lastScaleUndo = null;
+  if (
+    rawUndo &&
+    typeof rawUndo.menuPlanId === 'string' &&
+    menuIds.includes(rawUndo.menuPlanId) &&
+    Array.isArray(rawUndo.entries) &&
+    rawUndo.entries.length > 0 &&
+    isPlainObject(rawUndo.target)
+  ) {
+    const cleanEntries = rawUndo.entries
+      .filter((e) => isPlainObject(e) && typeof e.id === 'string' && Number.isFinite(Number(e.qty)) && Number(e.qty) > 0)
+      .map((e) => ({ id: e.id, qty: Number(e.qty), name: typeof e.name === 'string' ? e.name : '' }));
+    if (cleanEntries.length > 0) {
+      lastScaleUndo = {
+        menuPlanId: rawUndo.menuPlanId,
+        appliedAt: typeof rawUndo.appliedAt === 'string' ? rawUndo.appliedAt : '',
+        target: {
+          kcal: Number(rawUndo.target.kcal) || 0,
+          p: Number(rawUndo.target.p) || 0,
+          c: Number(rawUndo.target.c) || 0,
+          f: Number(rawUndo.target.f) || 0
+        },
+        entries: cleanEntries
+      };
+    }
+  }
+
   return {
     activeTab: VALID_TABS.has(src.activeTab) ? src.activeTab : DEFAULT_WORKSPACE_STATE.activeTab,
     activeMenuId: menuIds.includes(src.activeMenuId) ? src.activeMenuId : defaultMenuId,
@@ -118,6 +147,7 @@ export function sanitizeWorkspaceState(raw, validContext = {}) {
     dismissedOnboarding: Boolean(src.dismissedOnboarding),
     pantryExpanded: Boolean(src.pantryExpanded),
     customTargets,
+    lastScaleUndo,
     darkMode: typeof src.darkMode === 'boolean' ? src.darkMode : null
   };
 }

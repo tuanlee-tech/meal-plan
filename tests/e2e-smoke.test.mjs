@@ -325,6 +325,108 @@ async function run() {
     await page1.click('[data-shop-mode="trip1"]');
     console.log('[e2e] PASS: Stores & Shopping Trip schedules CRUD (create, reorder, 409 guard, delete, 3-trip persist)');
 
+    // 3d. Menu Plan, Meal, Meal Entry CRUD & ADR-0002 explicit MacroEngine scaling + undo
+    await page1.click('[data-nav="menu"]');
+    await page1.waitForSelector('[data-open-menu-picker]');
+    await page1.click('[data-open-menu-picker]');
+    await page1.waitForSelector('#menu-picker-dialog[open]');
+    await page1.click('#btn-menu-plan-add');
+    await page1.waitForSelector('#menu-plan-editor-dialog[open]');
+    await page1.fill('#mpe-name', 'Chay E2E');
+    const [createPlanRes] = await Promise.all([
+      page1.waitForResponse((r) => r.url().includes('/api/workspace/menu-plans') && r.request().method() === 'POST' && r.status() === 201),
+      page1.click('#btn-menu-plan-editor-save')
+    ]);
+    const customPlanId = (await createPlanRes.json()).menuPlan.id;
+    await page1.waitForSelector('#menu-plan-editor-dialog:not([open])');
+    await page1.click('#btn-menu-picker-close');
+    await page1.waitForSelector('#menu-picker-dialog:not([open])');
+
+    // Add a Meal to the active day on the blank Menu Plan
+    const addMealBtn = page1.locator('[data-add-meal-day]').first();
+    await addMealBtn.click();
+    await page1.waitForSelector('#meal-editor-dialog[open]');
+    await page1.fill('#ml-type', 'Trưa');
+    await page1.fill('#ml-title', 'Cơm đậu hũ E2E');
+    await Promise.all([
+      page1.waitForResponse((r) => r.url().includes(`/api/workspace/menu-plans/${customPlanId}/meals`) && r.request().method() === 'POST' && r.status() === 201),
+      page1.click('#btn-meal-editor-save')
+    ]);
+    await page1.waitForSelector('#meal-editor-dialog:not([open])');
+    await page1.waitForSelector('.meal-card');
+
+    // Open Meal sheet and add a Food Item entry
+    await page1.locator('.meal-card').first().click();
+    await page1.waitForSelector('#meal-dialog[open]');
+    await page1.fill('#me-add-qty', '200');
+    await Promise.all([
+      page1.waitForResponse((r) => r.url().includes('/entries') && r.request().method() === 'POST' && r.status() === 201),
+      page1.click('#btn-me-add-submit')
+    ]);
+    await page1.waitForSelector('[data-meal-entry-row]');
+    await page1.click('#btn-meal-dialog-close');
+    await page1.waitForSelector('#meal-dialog:not([open])');
+
+    // Reload and verify custom Menu Plan, Meal, and Entry persisted
+    await page1.reload({ waitUntil: 'networkidle' });
+    await page1.waitForSelector('.meal-card');
+
+    // Delete custom Menu Plan to return to baseline plans
+    await page1.click('[data-open-menu-picker]');
+    await page1.waitForSelector('#menu-picker-dialog[open]');
+    await page1.click(`[data-menu-edit="${customPlanId}"]`);
+    await page1.waitForSelector('#menu-plan-editor-dialog[open]');
+    await Promise.all([
+      page1.waitForResponse((r) => r.url().includes(`/api/workspace/menu-plans/${customPlanId}`) && r.request().method() === 'DELETE' && r.status() === 200),
+      page1.click('#btn-menu-plan-delete')
+    ]);
+    await page1.waitForSelector('#menu-plan-editor-dialog:not([open])');
+    await page1.click('#btn-menu-picker-close');
+    await page1.waitForSelector('#menu-picker-dialog:not([open])');
+
+    // Switch to bun_cuon and verify ADR-0002 target-only save does NOT mutate day kcal
+    await page1.click('[data-select-menu="bun_cuon"]');
+    await page1.waitForSelector('[data-select-menu="bun_cuon"].is-active');
+    const kcalBefore = await page1.locator('#menu-day-summary .display-num').textContent();
+
+    await page1.click('#btn-open-macro-target');
+    await page1.waitForSelector('#macro-target-dialog[open]');
+    await page1.fill('#macro-kcal-input', '2300');
+    await page1.fill('#macro-p-input', '180');
+    await page1.dispatchEvent('#macro-kcal-input', 'input');
+    await page1.waitForSelector('#macro-scale-changes');
+    await Promise.all([
+      page1.waitForResponse((r) => r.url().includes('/api/workspace/state') && r.status() === 200),
+      page1.click('#btn-macro-target-save')
+    ]);
+    await page1.waitForSelector('#macro-target-dialog:not([open])');
+    assert.equal(await page1.locator('#menu-day-summary .display-num').textContent(), kcalBefore, 'target-only save must not mutate concrete meal kcal');
+
+    // Now apply explicit scaling and verify day kcal changes + undo restores exact kcal
+    await page1.click('#btn-open-macro-target');
+    await page1.waitForSelector('#macro-target-dialog[open]');
+    await page1.waitForSelector('#macro-scale-changes');
+    await Promise.all([
+      page1.waitForResponse((r) => r.url().includes('/api/workspace/menu-plans/bun_cuon/scale') && r.request().method() === 'POST' && r.status() === 200),
+      page1.click('#btn-macro-target-scale')
+    ]);
+    await page1.waitForSelector('#macro-target-dialog:not([open])');
+    await page1.waitForSelector('#btn-menu-undo-scale');
+    const kcalScaled = await page1.locator('#menu-day-summary .display-num').textContent();
+    assert.notEqual(kcalScaled, kcalBefore);
+
+    // Reload and confirm concrete scaled quantities persisted, then undo
+    await page1.reload({ waitUntil: 'networkidle' });
+    await page1.waitForSelector('#btn-menu-undo-scale');
+    assert.equal(await page1.locator('#menu-day-summary .display-num').textContent(), kcalScaled);
+    await Promise.all([
+      page1.waitForResponse((r) => r.url().includes('/api/workspace/menu-plans/bun_cuon/scale/undo') && r.request().method() === 'POST' && r.status() === 200),
+      page1.click('#btn-menu-undo-scale')
+    ]);
+    await page1.waitForSelector('#btn-menu-undo-scale', { state: 'detached' });
+    assert.equal(await page1.locator('#menu-day-summary .display-num').textContent(), kcalBefore);
+    console.log('[e2e] PASS: Menu Plan/Meal/Entry CRUD & ADR-0002 explicit scaling + undo');
+
     // 4. Second fresh browser context loads the exact same Personal Workspace
     const ctx2 = await browser.newContext({ viewport: { width: 412, height: 915 } });
     const page2 = await ctx2.newPage();
@@ -355,6 +457,7 @@ async function run() {
     await ctx1.setOffline(true);
     await page1.reload({ waitUntil: 'domcontentloaded' });
     await page1.waitForSelector('[data-workspace-banner="offline"]');
+    await page1.click('[data-nav="shop"]');
     await page1.waitForSelector('[data-select-menu="bun_cuon"].is-active');
     assert.equal(await page1.locator(`[data-toggle-key="${itemCheckKey}"]`).getAttribute('aria-pressed'), 'true');
 

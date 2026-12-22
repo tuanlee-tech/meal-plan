@@ -87,6 +87,7 @@ const PERSISTED_WORKSPACE_STATE_KEYS = Object.freeze([
   'dismissedOnboarding',
   'pantryExpanded',
   'customTargets',
+  'lastScaleUndo',
   'darkMode'
 ]);
 
@@ -255,29 +256,49 @@ const createMealFacade = (() => {
       template.shoppingTrips = shoppingTrips;
     }
 
+    function ensurePlanIds(plans) {
+      return plans.map((plan) => ({
+        ...plan,
+        mealPlan: (plan.mealPlan || []).map((day) => ({
+          ...day,
+          meals: (day.meals || []).map((meal, mIdx) => {
+            const mealId = meal.id || `${plan.id}__${day.id}__m${mIdx}`;
+            return {
+              ...meal,
+              id: mealId,
+              items: (meal.items || []).map((it, eIdx) => ({
+                ...it,
+                id: it.id || `${mealId}__e${eIdx}`
+              }))
+            };
+          })
+        }))
+      }));
+    }
+
     function bindTemplate(nextTemplate) {
       template = nextTemplate;
       defaultTargets = template.defaultTargets || { kcal: 1750, p: 145, c: 165, f: 60 };
       macroTargetPresets = template.macroTargetPresets || (macroEngine?.PRESETS || []);
-      days = Array.isArray(template.days) ? template.days : [];
+      days = Array.isArray(template.days) ? template.days.map((d) => ({ ...d })) : [];
       dayIds = days.map((d) => d.id);
       dayLabelMap = Object.fromEntries(days.map((d) => [d.id, d.label]));
       dayPeriods = days.map((d) => ({ id: d.id, label: d.short || d.id, fullLabel: `Ngày ${d.short || d.id}`, days: [d.id] }));
-      foodCategories = Array.isArray(template.foodCategories) ? template.foodCategories : [];
+      foodCategories = Array.isArray(template.foodCategories) ? [...template.foodCategories] : [];
       mealImages = template.media?.mealImages || {};
-      foodItems = Array.isArray(template.foodItems) ? template.foodItems : [];
+      foodItems = Array.isArray(template.foodItems) ? JSON.parse(JSON.stringify(template.foodItems)) : [];
       foodMap = Object.fromEntries(foodItems.map((f) => [f.id, f]));
       const nonPantryCategories = new Set(foodItems.filter((f) => !f.isPantry).map((f) => f.cat));
       shoppingCategories = nonPantryCategories.size > 0
         ? foodCategories.filter((c) => nonPantryCategories.has(c))
         : foodCategories;
 
-      stores = [...(template.stores || [])];
-      shoppingTrips = [...(template.shoppingTrips || [])];
-      adhocItems = Array.isArray(template.adhocItems) ? template.adhocItems : [];
+      stores = Array.isArray(template.stores) ? JSON.parse(JSON.stringify(template.stores)) : [];
+      shoppingTrips = Array.isArray(template.shoppingTrips) ? JSON.parse(JSON.stringify(template.shoppingTrips)) : [];
+      adhocItems = Array.isArray(template.adhocItems) ? JSON.parse(JSON.stringify(template.adhocItems)) : [];
       rebuildStoreAndTripMaps();
       kitchenTimerPresets = [...(template.kitchenTimerPresets || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-      menuPlans = Array.isArray(template.menuPlans) ? template.menuPlans : [];
+      menuPlans = Array.isArray(template.menuPlans) ? ensurePlanIds(JSON.parse(JSON.stringify(template.menuPlans))) : [];
       defaultMenuId = menuPlans[0]?.id || 'default';
       todayId = config.todayDayId && dayIds.includes(config.todayDayId)
         ? config.todayDayId
@@ -353,6 +374,7 @@ const createMealFacade = (() => {
       dismissedOnboarding: false,
       pantryExpanded: false,
       customTargets: null,
+      lastScaleUndo: null,
       darkMode: null
     });
 
@@ -385,6 +407,13 @@ const createMealFacade = (() => {
           catalogOverrides: parsed.catalogOverrides && typeof parsed.catalogOverrides === 'object' ? JSON.parse(JSON.stringify(parsed.catalogOverrides)) : {},
           checkedPrep: parsed.checkedPrep && typeof parsed.checkedPrep === 'object' ? { ...parsed.checkedPrep } : {},
           customTargets: validCustom && validCustom.ok ? { kcal: validCustom.kcal, p: validCustom.p } : null,
+          lastScaleUndo: (
+            parsed.lastScaleUndo &&
+            typeof parsed.lastScaleUndo === 'object' &&
+            menuPlans.some((m) => m.id === parsed.lastScaleUndo.menuPlanId) &&
+            Array.isArray(parsed.lastScaleUndo.entries) &&
+            parsed.lastScaleUndo.entries.length > 0
+          ) ? JSON.parse(JSON.stringify(parsed.lastScaleUndo)) : null,
           editingCatalogId: null
         };
       }
@@ -752,68 +781,58 @@ const createMealFacade = (() => {
         return { ...computed, isCustom: true };
       },
       getEffectivePreset(presetId) {
+        // ADR-0002: Menu Plans are never silently transformed at read time.
         const rawPreset = menuPlans.find((m) => m.id === presetId) || menuPlans[0];
-        const ct = state.customTargets;
-        const cacheKey = `${rawPreset.id}|${ct ? `${ct.kcal}_${ct.p}` : 'default'}`;
-        if (effectivePresetCache.has(cacheKey)) {
-          return effectivePresetCache.get(cacheKey);
-        }
-
-        let result;
-        if (!ct) {
-          result = {
-            ...rawPreset,
-            actualAvg: Nutrition.getWeeklyAverage(rawPreset.mealPlan),
-            isConstrained: false,
-            isCustomScaled: false
-          };
-        } else {
-          const targets = Menu.getActiveTargets();
-          const scaled = macroEngine.scaleMealPlan(rawPreset.mealPlan, targets, foodMap);
-          const shoppingItems = buildShoppingItemsFn(scaled.mealPlan, {
-            foodMap,
-            dayIds,
-            stores,
-            shoppingTrips,
-            categories: shoppingCategories
-          });
-          result = {
-            ...rawPreset,
-            mealPlan: scaled.mealPlan,
-            shoppingItems,
-            actualAvg: scaled.actualAvg,
-            isConstrained: scaled.isConstrained,
-            isCustomScaled: true
-          };
-        }
-        effectivePresetCache.set(cacheKey, result);
-        return result;
+        return {
+          ...rawPreset,
+          actualAvg: Nutrition.getWeeklyAverage(rawPreset.mealPlan),
+          isConstrained: false,
+          isCustomScaled: false
+        };
       },
       getActivePreset() {
         return Menu.getEffectivePreset(state.activeMenuId);
       },
+      getTargetGap(presetId = state.activeMenuId) {
+        const preset = Menu.getEffectivePreset(presetId);
+        const target = Menu.getActiveTargets();
+        const avg = preset.actualAvg || Nutrition.getWeeklyAverage(preset.mealPlan);
+        const deltaKcal = Math.round(target.kcal - avg.kcal);
+        const deltaP = +(target.p - avg.p).toFixed(1);
+        const deltaC = +(target.c - avg.c).toFixed(1);
+        const deltaF = +(target.f - avg.f).toFixed(1);
+        return {
+          target,
+          actualAvg: {
+            kcal: +avg.kcal.toFixed(1),
+            p: +avg.p.toFixed(1),
+            c: +avg.c.toFixed(1),
+            f: +avg.f.toFixed(1)
+          },
+          deltaKcal,
+          deltaP,
+          deltaC,
+          deltaF,
+          needsScale: Math.abs(deltaKcal) >= 30 || Math.abs(deltaP) >= 5
+        };
+      },
       previewCustomTargets(rawKcal, rawP, presetId = state.activeMenuId) {
         const computed = macroEngine.computeAutoMacroTargets(rawKcal, rawP);
         if (!computed.valid) {
-          return { ...computed, preset: null, previewAvg: null, isConstrained: false, weeklyTotal: 0, baseWeeklyTotal: 0 };
+          return { ...computed, preset: null, currentAvg: null, previewAvg: null, isConstrained: false, weeklyTotal: 0, baseWeeklyTotal: 0, budgetDelta: 0, changedCount: 0, changes: [] };
         }
         const rawPreset = menuPlans.find((m) => m.id === presetId) || menuPlans[0];
         const isDefault = computed.kcal === defaultTargets.kcal && computed.p === defaultTargets.p;
-        const baseWeeklyTotal = rawPreset.shoppingItems
+        const currentAvgRaw = Nutrition.getWeeklyAverage(rawPreset.mealPlan);
+        const currentAvg = {
+          kcal: +currentAvgRaw.kcal.toFixed(1),
+          p: +currentAvgRaw.p.toFixed(1),
+          c: +currentAvgRaw.c.toFixed(1),
+          f: +currentAvgRaw.f.toFixed(1)
+        };
+        const baseWeeklyTotal = (rawPreset.shoppingItems || [])
           .map(Catalog.getEffectiveShopItem)
           .reduce((s, it) => s + it.week.price, 0);
-
-        if (isDefault) {
-          return {
-            ...computed,
-            isDefault: true,
-            preset: rawPreset,
-            previewAvg: Nutrition.getWeeklyAverage(rawPreset.mealPlan),
-            isConstrained: false,
-            weeklyTotal: baseWeeklyTotal,
-            baseWeeklyTotal
-          };
-        }
 
         const scaled = macroEngine.scaleMealPlan(rawPreset.mealPlan, computed, foodMap);
         const shopItems = buildShoppingItemsFn(scaled.mealPlan, {
@@ -824,15 +843,128 @@ const createMealFacade = (() => {
           categories: shoppingCategories
         }).map(Catalog.getEffectiveShopItem);
         const weeklyTotal = shopItems.reduce((s, it) => s + it.week.price, 0);
+
+        const changes = [];
+        for (let dIdx = 0; dIdx < rawPreset.mealPlan.length; dIdx++) {
+          const origDay = rawPreset.mealPlan[dIdx];
+          const nextDay = scaled.mealPlan[dIdx];
+          for (let mIdx = 0; mIdx < origDay.meals.length; mIdx++) {
+            const origMeal = origDay.meals[mIdx];
+            const nextMeal = nextDay.meals[mIdx];
+            for (let eIdx = 0; eIdx < origMeal.items.length; eIdx++) {
+              const origIt = origMeal.items[eIdx];
+              const nextIt = nextMeal.items[eIdx];
+              if (nextIt.qty !== origIt.qty) {
+                const food = foodMap[origIt.foodId];
+                changes.push({
+                  entryId: origIt.id,
+                  foodId: origIt.foodId,
+                  foodName: food ? food.name : origIt.name,
+                  unit: food ? food.baseUnit : 'g',
+                  dayId: origDay.id,
+                  mealTitle: origMeal.title,
+                  oldQty: origIt.qty,
+                  newQty: nextIt.qty,
+                  newName: nextIt.name
+                });
+              }
+            }
+          }
+        }
+
         return {
           ...computed,
-          isDefault: false,
+          isDefault,
           preset: rawPreset,
+          currentAvg,
           previewAvg: scaled.actualAvg,
           isConstrained: scaled.isConstrained,
           weeklyTotal,
-          baseWeeklyTotal
+          baseWeeklyTotal,
+          budgetDelta: weeklyTotal - baseWeeklyTotal,
+          changedCount: changes.length,
+          changes
         };
+      },
+      applyMacroScale(rawKcal, rawP, { presetId = state.activeMenuId, saveTarget = true } = {}) {
+        const computed = macroEngine.computeAutoMacroTargets(rawKcal, rawP);
+        if (!computed.valid) return { ok: false, error: computed.error };
+        const rawPreset = menuPlans.find((m) => m.id === presetId) || menuPlans[0];
+        if (!rawPreset) return { ok: false, error: 'Không tìm thấy bộ thực đơn.' };
+
+        const scaled = macroEngine.scaleMealPlan(rawPreset.mealPlan, computed, foodMap);
+        const undoEntries = [];
+        for (let dIdx = 0; dIdx < rawPreset.mealPlan.length; dIdx++) {
+          const origDay = rawPreset.mealPlan[dIdx];
+          const nextDay = scaled.mealPlan[dIdx];
+          for (let mIdx = 0; mIdx < origDay.meals.length; mIdx++) {
+            const origMeal = origDay.meals[mIdx];
+            const nextMeal = nextDay.meals[mIdx];
+            for (let eIdx = 0; eIdx < origMeal.items.length; eIdx++) {
+              const origIt = origMeal.items[eIdx];
+              const nextIt = nextMeal.items[eIdx];
+              if (nextIt.qty !== origIt.qty || nextIt.name !== origIt.name) {
+                undoEntries.push({ id: origIt.id, qty: origIt.qty, name: origIt.name });
+                origIt.qty = nextIt.qty;
+                origIt.name = nextIt.name;
+              }
+            }
+          }
+        }
+
+        if (saveTarget) {
+          state.customTargets = (computed.kcal === defaultTargets.kcal && computed.p === defaultTargets.p)
+            ? null
+            : { kcal: computed.kcal, p: computed.p };
+        }
+        if (undoEntries.length > 0) {
+          state.lastScaleUndo = {
+            menuPlanId: rawPreset.id,
+            appliedAt: new Date().toISOString(),
+            target: { kcal: computed.kcal, p: computed.p, c: computed.c, f: computed.f },
+            entries: undoEntries
+          };
+        }
+        Store.save();
+        Catalog.recomputeDerived();
+        return {
+          ok: true,
+          changedCount: undoEntries.length,
+          actualAvg: scaled.actualAvg,
+          isConstrained: scaled.isConstrained,
+          canUndo: Boolean(state.lastScaleUndo && state.lastScaleUndo.menuPlanId === rawPreset.id)
+        };
+      },
+      getLastScaleUndo(presetId = state.activeMenuId) {
+        return state.lastScaleUndo && state.lastScaleUndo.menuPlanId === presetId
+          ? state.lastScaleUndo
+          : null;
+      },
+      undoLastMacroScale(presetId = state.activeMenuId) {
+        const undo = Menu.getLastScaleUndo(presetId);
+        if (!undo) {
+          return { ok: false, code: 'NO_UNDO_AVAILABLE', error: 'Không có lần cân chỉnh nào để hoàn tác.' };
+        }
+        const rawPreset = menuPlans.find((m) => m.id === presetId);
+        if (!rawPreset) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bộ thực đơn.' };
+        const restoreMap = new Map(undo.entries.map((e) => [e.id, e]));
+        let restoredCount = 0;
+        for (const day of rawPreset.mealPlan) {
+          for (const meal of day.meals) {
+            for (const entry of meal.items) {
+              const prev = restoreMap.get(entry.id);
+              if (prev) {
+                entry.qty = prev.qty;
+                entry.name = prev.name;
+                restoredCount += 1;
+              }
+            }
+          }
+        }
+        state.lastScaleUndo = null;
+        Store.save();
+        Catalog.recomputeDerived();
+        return { ok: true, restoredCount };
       },
       setCustomTargets(rawKcal, rawP) {
         const v = macroEngine.validateMacroInput(rawKcal, rawP);
@@ -1371,6 +1503,298 @@ const createMealFacade = (() => {
       }
     };
 
+    /* --- Menu Plan, Meal & Meal Entry CRUD Subsystem --- */
+    const VALID_MENU_TONES = new Set(['emerald', 'sky', 'amber', 'orange', 'rose', 'purple', 'neutral']);
+
+    function formatEntryName(food, qty) {
+      const sp = food.baseUnit === 'g' || food.baseUnit === 'ml' ? '' : ' ';
+      return `${food.name} (${qty}${sp}${food.baseUnit})`;
+    }
+
+    const MenuCrud = {
+      getBuiltInMealImages() {
+        const options = [{ key: '', img: '', label: 'Biểu tượng mặc định' }];
+        for (const [key, img] of Object.entries(mealImages || {})) {
+          options.push({ key, img, label: key });
+        }
+        return options;
+      },
+      validateMenuPlanInput(raw, { existing = null, partial = false } = {}) {
+        const src = raw && typeof raw === 'object' ? raw : {};
+        const merged = partial && existing ? { ...existing, ...src } : src;
+        const name = typeof merged.name === 'string' ? merged.name.trim() : '';
+        if (!name || name.length > 40) return { ok: false, error: 'Tên ngắn thực đơn phải từ 1 đến 40 ký tự.' };
+        const rawFull = typeof merged.fullName === 'string' ? merged.fullName.trim() : '';
+        const fullName = rawFull || name;
+        if (!fullName || fullName.length > 80) return { ok: false, error: 'Tên đầy đủ thực đơn phải từ 1 đến 80 ký tự.' };
+        const subtitle = typeof merged.subtitle === 'string' ? merged.subtitle.trim().slice(0, 160) : '';
+        const tone = merged.tone ? String(merged.tone).trim() : 'emerald';
+        if (!VALID_MENU_TONES.has(tone)) return { ok: false, error: 'Màu hiển thị không hợp lệ.' };
+        const heroImg = typeof merged.heroImg === 'string' ? merged.heroImg.trim() : '';
+        const highlights = Array.isArray(merged.highlights)
+          ? merged.highlights.map((h) => String(h || '').trim()).filter(Boolean).slice(0, 6)
+          : [];
+        return { ok: true, value: { name, fullName, subtitle, tone, heroImg, highlights } };
+      },
+      createMenuPlan(input) {
+        const checked = MenuCrud.validateMenuPlanInput(input, { partial: false });
+        if (!checked.ok) return { ok: false, code: 'VALIDATION_ERROR', error: checked.error };
+        const id = `plan_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+        const plan = {
+          id,
+          sourceTemplateId: null,
+          ...checked.value,
+          mealPlan: days.map((d) => ({ id: d.id, short: d.short, label: d.label, tag: '', meals: [] })),
+          shoppingItems: [],
+          prepSteps: []
+        };
+        menuPlans.push(plan);
+        template.menuPlans = menuPlans;
+        Catalog.recomputeDerived();
+        return { ok: true, menuPlan: plan };
+      },
+      duplicateMenuPlan(sourceId, input = {}) {
+        const source = menuPlans.find((m) => m.id === sourceId);
+        if (!source) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bộ thực đơn.' };
+        const id = `plan_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+        const clone = JSON.parse(JSON.stringify(source));
+        clone.id = id;
+        clone.sourceTemplateId = null;
+        clone.name = (typeof input.name === 'string' && input.name.trim() ? input.name.trim() : `${source.name} (bản sao)`).slice(0, 40);
+        clone.fullName = (typeof input.fullName === 'string' && input.fullName.trim() ? input.fullName.trim() : `${source.fullName} (bản sao)`).slice(0, 80);
+        clone.mealPlan = clone.mealPlan.map((d) => ({
+          ...d,
+          meals: (d.meals || []).map((m, mIdx) => {
+            const newMealId = `${id}__${d.id}__m${mIdx}`;
+            return {
+              ...m,
+              id: newMealId,
+              items: (m.items || []).map((it, eIdx) => ({ ...it, id: `${newMealId}__e${eIdx}` }))
+            };
+          })
+        }));
+        menuPlans.push(clone);
+        template.menuPlans = menuPlans;
+        Catalog.recomputeDerived();
+        return { ok: true, menuPlan: clone };
+      },
+      updateMenuPlan(planId, input, { partial = false } = {}) {
+        const idx = menuPlans.findIndex((m) => m.id === planId);
+        if (idx < 0) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bộ thực đơn.' };
+        const checked = MenuCrud.validateMenuPlanInput(input, { existing: menuPlans[idx], partial });
+        if (!checked.ok) return { ok: false, code: 'VALIDATION_ERROR', error: checked.error };
+        Object.assign(menuPlans[idx], checked.value);
+        return { ok: true, menuPlan: menuPlans[idx] };
+      },
+      deleteMenuPlan(planId) {
+        const idx = menuPlans.findIndex((m) => m.id === planId);
+        if (idx < 0) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bộ thực đơn.' };
+        if (menuPlans.length <= 1) {
+          return { ok: false, code: 'LAST_MENU_PLAN_BLOCKED', error: 'Không thể xóa bộ thực đơn cuối cùng.' };
+        }
+        menuPlans.splice(idx, 1);
+        defaultMenuId = menuPlans[0]?.id || 'default';
+        template.menuPlans = menuPlans;
+        let stateChanged = false;
+        if (state.activeMenuId === planId) {
+          state.activeMenuId = defaultMenuId;
+          stateChanged = true;
+        }
+        if (state.lastScaleUndo && state.lastScaleUndo.menuPlanId === planId) {
+          state.lastScaleUndo = null;
+          stateChanged = true;
+        }
+        if (stateChanged) Store.save();
+        Catalog.recomputeDerived();
+        return { ok: true, deletedId: planId };
+      },
+      validateMealInput(raw, { existing = null, partial = false } = {}) {
+        const src = raw && typeof raw === 'object' ? raw : {};
+        const merged = partial && existing ? { ...existing, ...src } : src;
+        const dayId = typeof merged.dayId === 'string' ? merged.dayId.trim() : '';
+        if (!dayIds.includes(dayId)) return { ok: false, error: 'Ngày áp dụng không hợp lệ.' };
+        const type = typeof merged.type === 'string' ? merged.type.trim() : '';
+        if (!type || type.length > 24) return { ok: false, error: 'Loại bữa phải từ 1 đến 24 ký tự.' };
+        const title = typeof merged.title === 'string' ? merged.title.trim() : '';
+        if (!title || title.length > 100) return { ok: false, error: 'Tên bữa ăn phải từ 1 đến 100 ký tự.' };
+        const method = typeof merged.method === 'string' ? merged.method.trim().slice(0, 80) : '';
+        const imgKey = merged.imgKey ? String(merged.imgKey).trim() : '';
+        return { ok: true, value: { dayId, type, title, method, imgKey } };
+      },
+      createMeal(planId, input) {
+        const plan = menuPlans.find((m) => m.id === planId);
+        if (!plan) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bộ thực đơn.' };
+        const checked = MenuCrud.validateMealInput(input, { partial: false });
+        if (!checked.ok) return { ok: false, code: 'VALIDATION_ERROR', error: checked.error };
+        const day = plan.mealPlan.find((d) => d.id === checked.value.dayId);
+        if (!day) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy ngày.' };
+        const meal = {
+          id: `meal_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          type: checked.value.type,
+          title: checked.value.title,
+          method: checked.value.method,
+          imgKey: checked.value.imgKey,
+          items: []
+        };
+        day.meals.push(meal);
+        Catalog.recomputeDerived();
+        return { ok: true, meal };
+      },
+      updateMeal(planId, mealId, input, { partial = false } = {}) {
+        const plan = menuPlans.find((m) => m.id === planId);
+        if (!plan) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bộ thực đơn.' };
+        let srcDay = null;
+        let srcIdx = -1;
+        for (const d of plan.mealPlan) {
+          const i = d.meals.findIndex((m) => m.id === mealId);
+          if (i >= 0) { srcDay = d; srcIdx = i; break; }
+        }
+        if (!srcDay) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bữa ăn.' };
+        const meal = srcDay.meals[srcIdx];
+        const checked = MenuCrud.validateMealInput(input, {
+          existing: { dayId: srcDay.id, type: meal.type, title: meal.title, method: meal.method || '', imgKey: meal.imgKey || '' },
+          partial
+        });
+        if (!checked.ok) return { ok: false, code: 'VALIDATION_ERROR', error: checked.error };
+        meal.type = checked.value.type;
+        meal.title = checked.value.title;
+        meal.method = checked.value.method;
+        meal.imgKey = checked.value.imgKey;
+        if (checked.value.dayId !== srcDay.id) {
+          const dstDay = plan.mealPlan.find((d) => d.id === checked.value.dayId);
+          if (dstDay) {
+            srcDay.meals.splice(srcIdx, 1);
+            dstDay.meals.push(meal);
+          }
+        }
+        Catalog.recomputeDerived();
+        return { ok: true, meal };
+      },
+      deleteMeal(planId, mealId) {
+        const plan = menuPlans.find((m) => m.id === planId);
+        if (!plan) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bộ thực đơn.' };
+        for (const d of plan.mealPlan) {
+          const i = d.meals.findIndex((m) => m.id === mealId);
+          if (i >= 0) {
+            d.meals.splice(i, 1);
+            Catalog.recomputeDerived();
+            return { ok: true, deletedId: mealId };
+          }
+        }
+        return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bữa ăn.' };
+      },
+      reorderDayMeals(planId, dayId, mealIds) {
+        const plan = menuPlans.find((m) => m.id === planId);
+        const day = plan?.mealPlan.find((d) => d.id === dayId);
+        if (!day) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy ngày.' };
+        if (!Array.isArray(mealIds) || mealIds.length !== day.meals.length) {
+          return { ok: false, code: 'VALIDATION_ERROR', error: 'Danh sách bữa ăn không hợp lệ.' };
+        }
+        const byId = new Map(day.meals.map((m) => [m.id, m]));
+        const next = [];
+        for (const id of mealIds) {
+          if (!byId.has(id)) return { ok: false, code: 'VALIDATION_ERROR', error: 'Mã bữa ăn không khớp.' };
+          next.push(byId.get(id));
+        }
+        day.meals = next;
+        return { ok: true };
+      },
+      swapMeals(planId, mealIdA, mealIdB) {
+        const plan = menuPlans.find((m) => m.id === planId);
+        if (!plan) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bộ thực đơn.' };
+        let locA = null;
+        let locB = null;
+        for (const d of plan.mealPlan) {
+          const ia = d.meals.findIndex((m) => m.id === mealIdA);
+          if (ia >= 0) locA = { day: d, idx: ia };
+          const ib = d.meals.findIndex((m) => m.id === mealIdB);
+          if (ib >= 0) locB = { day: d, idx: ib };
+        }
+        if (!locA || !locB || mealIdA === mealIdB) {
+          return { ok: false, code: 'VALIDATION_ERROR', error: 'Không thể hoán đổi hai bữa ăn này.' };
+        }
+        const tmp = locA.day.meals[locA.idx];
+        locA.day.meals[locA.idx] = locB.day.meals[locB.idx];
+        locB.day.meals[locB.idx] = tmp;
+        Catalog.recomputeDerived();
+        return { ok: true };
+      },
+      addMealEntry(planId, mealId, input) {
+        const plan = menuPlans.find((m) => m.id === planId);
+        if (!plan) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bộ thực đơn.' };
+        let meal = null;
+        for (const d of plan.mealPlan) {
+          const found = d.meals.find((m) => m.id === mealId);
+          if (found) { meal = found; break; }
+        }
+        if (!meal) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bữa ăn.' };
+        const food = foodMap[input?.foodId];
+        if (!food || food.isArchived) return { ok: false, code: 'INVALID_FOOD', error: 'Thực phẩm không hợp lệ hoặc đã lưu trữ.' };
+        const qty = Number(input?.qty);
+        if (!Number.isFinite(qty) || qty <= 0) return { ok: false, code: 'VALIDATION_ERROR', error: 'Số lượng phải lớn hơn 0.' };
+        const cleanQty = +qty.toFixed(2);
+        const ratio = food.baseQty > 0 ? cleanQty / food.baseQty : 0;
+        const entry = {
+          id: `ent_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          foodId: food.id,
+          qty: cleanQty,
+          name: (typeof input?.name === 'string' && input.name.trim()) || formatEntryName(food, cleanQty),
+          kcal: +(food.kcal * ratio).toFixed(1),
+          p: +(food.p * ratio).toFixed(1),
+          c: +(food.c * ratio).toFixed(1),
+          f: +(food.f * ratio).toFixed(1)
+        };
+        meal.items.push(entry);
+        Catalog.recomputeDerived();
+        return { ok: true, entry };
+      },
+      updateMealEntry(planId, mealId, entryId, input) {
+        const plan = menuPlans.find((m) => m.id === planId);
+        if (!plan) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bộ thực đơn.' };
+        let meal = null;
+        for (const d of plan.mealPlan) {
+          const found = d.meals.find((m) => m.id === mealId);
+          if (found) { meal = found; break; }
+        }
+        const entry = meal?.items.find((it) => it.id === entryId);
+        if (!entry) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy nguyên liệu.' };
+        const nextFoodId = input?.foodId || entry.foodId;
+        const food = foodMap[nextFoodId];
+        if (!food) return { ok: false, code: 'INVALID_FOOD', error: 'Thực phẩm không hợp lệ.' };
+        const qty = input?.qty !== undefined ? Number(input.qty) : entry.qty;
+        if (!Number.isFinite(qty) || qty <= 0) return { ok: false, code: 'VALIDATION_ERROR', error: 'Số lượng phải lớn hơn 0.' };
+        const cleanQty = +qty.toFixed(2);
+        const prevQty = entry.qty;
+        const prevFoodId = entry.foodId;
+        entry.foodId = nextFoodId;
+        entry.qty = cleanQty;
+        if (typeof input?.name === 'string' && input.name.trim()) {
+          entry.name = input.name.trim();
+        } else if (nextFoodId !== prevFoodId) {
+          entry.name = formatEntryName(food, cleanQty);
+        } else if (cleanQty !== prevQty) {
+          entry.name = macroEngine.formatScaledItemName(entry.name, prevQty, cleanQty, food);
+        }
+        Catalog.recomputeDerived();
+        return { ok: true, entry };
+      },
+      removeMealEntry(planId, mealId, entryId) {
+        const plan = menuPlans.find((m) => m.id === planId);
+        if (!plan) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bộ thực đơn.' };
+        for (const d of plan.mealPlan) {
+          const meal = d.meals.find((m) => m.id === mealId);
+          if (!meal) continue;
+          const idx = meal.items.findIndex((it) => it.id === entryId);
+          if (idx >= 0) {
+            meal.items.splice(idx, 1);
+            Catalog.recomputeDerived();
+            return { ok: true, deletedId: entryId };
+          }
+        }
+        return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy nguyên liệu.' };
+      }
+    };
+
     /* --- Public Facade API --- */
     return {
       getState: Store.get,
@@ -1529,6 +1953,8 @@ const createMealFacade = (() => {
           isViewingToday: activeDayObj.id === todayId,
           totals: Nutrition.getDayTotals(activeDayObj),
           weeklyAvg: Nutrition.getWeeklyAverage(plan),
+          targetGap: Menu.getTargetGap(preset.id),
+          lastScaleUndo: Menu.getLastScaleUndo(preset.id),
           dayTotalsMap: Object.fromEntries(plan.map((d) => [d.id, Nutrition.getDayTotals(d)]))
         };
       },
@@ -1738,6 +2164,26 @@ const createMealFacade = (() => {
       validateShoppingTrips: Trips.validateSchedule,
       saveShoppingTrips: Trips.save,
       deleteShoppingTrip: Trips.remove,
+      getBuiltInMealImages: MenuCrud.getBuiltInMealImages,
+      validateMenuPlanInput: MenuCrud.validateMenuPlanInput,
+      createMenuPlan: MenuCrud.createMenuPlan,
+      duplicateMenuPlan: MenuCrud.duplicateMenuPlan,
+      updateMenuPlan: MenuCrud.updateMenuPlan,
+      deleteMenuPlan: MenuCrud.deleteMenuPlan,
+      validateMealInput: MenuCrud.validateMealInput,
+      createMeal: MenuCrud.createMeal,
+      updateMeal: MenuCrud.updateMeal,
+      deleteMeal: MenuCrud.deleteMeal,
+      reorderDayMeals: MenuCrud.reorderDayMeals,
+      swapMeals: MenuCrud.swapMeals,
+      addMealEntry: MenuCrud.addMealEntry,
+      updateMealEntry: MenuCrud.updateMealEntry,
+      removeMealEntry: MenuCrud.removeMealEntry,
+      getTargetGap: Menu.getTargetGap,
+      previewMacroScale: Menu.previewCustomTargets,
+      applyMacroScale: Menu.applyMacroScale,
+      getLastScaleUndo: Menu.getLastScaleUndo,
+      undoLastMacroScale: Menu.undoLastMacroScale,
       setTab(nextTab) {
         if (VALID_TABS.has(nextTab)) Store.patch({ activeTab: nextTab });
       }
