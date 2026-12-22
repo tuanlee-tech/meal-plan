@@ -1042,6 +1042,8 @@ function wireBottomSheet(dialog) {
     dialog.returnValue = '';
     dialog.style.translate = '';
     dialog.removeAttribute('data-closing');
+    const scroller = dialog.querySelector('.sheet-scroll');
+    if (scroller) scroller.scrollTop = 0;
   });
 
   if (!('closedBy' in HTMLDialogElement.prototype)) {
@@ -1063,9 +1065,12 @@ function wireBottomSheet(dialog) {
   let lastT = 0;
   let velocity = 0;
   let dragging = false;
+  let activePointerId = null;
 
   grabber.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     dragging = true;
+    activePointerId = e.pointerId;
     startY = lastY = e.clientY;
     lastT = performance.now();
     velocity = 0;
@@ -1075,7 +1080,7 @@ function wireBottomSheet(dialog) {
   });
 
   grabber.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
+    if (!dragging || e.pointerId !== activePointerId) return;
     const now = performance.now();
     const dt = Math.max(1, now - lastT);
     velocity = (e.clientY - lastY) / dt;
@@ -1085,9 +1090,10 @@ function wireBottomSheet(dialog) {
     dialog.style.translate = `0 ${dy}px`;
   });
 
-  const finishDrag = () => {
-    if (!dragging) return;
+  const finishDrag = (e) => {
+    if (!dragging || (e && e.pointerId !== activePointerId)) return;
     dragging = false;
+    activePointerId = null;
     grabber.classList.remove('is-pointer-dragging');
     dialog.style.transition = '';
     const dy = Math.max(0, lastY - startY);

@@ -293,6 +293,7 @@ button:active {
 
   .phone-shell {
     width: 100%;
+    height: 100%;
     height: 100dvh;
     position: relative;
     overflow: hidden;
@@ -305,6 +306,7 @@ button:active {
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
   scrollbar-width: none;
   scroll-padding-top: 84px;
@@ -1369,11 +1371,7 @@ html.dark .seg-btn.is-active {
   height: 14px;
 }
 
-/* Tall Sheet + Form Inputs for Edit Qty & Food Catalog */
-dialog.bottom-sheet--tall {
-  max-height: min(92dvh, 780px);
-}
-
+/* Form Inputs for Edit Qty & Food Catalog */
 .sheet-form-wrap {
   padding: 8px 16px 16px;
   display: flex;
@@ -2123,12 +2121,16 @@ dialog.bottom-sheet--tall {
 
 /* 10. Native <dialog> Bottom Sheets (Top Layer + Scroll Containment) */
 dialog.bottom-sheet {
+  position: fixed;
+  inset: auto 0 0 0;
+  margin: 0;
   padding: 0;
   border: 0;
   width: 100%;
   max-width: 100%;
+  height: auto;
+  max-height: min(86vh, 720px);
   max-height: min(86dvh, 720px);
-  margin: auto 0 0 0;
   border-radius: 28px 28px 0 0;
   background: var(--app-bg);
   color: var(--app-text);
@@ -2138,21 +2140,33 @@ dialog.bottom-sheet {
   transition-duration: 280ms;
   transition-timing-function: var(--motion-ease);
   transition-behavior: allow-discrete;
+}
 
-  @media (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference) {
+  dialog.bottom-sheet {
     translate: 0 100%;
   }
-  @media (prefers-reduced-motion: reduce) {
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.bottom-sheet {
     transition-duration: 100ms;
   }
 }
 
 @media (min-width: 521px) {
   dialog.bottom-sheet {
+    inset: auto 0 max(3vh, 20px) 0;
+    inset: auto 0 max(3dvh, 20px) 0;
     max-width: 408px;
-    margin: auto auto max(3dvh, 20px) auto;
+    margin: 0 auto;
     border-radius: 32px;
   }
+}
+
+dialog.bottom-sheet.bottom-sheet--tall {
+  max-height: min(92vh, 780px);
+  max-height: min(92dvh, 780px);
 }
 
 dialog.bottom-sheet[open] {
@@ -2179,25 +2193,33 @@ dialog::backdrop {
 
 dialog.bottom-sheet[open]:where(:not([data-closing])) {
   opacity: 1;
+}
 
-  @starting-style {
+@starting-style {
+  dialog.bottom-sheet[open]:where(:not([data-closing])) {
     opacity: 0;
   }
+}
 
-  @media (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference) {
+  dialog.bottom-sheet[open]:where(:not([data-closing])) {
     translate: 0 0;
+  }
 
-    @starting-style {
+  @starting-style {
+    dialog.bottom-sheet[open]:where(:not([data-closing])) {
       translate: 0 100%;
     }
   }
+}
 
-  &::backdrop {
-    background-color: var(--app-backdrop);
+dialog.bottom-sheet[open]:where(:not([data-closing]))::backdrop {
+  background-color: var(--app-backdrop);
+}
 
-    @starting-style {
-      background-color: rgba(0, 0, 0, 0);
-    }
+@starting-style {
+  dialog.bottom-sheet[open]:where(:not([data-closing]))::backdrop {
+    background-color: rgba(0, 0, 0, 0);
   }
 }
 
@@ -2223,9 +2245,11 @@ dialog.bottom-sheet[open]:where(:not([data-closing])) {
 
 .sheet-scroll {
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .sheet-scroll::-webkit-scrollbar {
