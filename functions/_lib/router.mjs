@@ -25,6 +25,18 @@ import {
   listWorkspaceFoods,
   updateWorkspaceFood
 } from './foods.mjs';
+import {
+  createWorkspaceStore,
+  deleteWorkspaceShoppingTrip,
+  deleteWorkspaceStore,
+  getWorkspaceStoreReferences,
+  listWorkspaceShoppingTrips,
+  listWorkspaceStores,
+  reorderWorkspaceStores,
+  replaceWorkspaceShoppingTrips,
+  updateWorkspaceShoppingTrip,
+  updateWorkspaceStore
+} from './stores.mjs';
 
 function formatPublicUser(user) {
   return {
@@ -313,6 +325,190 @@ export async function handleApiRequest(request, env) {
         return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
       }
       return jsonResponse({ food: result.food, workspace: result.workspace });
+    }
+
+    // Stores CRUD (scoped strictly to authenticated user's Personal Workspace)
+    if (pathname === '/api/workspace/stores' && (method === 'GET' || method === 'POST')) {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để quản lý cửa hàng.');
+      let wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) {
+        await forkPersonalWorkspace(db, user.id, SYSTEM_TEMPLATE);
+        wsRow = await findWorkspaceRowByUserId(db, user.id);
+      }
+
+      if (method === 'GET') {
+        const stores = await listWorkspaceStores(db, wsRow.id);
+        return jsonResponse({ stores });
+      }
+
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+
+      const result = await createWorkspaceStore(db, wsRow.id, parsed.data);
+      if (!result.ok) {
+        return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
+      }
+      return jsonResponse({ store: result.store, workspace: result.workspace }, { status: 201 });
+    }
+
+    // Must match /reorder before /:id
+    if (pathname === '/api/workspace/stores/reorder' && method === 'PUT') {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để sắp xếp cửa hàng.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+
+      const result = await reorderWorkspaceStores(db, wsRow.id, parsed.data.storeIds);
+      if (!result.ok) {
+        return errorResponse(result.status, result.code, result.error);
+      }
+      return jsonResponse({ stores: result.stores, workspace: result.workspace });
+    }
+
+    const storeRefsMatch = pathname.match(/^\/api\/workspace\/stores\/([^/]+)\/references$/);
+    if (storeRefsMatch && method === 'GET') {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để xem tham chiếu cửa hàng.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+
+      const storeId = decodeURIComponent(storeRefsMatch[1]);
+      const exists = await db
+        .prepare('SELECT id FROM workspace_stores WHERE workspace_id = ? AND id = ?')
+        .bind(wsRow.id, storeId)
+        .first();
+      if (!exists) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy cửa hàng trong Personal Workspace.');
+
+      const refs = await getWorkspaceStoreReferences(db, wsRow.id, storeId);
+      return jsonResponse(refs);
+    }
+
+    const storeItemMatch = pathname.match(/^\/api\/workspace\/stores\/([^/]+)$/);
+    if (storeItemMatch && (method === 'PUT' || method === 'PATCH' || method === 'DELETE')) {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để chỉnh sửa cửa hàng.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+
+      const storeId = decodeURIComponent(storeItemMatch[1]);
+
+      if (method === 'DELETE') {
+        let replaceWithStoreId = url.searchParams.get('replaceWith') || null;
+        const parsed = await parseJsonBody(request);
+        if (parsed.ok) {
+          if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+            return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+          }
+          if (!replaceWithStoreId && typeof parsed.data.replaceWithStoreId === 'string' && parsed.data.replaceWithStoreId.trim()) {
+            replaceWithStoreId = parsed.data.replaceWithStoreId.trim();
+          }
+        }
+        const result = await deleteWorkspaceStore(db, wsRow.id, storeId, { replaceWithStoreId });
+        if (!result.ok) {
+          return errorResponse(result.status, result.code, result.error, {
+            foodCount: result.foodCount,
+            adhocCount: result.adhocCount,
+            totalReferences: result.totalReferences,
+            foods: result.foods,
+            adhocItems: result.adhocItems
+          });
+        }
+        return jsonResponse({
+          deletedId: result.deletedId,
+          replacedWithStoreId: result.replacedWithStoreId,
+          workspace: result.workspace
+        });
+      }
+
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+
+      const result = await updateWorkspaceStore(db, wsRow.id, storeId, parsed.data, { partial: method === 'PATCH' });
+      if (!result.ok) {
+        return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
+      }
+      return jsonResponse({ store: result.store, workspace: result.workspace });
+    }
+
+    // Shopping Trips schedule CRUD
+    if (pathname === '/api/workspace/shopping-trips' && (method === 'GET' || method === 'PUT')) {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để quản lý lịch đi chợ.');
+      let wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) {
+        await forkPersonalWorkspace(db, user.id, SYSTEM_TEMPLATE);
+        wsRow = await findWorkspaceRowByUserId(db, user.id);
+      }
+
+      if (method === 'GET') {
+        const shoppingTrips = await listWorkspaceShoppingTrips(db, wsRow.id);
+        return jsonResponse({ shoppingTrips });
+      }
+
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+
+      const result = await replaceWorkspaceShoppingTrips(db, wsRow.id, parsed.data.trips);
+      if (!result.ok) {
+        return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
+      }
+      return jsonResponse({ shoppingTrips: result.shoppingTrips, workspace: result.workspace });
+    }
+
+    const tripItemMatch = pathname.match(/^\/api\/workspace\/shopping-trips\/([^/]+)$/);
+    if (tripItemMatch && (method === 'PATCH' || method === 'DELETE')) {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để chỉnh sửa lịch đi chợ.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+
+      const tripId = decodeURIComponent(tripItemMatch[1]);
+
+      if (method === 'DELETE') {
+        let mergeIntoTripId = url.searchParams.get('mergeInto') || null;
+        const parsed = await parseJsonBody(request);
+        if (parsed.ok) {
+          if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+            return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+          }
+          if (!mergeIntoTripId && typeof parsed.data.mergeIntoTripId === 'string' && parsed.data.mergeIntoTripId.trim()) {
+            mergeIntoTripId = parsed.data.mergeIntoTripId.trim();
+          }
+        }
+        const result = await deleteWorkspaceShoppingTrip(db, wsRow.id, tripId, { mergeIntoTripId });
+        if (!result.ok) {
+          return errorResponse(result.status, result.code, result.error);
+        }
+        return jsonResponse({ shoppingTrips: result.shoppingTrips, workspace: result.workspace });
+      }
+
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+
+      const result = await updateWorkspaceShoppingTrip(db, wsRow.id, tripId, parsed.data);
+      if (!result.ok) {
+        return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
+      }
+      return jsonResponse({ trip: result.trip, workspace: result.workspace });
     }
 
     // Explicit workspace-ID routes enforce strict per-user ownership checks

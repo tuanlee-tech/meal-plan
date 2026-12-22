@@ -594,7 +594,7 @@ function openItemSheet(itemId, isInStock = false) {
         ${renderFoodThumb(base.img, base.name, 'food-thumb food-thumb--lg', 84, 84, 'eager')}
         <div style="min-inline-size:0;display:flex;flex-direction:column;gap:5px">
           <div style="display:flex;flex-wrap:wrap;gap:5px">
-            <span class="badge badge--${st.tone}">${escapeHtml(st.label)}</span>
+            <span class="badge badge--${escapeHtml(st.tone)}">${escapeHtml(st.label)}</span>
             <span class="badge badge--neutral">${escapeHtml(base.cat)}</span>
             ${scopedItem.hasOverride ? '<span class="badge badge--emerald">Đã sửa</span>' : ''}
           </div>
@@ -775,10 +775,10 @@ const foodEditorState = {
   busy: false
 };
 
-async function ensureCanEditFood(parentDialog) {
+async function ensureCanEditWorkspace(parentDialog, actionLabel = 'chỉnh sửa dữ liệu') {
   if (isGuestMode()) {
     if (parentDialog?.open) await closeTopLayer(parentDialog);
-    openAuthSheet('Đăng nhập để thêm, sửa hoặc xóa thực phẩm trong Personal Workspace của bạn.', 'login');
+    openAuthSheet(`Đăng nhập để ${actionLabel} trong Personal Workspace của bạn.`, 'login');
     return false;
   }
   if (isOfflineReadOnly()) {
@@ -788,13 +788,17 @@ async function ensureCanEditFood(parentDialog) {
   return true;
 }
 
-async function applyCloudFoodMutation(path, options) {
+async function ensureCanEditFood(parentDialog) {
+  return ensureCanEditWorkspace(parentDialog, 'thêm, sửa hoặc xóa thực phẩm');
+}
+
+async function applyCloudWorkspaceMutation(path, options, openDialogIds = []) {
   const res = await apiRequest(path, options);
   if (res.status === 401) {
-    const editor = document.getElementById('food-editor-dialog');
-    const catalog = document.getElementById('catalog-dialog');
-    if (editor?.open) await closeTopLayer(editor);
-    if (catalog?.open) await closeTopLayer(catalog);
+    for (const id of openDialogIds) {
+      const dlg = document.getElementById(id);
+      if (dlg?.open) await closeTopLayer(dlg);
+    }
     switchToGuestMode('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
     render();
     return { handled: true, ok: false };
@@ -804,6 +808,10 @@ async function applyCloudFoodMutation(path, options) {
     return { handled: false, ok: true, data: res.data };
   }
   return { handled: false, ok: false, status: res.status, data: res.data };
+}
+
+async function applyCloudFoodMutation(path, options) {
+  return applyCloudWorkspaceMutation(path, options, ['food-editor-dialog', 'catalog-dialog']);
 }
 
 function renderCatalogSheet() {
@@ -862,7 +870,7 @@ function renderCatalogSheet() {
                   <div style="min-inline-size:0;display:flex;flex-direction:column;gap:4px">
                     <p style="font-size:14px;font-weight:700;color:var(--app-text);line-height:1.3">${escapeHtml(f.name)}</p>
                     <div style="display:flex;flex-wrap:wrap;gap:5px">
-                      <span class="badge badge--${st.tone}">${escapeHtml(st.short)}</span>
+                      <span class="badge badge--${escapeHtml(st.tone)}">${escapeHtml(st.short)}</span>
                       <span class="badge badge--neutral">${escapeHtml(f.cat)}</span>
                       <span class="badge badge--sky">${escapeHtml(roleLabel)}</span>
                       ${f.isPantry ? '<span class="badge badge--purple">Đồ khô</span>' : ''}
@@ -1420,6 +1428,19 @@ async function saveFoodEditorSheet() {
 /* ==========================================================================
    Bottom Sheet 6: Filter & Scope Sheet (Facade)
    ========================================================================== */
+function renderTripScopeButtons(trips, activeMode, attrName) {
+  const wrapClass = trips.length > 3
+    ? 'trip-rail'
+    : `segmented segmented--${Math.max(1, trips.length)}`;
+  return `
+    <div class="${wrapClass}" role="group" aria-label="Chọn đợt đi chợ">
+      ${trips.map((tr) => `
+        <button ${attrName}="${escapeHtml(tr.id)}" type="button" class="seg-btn ${activeMode === tr.id ? 'is-active' : ''}">${escapeHtml(tr.fullLabel)}</button>
+      `).join('')}
+    </div>
+  `;
+}
+
 function renderFilterSheet() {
   const state = MealFacade.getState();
   const vm = MealFacade.getShopViewModel();
@@ -1447,19 +1468,16 @@ function renderFilterSheet() {
       </div>
 
       <div class="form-field">
-        <span class="form-label">Chế độ xem danh sách</span>
+        <div class="form-label-row">
+          <span class="form-label">Chế độ xem danh sách</span>
+          <button id="btn-filter-manage-trips" type="button" class="form-inline-link">Sửa lịch đợt</button>
+        </div>
         <div class="segmented segmented--3" role="group" aria-label="Chế độ đi chợ">
           <button data-f-mode="${escapeHtml(firstTripId)}" type="button" class="seg-btn ${isTwoTrips ? 'is-active' : ''}">${trips.length} đợt</button>
           <button data-f-mode="week" type="button" class="seg-btn ${state.shopMode === 'week' ? 'is-active' : ''}">Cả tuần</button>
           <button data-f-mode="day" type="button" class="seg-btn ${state.shopMode === 'day' ? 'is-active' : ''}">Theo ngày</button>
         </div>
-        ${isTwoTrips ? `
-          <div class="segmented segmented--${Math.max(1, Math.min(3, trips.length))}" style="margin-top:6px">
-            ${trips.map((tr) => `
-              <button data-f-mode="${escapeHtml(tr.id)}" type="button" class="seg-btn ${state.shopMode === tr.id ? 'is-active' : ''}">${escapeHtml(tr.fullLabel)}</button>
-            `).join('')}
-          </div>
-        ` : ''}
+        ${isTwoTrips ? `<div style="margin-top:6px">${renderTripScopeButtons(trips, state.shopMode, 'data-f-mode')}</div>` : ''}
         ${state.shopMode === 'day' ? `
           <div class="day-grid-7" style="margin-top:6px" role="group" aria-label="Chọn ngày đi chợ">
             ${vm.days.map((d) => `
@@ -1472,7 +1490,10 @@ function renderFilterSheet() {
       </div>
 
       <div class="form-field">
-        <span class="form-label">Nơi mua</span>
+        <div class="form-label-row">
+          <span class="form-label">Nơi mua</span>
+          <button id="btn-filter-manage-stores" type="button" class="form-inline-link">Quản lý cửa hàng</button>
+        </div>
         <div class="filter-pills-wrap">
           ${stores.map((sk) => `
             <button type="button" data-f-store="${escapeHtml(sk)}" class="filter-pill ${state.storeFilter === sk ? 'is-active' : ''}">${escapeHtml(MealFacade.getStoreMeta(sk).short)}</button>
@@ -1552,6 +1573,16 @@ function renderFilterSheet() {
       renderFilterSheet();
       render();
     });
+  });
+
+  document.getElementById('btn-filter-manage-trips')?.addEventListener('click', async () => {
+    await closeTopLayer(document.getElementById('filter-dialog'));
+    openTripsSheet();
+  });
+
+  document.getElementById('btn-filter-manage-stores')?.addEventListener('click', async () => {
+    await closeTopLayer(document.getElementById('filter-dialog'));
+    openStoresSheet();
   });
 
   document.getElementById('btn-filter-hide-checked')?.addEventListener('click', () => {
@@ -1646,6 +1677,34 @@ function renderToolsSheet() {
           </span>
         </button>
 
+        <button id="btn-tools-stores" type="button" class="tools-row">
+          <span class="tools-row-lead">
+            <span class="tools-icon tools-icon--purple">${icon('store')}</span>
+            <span class="tools-text">
+              <span class="tools-title">Nơi mua &amp; Cửa hàng</span>
+              <span class="tools-sub">${escapeHtml(MealFacade.getStores().map((s) => s.short).join(' · '))}</span>
+            </span>
+          </span>
+          <span class="tools-row-end">
+            <span class="badge badge--neutral tabular-nums">${MealFacade.getStores().length} nơi</span>
+            ${icon('chevron-right')}
+          </span>
+        </button>
+
+        <button id="btn-tools-trips" type="button" class="tools-row">
+          <span class="tools-row-lead">
+            <span class="tools-icon tools-icon--sky">${icon('calendar')}</span>
+            <span class="tools-text">
+              <span class="tools-title">Lịch đợt đi chợ</span>
+              <span class="tools-sub">${escapeHtml(MealFacade.getShoppingTrips().map((t) => t.fullLabel).join(' · '))}</span>
+            </span>
+          </span>
+          <span class="tools-row-end">
+            <span class="badge badge--neutral tabular-nums">${MealFacade.getShoppingTrips().length} đợt</span>
+            ${icon('chevron-right')}
+          </span>
+        </button>
+
         <button id="btn-tools-theme" type="button" class="tools-row">
           <span class="tools-row-lead">
             <span class="tools-icon">${icon(dark ? 'moon' : 'sun')}</span>
@@ -1702,6 +1761,14 @@ function renderToolsSheet() {
     await closeTopLayer(toolsDialog);
     openCatalogSheet();
   });
+  document.getElementById('btn-tools-stores')?.addEventListener('click', async () => {
+    await closeTopLayer(toolsDialog);
+    openStoresSheet();
+  });
+  document.getElementById('btn-tools-trips')?.addEventListener('click', async () => {
+    await closeTopLayer(toolsDialog);
+    openTripsSheet();
+  });
   document.getElementById('btn-tools-theme')?.addEventListener('click', () => {
     const nextDark = MealFacade.toggleTheme();
     syncAuthenticatedPreference('giao diện');
@@ -1737,6 +1804,610 @@ function openToolsSheet() {
   renderToolsSheet();
   haptic(8);
   document.getElementById('tools-dialog')?.showModal();
+}
+
+/* ==========================================================================
+   Bottom Sheet 13 & 14: Stores Manager & Store Editor
+   ========================================================================== */
+const STORE_TONE_LABELS = {
+  orange: 'Cam',
+  emerald: 'Xanh lá',
+  sky: 'Xanh dương',
+  amber: 'Vàng',
+  rose: 'Đỏ hồng',
+  purple: 'Tím',
+  neutral: 'Trung tính'
+};
+
+const storeEditorState = {
+  editingId: null,
+  selectedTone: 'emerald',
+  error: '',
+  conflict: null,
+  busy: false
+};
+
+function renderStoresSheet() {
+  const bodyEl = document.getElementById('stores-dialog-body');
+  if (!bodyEl) return;
+  const stores = MealFacade.getStores();
+
+  bodyEl.innerHTML = `
+    <div class="sheet-form-wrap" style="gap:12px">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
+        <div style="min-inline-size:0">
+          <h1 id="stores-dialog-title" class="sheet-title">Nơi mua &amp; Cửa hàng</h1>
+          <p style="font-size:12px;color:var(--app-muted);margin-top:2px">${stores.length} cửa hàng · Sắp xếp thứ tự hiển thị bộ lọc đi chợ</p>
+        </div>
+        <button id="btn-stores-add" type="button" class="btn-catalog-add">${icon('plus')}<span>Thêm</span></button>
+      </div>
+
+      <div class="store-mgr-list">
+        ${stores.map((st, idx) => {
+          const refs = MealFacade.getStoreReferences(st.id);
+          return `
+            <div class="store-mgr-card" data-store-mgr-card="${escapeHtml(st.id)}">
+              <div class="store-mgr-lead">
+                <span class="store-mgr-dot store-dot--${escapeHtml(st.tone)}"></span>
+                <div style="min-inline-size:0;display:flex;flex-direction:column;gap:3px">
+                  <p style="font-size:14px;font-weight:700;color:var(--app-text);line-height:1.25">${escapeHtml(st.label)}</p>
+                  <div style="display:flex;flex-wrap:wrap;gap:5px">
+                    <span class="badge badge--${escapeHtml(st.tone)}">${escapeHtml(st.short)}</span>
+                    ${st.isLooseWeight ? '<span class="badge badge--sky">Cân lẻ</span>' : '<span class="badge badge--neutral">Theo pack</span>'}
+                    <span class="badge badge--neutral tabular-nums">${refs.foodCount} món</span>
+                  </div>
+                </div>
+              </div>
+              <div class="store-mgr-actions">
+                <button type="button" class="shop-edit-btn" data-store-move-up="${escapeHtml(st.id)}" ${idx === 0 ? 'disabled' : ''} aria-label="Đưa ${escapeHtml(st.short)} lên">${icon('chevron-up')}</button>
+                <button type="button" class="shop-edit-btn" data-store-move-down="${escapeHtml(st.id)}" ${idx === stores.length - 1 ? 'disabled' : ''} aria-label="Đưa ${escapeHtml(st.short)} xuống">${icon('chevron-down')}</button>
+                <button type="button" class="shop-edit-btn" data-store-edit="${escapeHtml(st.id)}" aria-label="Sửa ${escapeHtml(st.short)}">${icon('edit')}</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+
+  const moveStore = async (storeId, delta) => {
+    if (!(await ensureCanEditWorkspace(document.getElementById('stores-dialog'), 'sắp xếp cửa hàng'))) return;
+    const list = MealFacade.getStores();
+    const idx = list.findIndex((s) => s.id === storeId);
+    const nextIdx = idx + delta;
+    if (idx < 0 || nextIdx < 0 || nextIdx >= list.length) return;
+    const ids = list.map((s) => s.id);
+    [ids[idx], ids[nextIdx]] = [ids[nextIdx], ids[idx]];
+
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const res = await applyCloudWorkspaceMutation('/api/workspace/stores/reorder', {
+        method: 'PUT',
+        body: JSON.stringify({ storeIds: ids })
+      }, ['stores-dialog']);
+      if (res.handled) return;
+      if (!res.ok) {
+        showToast(res.data?.error || 'Không thể sắp xếp cửa hàng.');
+        return;
+      }
+    } else {
+      const res = MealFacade.reorderStores(ids);
+      if (!res.ok) {
+        showToast(res.error);
+        return;
+      }
+    }
+    haptic(8);
+    renderStoresSheet();
+    render();
+  };
+
+  document.getElementById('btn-stores-add')?.addEventListener('click', async () => {
+    if (!(await ensureCanEditWorkspace(document.getElementById('stores-dialog'), 'thêm cửa hàng mới'))) return;
+    openStoreEditorSheet(null);
+  });
+
+  bodyEl.querySelectorAll('[data-store-edit]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!(await ensureCanEditWorkspace(document.getElementById('stores-dialog'), 'chỉnh sửa cửa hàng'))) return;
+      openStoreEditorSheet(btn.dataset.storeEdit);
+    });
+  });
+
+  bodyEl.querySelectorAll('[data-store-move-up]').forEach((btn) => {
+    btn.addEventListener('click', () => moveStore(btn.dataset.storeMoveUp, -1));
+  });
+
+  bodyEl.querySelectorAll('[data-store-move-down]').forEach((btn) => {
+    btn.addEventListener('click', () => moveStore(btn.dataset.storeMoveDown, 1));
+  });
+}
+
+function openStoresSheet() {
+  renderStoresSheet();
+  haptic(8);
+  document.getElementById('stores-dialog')?.showModal();
+}
+
+function readStoreEditorFormPayload() {
+  return {
+    label: document.getElementById('se-label')?.value || '',
+    short: document.getElementById('se-short')?.value || '',
+    tone: storeEditorState.selectedTone || 'emerald',
+    isLooseWeight: Boolean(document.getElementById('se-loose-weight')?.checked)
+  };
+}
+
+function renderStoreEditorSheet(overrideValues = null) {
+  const bodyEl = document.getElementById('store-editor-body');
+  const saveBtn = document.getElementById('btn-store-editor-save');
+  if (!bodyEl) return;
+
+  const isCreate = !storeEditorState.editingId;
+  const stores = MealFacade.getStores();
+  const existing = isCreate ? null : stores.find((s) => s.id === storeEditorState.editingId);
+  const vals = overrideValues || (existing ? { ...existing } : {
+    label: '',
+    short: '',
+    tone: 'emerald',
+    isLooseWeight: false
+  });
+  if (!overrideValues) {
+    storeEditorState.selectedTone = vals.tone || 'emerald';
+  }
+
+  if (saveBtn) {
+    saveBtn.disabled = storeEditorState.busy;
+    saveBtn.textContent = isCreate ? 'Thêm cửa hàng' : 'Lưu thay đổi';
+  }
+
+  const errorHtml = storeEditorState.error ? `
+    <div id="store-editor-error" class="auth-reason-card auth-reason-card--error" role="alert">
+      ${icon('shield')}
+      <span>${escapeHtml(storeEditorState.error)}</span>
+    </div>
+  ` : '';
+
+  const replaceCandidates = !isCreate ? stores.filter((s) => s.id !== storeEditorState.editingId) : [];
+  const conflict = storeEditorState.conflict;
+  const conflictHtml = conflict ? `
+    <div id="store-delete-conflict" class="food-ref-card" role="alert">
+      <div style="font-size:13px;font-weight:700;color:var(--tone-rose-ink)">
+        Đang gán cho ${conflict.foodCount} thực phẩm${conflict.adhocCount > 0 ? ` và ${conflict.adhocCount} món mua ngoài` : ''}
+      </div>
+      ${replaceCandidates.length > 0 ? `
+        <div class="form-field">
+          <label class="form-label" for="store-replace-select">Chuyển toàn bộ sang cửa hàng khác trước khi xóa:</label>
+          <select id="store-replace-select" class="form-select">
+            ${replaceCandidates.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.label)}</option>`).join('')}
+          </select>
+        </div>
+        <button id="btn-store-conflict-replace" type="button" class="app-btn-primary" style="height:40px;font-size:13px;background:var(--tone-rose);color:#fff">
+          Chuyển &amp; Xóa cửa hàng
+        </button>
+      ` : ''}
+    </div>
+  ` : '';
+
+  const isLastStore = !isCreate && stores.length <= 1;
+
+  bodyEl.innerHTML = `
+    <div class="sheet-form-wrap" style="gap:12px">
+      <div>
+        <h1 id="store-editor-title" class="sheet-title">${isCreate ? 'Thêm cửa hàng mới' : 'Chỉnh sửa cửa hàng'}</h1>
+        <p style="font-size:12px;color:var(--app-muted);margin-top:2px">Tùy chỉnh tên siêu thị, chợ địa phương, màu nhãn và chế độ cân lẻ.</p>
+      </div>
+
+      ${errorHtml}
+
+      <div class="form-field">
+        <label class="form-label" for="se-label">Tên đầy đủ *</label>
+        <input id="se-label" class="form-input form-input--text" type="text" maxlength="80" value="${escapeHtml(vals.label)}" placeholder="Ví dụ: WinMart+ gần nhà" />
+      </div>
+
+      <div class="form-field">
+        <label class="form-label" for="se-short">Tên ngắn hiển thị trên nhãn *</label>
+        <input id="se-short" class="form-input form-input--text" type="text" maxlength="30" value="${escapeHtml(vals.short)}" placeholder="Ví dụ: WinMart" />
+      </div>
+
+      <div class="form-field">
+        <span class="form-label">Màu nhận diện</span>
+        <div class="tone-picker-grid" role="group" aria-label="Chọn màu cửa hàng">
+          ${MealFacade.getStoreTones().map((tone) => {
+            const active = storeEditorState.selectedTone === tone;
+            return `
+              <button type="button" class="tone-swatch-btn ${active ? 'is-active' : ''}" data-pick-store-tone="${escapeHtml(tone)}" aria-label="${escapeHtml(STORE_TONE_LABELS[tone] || tone)}" aria-pressed="${active}">
+                <span class="store-mgr-dot store-dot--${escapeHtml(tone)}"></span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+
+      <label class="toggle-switch-row" for="se-loose-weight">
+        <span>Mua cân lẻ (tính đúng lượng cần, không làm tròn pack)</span>
+        <input id="se-loose-weight" type="checkbox" ${vals.isLooseWeight ? 'checked' : ''} />
+      </label>
+
+      ${!isCreate ? `
+        <div class="food-editor-danger-zone">
+          <button id="btn-store-delete" type="button" class="app-btn-secondary" style="height:42px;font-size:13px;color:var(--tone-rose-ink);gap:6px" ${isLastStore ? 'disabled' : ''}>
+            ${icon('trash')}<span>${isLastStore ? 'Không thể xóa cửa hàng cuối cùng' : 'Xóa cửa hàng'}</span>
+          </button>
+          ${conflictHtml}
+        </div>
+      ` : ''}
+    </div>
+  `;
+
+  bodyEl.querySelectorAll('[data-pick-store-tone]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      storeEditorState.selectedTone = btn.dataset.pickStoreTone;
+      bodyEl.querySelectorAll('[data-pick-store-tone]').forEach((b) => {
+        const active = b.dataset.pickStoreTone === storeEditorState.selectedTone;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    });
+  });
+
+  const executeStoreDelete = async (replaceWithStoreId = null) => {
+    if (!storeEditorState.editingId || storeEditorState.busy) return;
+    storeEditorState.busy = true;
+    storeEditorState.error = '';
+
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const url = replaceWithStoreId
+        ? `/api/workspace/stores/${encodeURIComponent(storeEditorState.editingId)}?replaceWith=${encodeURIComponent(replaceWithStoreId)}`
+        : `/api/workspace/stores/${encodeURIComponent(storeEditorState.editingId)}`;
+      const res = await applyCloudWorkspaceMutation(url, { method: 'DELETE' }, ['store-editor-dialog', 'stores-dialog']);
+      storeEditorState.busy = false;
+      if (res.handled) return;
+      if (!res.ok) {
+        if (res.status === 409 && res.data?.code === 'STORE_REFERENCED') {
+          storeEditorState.conflict = res.data;
+        } else {
+          storeEditorState.error = res.data?.error || 'Không thể xóa cửa hàng.';
+        }
+        renderStoreEditorSheet(readStoreEditorFormPayload());
+        return;
+      }
+    } else {
+      const res = MealFacade.deleteStore(storeEditorState.editingId, { replaceWithStoreId });
+      storeEditorState.busy = false;
+      if (!res.ok) {
+        if (res.code === 'STORE_REFERENCED') storeEditorState.conflict = res;
+        else storeEditorState.error = res.error || 'Không thể xóa cửa hàng.';
+        renderStoreEditorSheet(readStoreEditorFormPayload());
+        return;
+      }
+    }
+
+    storeEditorState.conflict = null;
+    await closeTopLayer(document.getElementById('store-editor-dialog'));
+    renderStoresSheet();
+    render();
+    showToast('Đã xóa cửa hàng');
+  };
+
+  document.getElementById('btn-store-delete')?.addEventListener('click', () => executeStoreDelete(null));
+  document.getElementById('btn-store-conflict-replace')?.addEventListener('click', () => {
+    const repId = document.getElementById('store-replace-select')?.value || null;
+    executeStoreDelete(repId);
+  });
+}
+
+function openStoreEditorSheet(storeId = null) {
+  storeEditorState.editingId = storeId || null;
+  storeEditorState.error = '';
+  storeEditorState.conflict = null;
+  storeEditorState.busy = false;
+  renderStoreEditorSheet(null);
+  haptic(8);
+  document.getElementById('store-editor-dialog')?.showModal();
+}
+
+async function saveStoreEditorSheet() {
+  if (storeEditorState.busy) return;
+  if (!(await ensureCanEditWorkspace(document.getElementById('store-editor-dialog'), 'lưu cửa hàng'))) return;
+
+  const isCreate = !storeEditorState.editingId;
+  const payload = readStoreEditorFormPayload();
+  const checked = MealFacade.validateStoreInput(payload, { partial: false });
+  if (!checked.ok) {
+    storeEditorState.error = checked.error;
+    renderStoreEditorSheet(payload);
+    return;
+  }
+
+  storeEditorState.busy = true;
+  storeEditorState.error = '';
+
+  try {
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const path = isCreate
+        ? '/api/workspace/stores'
+        : `/api/workspace/stores/${encodeURIComponent(storeEditorState.editingId)}`;
+      const res = await applyCloudWorkspaceMutation(path, {
+        method: isCreate ? 'POST' : 'PUT',
+        body: JSON.stringify(checked.value)
+      }, ['store-editor-dialog', 'stores-dialog']);
+      storeEditorState.busy = false;
+      if (res.handled) return;
+      if (!res.ok) {
+        storeEditorState.error = res.data?.error || 'Không thể lưu cửa hàng.';
+        renderStoreEditorSheet(payload);
+        return;
+      }
+    } else {
+      const res = isCreate
+        ? MealFacade.createStore(checked.value)
+        : MealFacade.updateStore(storeEditorState.editingId, checked.value, { partial: false });
+      storeEditorState.busy = false;
+      if (!res.ok) {
+        storeEditorState.error = res.error || 'Không thể lưu cửa hàng.';
+        renderStoreEditorSheet(payload);
+        return;
+      }
+    }
+
+    await closeTopLayer(document.getElementById('store-editor-dialog'));
+    renderStoresSheet();
+    render();
+    showToast(isCreate ? `Đã thêm cửa hàng: ${checked.value.short}` : `Đã cập nhật: ${checked.value.short}`);
+  } catch {
+    storeEditorState.busy = false;
+    storeEditorState.error = 'Lỗi kết nối máy chủ. Vui lòng thử lại.';
+    renderStoreEditorSheet(payload);
+  }
+}
+
+/* ==========================================================================
+   Bottom Sheet 15: Shopping Trip Schedule Manager
+   ========================================================================== */
+const tripEditorState = {
+  trips: [],
+  error: '',
+  busy: false
+};
+
+function makeTripPreset(count) {
+  if (count === 1) {
+    return [{ id: 'trip_full', label: 'Cả tuần', days: ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] }];
+  }
+  if (count === 3) {
+    return [
+      { id: 'trip1', label: 'Đợt 1', days: ['T2', 'T3'] },
+      { id: 'trip2', label: 'Đợt 2', days: ['T4', 'T5'] },
+      { id: 'trip3', label: 'Đợt 3', days: ['T6', 'T7', 'CN'] }
+    ];
+  }
+  return [
+    { id: 'trip1', label: 'Đợt 1', days: ['T2', 'T3', 'T4'] },
+    { id: 'trip2', label: 'Đợt 2', days: ['T5', 'T6', 'T7', 'CN'] }
+  ];
+}
+
+function renderTripsSheet() {
+  const bodyEl = document.getElementById('trips-dialog-body');
+  const saveBtn = document.getElementById('btn-trips-save');
+  if (!bodyEl) return;
+
+  const weekDays = MealFacade.getDays();
+  const dayIds = weekDays.map((d) => d.id);
+  const idxMap = new Map(dayIds.map((id, i) => [id, i]));
+  const trips = tripEditorState.trips;
+  const assignedDays = new Set(trips.flatMap((t) => t.days));
+  const missingDays = dayIds.filter((d) => !assignedDays.has(d));
+
+  if (saveBtn) {
+    saveBtn.disabled = tripEditorState.busy;
+  }
+
+  const errorHtml = tripEditorState.error ? `
+    <div id="trips-editor-error" class="auth-reason-card auth-reason-card--error" role="alert">
+      ${icon('shield')}
+      <span>${escapeHtml(tripEditorState.error)}</span>
+    </div>
+  ` : '';
+
+  bodyEl.innerHTML = `
+    <div class="sheet-form-wrap" style="gap:12px">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
+        <div style="min-inline-size:0">
+          <h1 id="trips-dialog-title" class="sheet-title">Lịch đợt đi chợ</h1>
+          <p style="font-size:12px;color:var(--app-muted);margin-top:2px">Chia 7 ngày thành 1–7 đợt. Tồn kho FIFO tự tính lại theo lịch mới.</p>
+        </div>
+        <button id="btn-trips-add" type="button" class="btn-catalog-add" ${trips.length >= dayIds.length ? 'disabled' : ''}>${icon('plus')}<span>Thêm đợt</span></button>
+      </div>
+
+      <div class="trip-preset-row" role="group" aria-label="Mẫu lịch đi chợ nhanh">
+        <button type="button" class="filter-pill" data-trip-preset="1">1 đợt (Cả tuần)</button>
+        <button type="button" class="filter-pill" data-trip-preset="2">2 đợt (Mặc định)</button>
+        <button type="button" class="filter-pill" data-trip-preset="3">3 đợt (2-2-3)</button>
+      </div>
+
+      <div class="trip-coverage-bar ${missingDays.length > 0 ? 'is-warning' : ''}">
+        <span>${missingDays.length === 0 ? `Đã phủ đủ ${dayIds.length}/${dayIds.length} ngày` : `Còn thiếu ngày: ${escapeHtml(missingDays.join(', '))}`}</span>
+        <span class="tabular-nums">${trips.length} đợt</span>
+      </div>
+
+      ${errorHtml}
+
+      <div class="trip-editor-list">
+        ${trips.map((tr, idx) => `
+          <div class="trip-editor-card" data-trip-card="${idx}">
+            <div class="trip-editor-head">
+              <input class="form-input form-input--text" type="text" maxlength="40" data-trip-label-idx="${idx}" value="${escapeHtml(tr.label)}" placeholder="Tên đợt (vd: Đợt 1)" aria-label="Tên đợt ${idx + 1}" />
+              <button type="button" class="shop-edit-btn" data-trip-up="${idx}" ${idx === 0 ? 'disabled' : ''} aria-label="Chuyển đợt lên">${icon('chevron-up')}</button>
+              <button type="button" class="shop-edit-btn" data-trip-down="${idx}" ${idx === trips.length - 1 ? 'disabled' : ''} aria-label="Chuyển đợt xuống">${icon('chevron-down')}</button>
+              <button type="button" class="shop-edit-btn" data-trip-remove="${idx}" ${trips.length <= 1 ? 'disabled' : ''} aria-label="Xóa đợt" style="color:var(--tone-rose-ink)">${icon('trash')}</button>
+            </div>
+            <div class="trip-day-grid" role="group" aria-label="Ngày thuộc ${escapeHtml(tr.label)}">
+              ${weekDays.map((d) => {
+                const active = tr.days.includes(d.id);
+                return `<button type="button" class="trip-day-btn ${active ? 'is-active' : ''}" data-trip-day="${escapeHtml(d.id)}" data-trip-idx="${idx}" aria-pressed="${active}">${escapeHtml(d.short)}</button>`;
+              }).join('')}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+
+  bodyEl.querySelectorAll('[data-trip-label-idx]').forEach((input) => {
+    input.addEventListener('input', () => {
+      const idx = Number(input.dataset.tripLabelIdx);
+      if (tripEditorState.trips[idx]) {
+        tripEditorState.trips[idx].label = input.value;
+      }
+    });
+  });
+
+  bodyEl.querySelectorAll('[data-trip-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const count = Number(btn.dataset.tripPreset);
+      tripEditorState.trips = makeTripPreset(count);
+      tripEditorState.error = '';
+      haptic(8);
+      renderTripsSheet();
+    });
+  });
+
+  document.getElementById('btn-trips-add')?.addEventListener('click', () => {
+    if (tripEditorState.trips.length >= dayIds.length) return;
+    let donorIdx = -1;
+    let maxDays = 1;
+    tripEditorState.trips.forEach((t, i) => {
+      if (t.days.length > maxDays) {
+        maxDays = t.days.length;
+        donorIdx = i;
+      }
+    });
+    if (donorIdx < 0) return;
+    const borrowedDay = tripEditorState.trips[donorIdx].days.pop();
+    tripEditorState.trips.push({
+      id: `trip_${Date.now().toString(36)}_${tripEditorState.trips.length + 1}`,
+      label: `Đợt ${tripEditorState.trips.length + 1}`,
+      days: [borrowedDay]
+    });
+    tripEditorState.error = '';
+    haptic(8);
+    renderTripsSheet();
+  });
+
+  bodyEl.querySelectorAll('[data-trip-up]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.tripUp);
+      if (idx <= 0) return;
+      [tripEditorState.trips[idx - 1], tripEditorState.trips[idx]] = [tripEditorState.trips[idx], tripEditorState.trips[idx - 1]];
+      renderTripsSheet();
+    });
+  });
+
+  bodyEl.querySelectorAll('[data-trip-down]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.tripDown);
+      if (idx >= tripEditorState.trips.length - 1) return;
+      [tripEditorState.trips[idx], tripEditorState.trips[idx + 1]] = [tripEditorState.trips[idx + 1], tripEditorState.trips[idx]];
+      renderTripsSheet();
+    });
+  });
+
+  bodyEl.querySelectorAll('[data-trip-remove]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (tripEditorState.trips.length <= 1) return;
+      const idx = Number(btn.dataset.tripRemove);
+      const [removed] = tripEditorState.trips.splice(idx, 1);
+      const target = tripEditorState.trips[Math.max(0, idx - 1)];
+      target.days = [...new Set([...target.days, ...removed.days])].sort((a, b) => idxMap.get(a) - idxMap.get(b));
+      tripEditorState.error = '';
+      renderTripsSheet();
+    });
+  });
+
+  bodyEl.querySelectorAll('[data-trip-day]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.tripIdx);
+      const dayId = btn.dataset.tripDay;
+      const target = tripEditorState.trips[idx];
+      if (!target) return;
+      if (target.days.includes(dayId)) return; // tap another trip's day to reassign here
+      for (const t of tripEditorState.trips) {
+        t.days = t.days.filter((d) => d !== dayId);
+      }
+      target.days.push(dayId);
+      target.days.sort((a, b) => idxMap.get(a) - idxMap.get(b));
+      tripEditorState.error = '';
+      haptic(6);
+      renderTripsSheet();
+    });
+  });
+}
+
+function openTripsSheet() {
+  tripEditorState.trips = MealFacade.getShoppingTrips().map((t) => ({
+    id: t.id,
+    label: t.label,
+    days: [...(t.days || [])]
+  }));
+  tripEditorState.error = '';
+  tripEditorState.busy = false;
+  renderTripsSheet();
+  haptic(8);
+  document.getElementById('trips-dialog')?.showModal();
+}
+
+async function saveTripsSheet() {
+  if (tripEditorState.busy) return;
+  if (!(await ensureCanEditWorkspace(document.getElementById('trips-dialog'), 'lưu lịch đợt đi chợ'))) return;
+
+  const payload = tripEditorState.trips.map((t) => ({
+    id: t.id,
+    label: (t.label || '').trim(),
+    days: [...t.days]
+  }));
+
+  const checked = MealFacade.validateShoppingTrips(payload);
+  if (!checked.ok) {
+    tripEditorState.error = checked.error;
+    renderTripsSheet();
+    return;
+  }
+
+  tripEditorState.busy = true;
+  tripEditorState.error = '';
+
+  try {
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const res = await applyCloudWorkspaceMutation('/api/workspace/shopping-trips', {
+        method: 'PUT',
+        body: JSON.stringify({ trips: payload })
+      }, ['trips-dialog']);
+      tripEditorState.busy = false;
+      if (res.handled) return;
+      if (!res.ok) {
+        tripEditorState.error = res.data?.error || 'Không thể lưu lịch đi chợ.';
+        renderTripsSheet();
+        return;
+      }
+    } else {
+      const res = MealFacade.saveShoppingTrips(payload);
+      tripEditorState.busy = false;
+      if (!res.ok) {
+        tripEditorState.error = res.error || 'Không thể lưu lịch đi chợ.';
+        renderTripsSheet();
+        return;
+      }
+    }
+
+    await closeTopLayer(document.getElementById('trips-dialog'));
+    render();
+    showToast(`Đã lưu lịch ${payload.length} đợt đi chợ`);
+  } catch {
+    tripEditorState.busy = false;
+    tripEditorState.error = 'Lỗi kết nối máy chủ. Vui lòng thử lại.';
+    renderTripsSheet();
+  }
 }
 
 /* ==========================================================================
@@ -2367,11 +3038,7 @@ function renderShopTab() {
       </div>
 
       ${vm.isTripMode ? `
-        <div class="segmented segmented--${Math.max(1, Math.min(3, trips.length))}" role="group" aria-label="Chọn đợt đi chợ">
-          ${trips.map((tr) => `
-            <button data-shop-mode="${escapeHtml(tr.id)}" type="button" class="seg-btn ${state.shopMode === tr.id ? 'is-active' : ''}">${escapeHtml(tr.fullLabel)}</button>
-          `).join('')}
-        </div>
+        ${renderTripScopeButtons(trips, state.shopMode, 'data-shop-mode')}
       ` : `
         <div class="scope-banner">
           <span class="scope-banner-label">${scopePillLabel}</span>
@@ -2396,9 +3063,9 @@ function renderShopTab() {
   const storeRail = `
     <div class="store-rail stagger-in" style="--i:1" role="group" aria-label="Lọc nơi mua">
       ${vm.storeStats.map((st) => `
-        <button data-store="${st.key}" type="button" class="store-pill ${st.active ? 'is-active' : ''}">
-          <span class="store-dot store-dot--${st.tone}"></span>
-          <span>${st.label}</span>
+        <button data-store="${escapeHtml(st.key)}" type="button" class="store-pill ${st.active ? 'is-active' : ''}">
+          <span class="store-dot store-dot--${escapeHtml(st.tone)}"></span>
+          <span>${escapeHtml(st.label)}</span>
           <span class="store-pill-count tabular-nums">${st.count}</span>
         </button>
       `).join('')}
@@ -2456,7 +3123,7 @@ function renderShopTab() {
                           <span class="shop-text-col">
                             <span class="shop-head-row">
                               <span class="shop-name">${escapeHtml(item.name)}</span>
-                              <span class="badge badge--${st.tone} shop-store-badge">${st.short}</span>
+                              <span class="badge badge--${escapeHtml(st.tone)} shop-store-badge">${escapeHtml(st.short)}</span>
                             </span>
                             ${item.shortNote ? `
                               <span class="shop-sub">
@@ -2489,8 +3156,11 @@ function renderShopTab() {
       }).join('');
 
   const showInStockSection = (state.shopMode === 'day' || vm.isLaterTrip) && vm.filteredInStock.length > 0;
-  const inStockTitle = vm.isLaterTrip && vm.previousTripLabel
-    ? `Đã có sẵn từ ${escapeHtml(vm.previousTripLabel)} (${vm.filteredInStock.length} món)`
+  const srcSummary = vm.inStockSourceLabels && vm.inStockSourceLabels.length > 0
+    ? vm.inStockSourceLabels.join(', ')
+    : vm.previousTripLabel;
+  const inStockTitle = vm.isLaterTrip && srcSummary
+    ? `Đã có sẵn từ ${escapeHtml(srcSummary)} (${vm.filteredInStock.length} món)`
     : `Đã có sẵn trong tủ (${vm.filteredInStock.length} món)`;
 
   const inStockHtml = showInStockSection ? `
@@ -3228,7 +3898,7 @@ function wirePointerDragRail(el) {
 }
 
 function wireAllPointerRails(root = document) {
-  root.querySelectorAll('.menu-theme-rail, .store-rail, .filter-pills-wrap, .table-scroll').forEach(wirePointerDragRail);
+  root.querySelectorAll('.menu-theme-rail, .store-rail, .trip-rail, .filter-pills-wrap, .table-scroll').forEach(wirePointerDragRail);
 }
 
 /* ==========================================================================
@@ -3704,8 +4374,11 @@ const menuPickerDialog = document.getElementById('menu-picker-dialog');
 const macroTargetDialog = document.getElementById('macro-target-dialog');
 const authDialog = document.getElementById('auth-dialog');
 const foodEditorDialog = document.getElementById('food-editor-dialog');
+const storesDialog = document.getElementById('stores-dialog');
+const storeEditorDialog = document.getElementById('store-editor-dialog');
+const tripsDialog = document.getElementById('trips-dialog');
 
-[mealDialog, itemDialog, editQtyDialog, catalogDialog, resetDialog, filterDialog, toolsDialog, articleDialog, menuPickerDialog, macroTargetDialog, authDialog, foodEditorDialog].forEach(wireBottomSheet);
+[mealDialog, itemDialog, editQtyDialog, catalogDialog, resetDialog, filterDialog, toolsDialog, articleDialog, menuPickerDialog, macroTargetDialog, authDialog, foodEditorDialog, storesDialog, storeEditorDialog, tripsDialog].forEach(wireBottomSheet);
 
 document.getElementById('btn-meal-dialog-close')?.addEventListener('click', () => closeTopLayer(mealDialog));
 document.getElementById('btn-item-dialog-close')?.addEventListener('click', () => closeTopLayer(itemDialog));
@@ -3718,6 +4391,11 @@ document.getElementById('btn-macro-target-close')?.addEventListener('click', () 
 document.getElementById('btn-auth-close')?.addEventListener('click', () => closeTopLayer(authDialog));
 document.getElementById('btn-food-editor-close')?.addEventListener('click', () => closeTopLayer(foodEditorDialog));
 document.getElementById('btn-food-editor-save')?.addEventListener('click', saveFoodEditorSheet);
+document.getElementById('btn-stores-close')?.addEventListener('click', () => closeTopLayer(storesDialog));
+document.getElementById('btn-store-editor-close')?.addEventListener('click', () => closeTopLayer(storeEditorDialog));
+document.getElementById('btn-store-editor-save')?.addEventListener('click', saveStoreEditorSheet);
+document.getElementById('btn-trips-close')?.addEventListener('click', () => closeTopLayer(tripsDialog));
+document.getElementById('btn-trips-save')?.addEventListener('click', saveTripsSheet);
 
 document.getElementById('btn-macro-target-save')?.addEventListener('click', async () => {
   const kVal = document.getElementById('macro-kcal-input')?.value;

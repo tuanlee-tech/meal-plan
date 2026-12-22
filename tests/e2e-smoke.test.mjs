@@ -242,6 +242,89 @@ async function run() {
     await page1.waitForSelector('#catalog-dialog:not([open])');
     console.log('[e2e] PASS: Food Item CRUD (create, reload persist, 409 guard, delete)');
 
+    // 3c. Stores & Shopping Trip schedules CRUD end-to-end
+    await page1.click('#btn-tools-open');
+    await page1.waitForSelector('#tools-dialog[open]');
+    await page1.click('#btn-tools-stores');
+    await page1.waitForSelector('#stores-dialog[open]');
+    await page1.click('#btn-stores-add');
+    await page1.waitForSelector('#store-editor-dialog[open]');
+    await page1.fill('#se-label', 'WinMart+');
+    await page1.fill('#se-short', 'WinMart');
+    await page1.click('[data-pick-store-tone="purple"]');
+    const [createStoreRes] = await Promise.all([
+      page1.waitForResponse((r) => r.url().includes('/api/workspace/stores') && r.request().method() === 'POST' && r.status() === 201),
+      page1.click('#btn-store-editor-save')
+    ]);
+    const customStoreId = (await createStoreRes.json()).store.id;
+    await page1.waitForSelector(`[data-store-mgr-card="${customStoreId}"]`);
+
+    // Reorder custom store up
+    await Promise.all([
+      page1.waitForResponse((r) => r.url().includes('/api/workspace/stores/reorder') && r.status() === 200),
+      page1.click(`[data-store-move-up="${customStoreId}"]`)
+    ]);
+
+    // Referenced store delete shows 409 conflict panel and preserves store
+    await page1.click('[data-store-edit="kfm"]');
+    await page1.waitForSelector('#store-editor-dialog[open]');
+    await Promise.all([
+      page1.waitForResponse((r) => r.url().includes('/api/workspace/stores/kfm') && r.request().method() === 'DELETE' && r.status() === 409),
+      page1.click('#btn-store-delete')
+    ]);
+    await page1.waitForSelector('#store-delete-conflict');
+    await page1.click('#btn-store-editor-close');
+    await page1.waitForSelector('#store-editor-dialog:not([open])');
+
+    // Close stores dialog and verify pill appears on Shopping List
+    await page1.click('#btn-stores-close');
+    await page1.waitForSelector('#stores-dialog:not([open])');
+    await page1.waitForSelector(`[data-store="${customStoreId}"]`);
+
+    // Reload and confirm custom store persisted in D1
+    await page1.reload({ waitUntil: 'networkidle' });
+    await page1.waitForSelector(`[data-store="${customStoreId}"]`);
+
+    // Delete unreferenced custom store
+    await page1.click('#btn-tools-open');
+    await page1.waitForSelector('#tools-dialog[open]');
+    await page1.click('#btn-tools-stores');
+    await page1.waitForSelector('#stores-dialog[open]');
+    await page1.click(`[data-store-edit="${customStoreId}"]`);
+    await page1.waitForSelector('#store-editor-dialog[open]');
+    await Promise.all([
+      page1.waitForResponse((r) => r.url().includes(`/api/workspace/stores/${customStoreId}`) && r.request().method() === 'DELETE' && r.status() === 200),
+      page1.click('#btn-store-delete')
+    ]);
+    await page1.waitForSelector('#store-editor-dialog:not([open])');
+    assert.equal(await page1.locator(`[data-store-mgr-card="${customStoreId}"]`).count(), 0);
+    await page1.click('#btn-stores-close');
+    await page1.waitForSelector('#stores-dialog:not([open])');
+
+    // Shopping Trip schedule: switch to 3-trip split, rename Trip 1, save, reload
+    await page1.click('#btn-tools-open');
+    await page1.waitForSelector('#tools-dialog[open]');
+    await page1.click('#btn-tools-trips');
+    await page1.waitForSelector('#trips-dialog[open]');
+    await page1.click('[data-trip-preset="3"]');
+    await page1.fill('[data-trip-label-idx="0"]', 'Đầu tuần');
+    await Promise.all([
+      page1.waitForResponse((r) => r.url().includes('/api/workspace/shopping-trips') && r.request().method() === 'PUT' && r.status() === 200),
+      page1.click('#btn-trips-save')
+    ]);
+    await page1.waitForSelector('#trips-dialog:not([open])');
+    await page1.waitForSelector('[data-shop-mode="trip3"]');
+    const trip1Text = await page1.locator('[data-shop-mode="trip1"]').textContent();
+    assert.ok(trip1Text.includes('Đầu tuần'));
+
+    // Reload and confirm 3-trip schedule persisted in D1
+    await page1.reload({ waitUntil: 'networkidle' });
+    await page1.waitForSelector('[data-shop-mode="trip3"]');
+    await page1.click('[data-shop-mode="trip2"]');
+    await page1.click('[data-shop-mode="trip3"]');
+    await page1.click('[data-shop-mode="trip1"]');
+    console.log('[e2e] PASS: Stores & Shopping Trip schedules CRUD (create, reorder, 409 guard, delete, 3-trip persist)');
+
     // 4. Second fresh browser context loads the exact same Personal Workspace
     const ctx2 = await browser.newContext({ viewport: { width: 412, height: 915 } });
     const page2 = await ctx2.newPage();

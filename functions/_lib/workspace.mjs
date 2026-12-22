@@ -81,6 +81,7 @@ export function sanitizeWorkspaceState(raw, validContext = {}) {
   const src = isPlainObject(raw) ? raw : {};
   const menuIds = validContext.menuIds || SYSTEM_TEMPLATE.menuPlans.map((m) => m.id);
   const tripIds = validContext.tripIds || SYSTEM_TEMPLATE.shoppingTrips.map((t) => t.id);
+  const storeIds = validContext.storeIds || SYSTEM_TEMPLATE.stores.map((s) => s.id);
   const dayIds = validContext.dayIds || SYSTEM_TEMPLATE.days.map((d) => d.id);
   const defaultMenuId = menuIds[0] || DEFAULT_WORKSPACE_STATE.activeMenuId;
   const defaultTripId = tripIds[0] || DEFAULT_WORKSPACE_STATE.shopMode;
@@ -96,6 +97,8 @@ export function sanitizeWorkspaceState(raw, validContext = {}) {
   }
 
   const isValidShopMode = (mode) => mode === 'week' || mode === 'day' || tripIds.includes(mode);
+  const rawStoreFilter = typeof src.storeFilter === 'string' && src.storeFilter.trim() ? src.storeFilter.trim().slice(0, 60) : 'all';
+  const storeFilter = rawStoreFilter === 'all' || storeIds.includes(rawStoreFilter) ? rawStoreFilter : 'all';
 
   return {
     activeTab: VALID_TABS.has(src.activeTab) ? src.activeTab : DEFAULT_WORKSPACE_STATE.activeTab,
@@ -103,7 +106,7 @@ export function sanitizeWorkspaceState(raw, validContext = {}) {
     shopMode: isValidShopMode(src.shopMode) ? src.shopMode : defaultTripId,
     shopDay: dayIds.includes(src.shopDay) ? src.shopDay : defaultDayId,
     showInStock: Boolean(src.showInStock),
-    storeFilter: typeof src.storeFilter === 'string' && src.storeFilter.trim() ? src.storeFilter.trim().slice(0, 60) : 'all',
+    storeFilter,
     shopFilter: typeof src.shopFilter === 'string' && src.shopFilter.trim() ? src.shopFilter.trim().slice(0, 60) : 'Tất cả',
     hideChecked: Boolean(src.hideChecked),
     checkedShop: sanitizeCheckedMap(src.checkedShop),
@@ -155,6 +158,7 @@ export async function forkPersonalWorkspace(db, userId, template = SYSTEM_TEMPLA
   const initialState = sanitizeWorkspaceState(DEFAULT_WORKSPACE_STATE, {
     menuIds: template.menuPlans.map((m) => m.id),
     tripIds: template.shoppingTrips.map((t) => t.id),
+    storeIds: template.stores.map((s) => s.id),
     dayIds: template.days.map((d) => d.id)
   });
 
@@ -536,6 +540,7 @@ export async function loadPersonalWorkspace(db, workspaceId) {
       foodMap,
       dayIds,
       stores,
+      shoppingTrips,
       categories: shoppingCategories
     });
     return {
@@ -571,6 +576,7 @@ export async function loadPersonalWorkspace(db, workspaceId) {
   const state = sanitizeWorkspaceState(parsedState, {
     menuIds: menuPlans.map((m) => m.id),
     tripIds: shoppingTrips.map((t) => t.id),
+    storeIds: stores.map((s) => s.id),
     dayIds
   });
 
@@ -592,14 +598,16 @@ export async function savePersonalWorkspaceState(db, workspaceId, incomingState,
     .first();
   if (!wsRow) return null;
 
-  const [planRes, tripRes] = await Promise.all([
+  const [planRes, tripRes, storeRes] = await Promise.all([
     db.prepare('SELECT id FROM workspace_menu_plans WHERE workspace_id = ? ORDER BY sort_order ASC, id ASC').bind(workspaceId).all(),
-    db.prepare('SELECT id FROM workspace_shopping_trips WHERE workspace_id = ? ORDER BY sort_order ASC, id ASC').bind(workspaceId).all()
+    db.prepare('SELECT id FROM workspace_shopping_trips WHERE workspace_id = ? ORDER BY sort_order ASC, id ASC').bind(workspaceId).all(),
+    db.prepare('SELECT id FROM workspace_stores WHERE workspace_id = ? ORDER BY sort_order ASC, id ASC').bind(workspaceId).all()
   ]);
 
   const validContext = {
     menuIds: (planRes.results || []).map((r) => r.id),
     tripIds: (tripRes.results || []).map((r) => r.id),
+    storeIds: (storeRes.results || []).map((r) => r.id),
     dayIds: SYSTEM_TEMPLATE.days.map((d) => d.id)
   };
 

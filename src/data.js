@@ -226,6 +226,9 @@ function buildMenuShoppingItems(mealPlan, options = {}) {
   const foodMap = options.foodMap || FOOD_MAP;
   const dayIds = options.dayIds || DAY_IDS;
   const stores = options.stores || BASE_STORES;
+  const shoppingTrips = Array.isArray(options.shoppingTrips) && options.shoppingTrips.length > 0
+    ? options.shoppingTrips
+    : BASE_SHOPPING_TRIPS;
   const storeMap = Object.fromEntries(stores.map((s) => [s.id, s]));
 
   const byFood = new Map();
@@ -270,11 +273,14 @@ function buildMenuShoppingItems(mealPlan, options = {}) {
       ? `${totalNeed}${unitSpacer}${food.packUnit}${shellSuffix}`
       : fmtPackLabel(packs, food.packLabel);
     const usedIn = [...mealTitlesByFood.get(foodId)].slice(0, 6).join(', ');
+    const tripSummary = shoppingTrips.length === 1
+      ? `mua gọn trong ${shoppingTrips[0].label}`
+      : `tự chia theo ${shoppingTrips.length} đợt đi chợ`;
     const packNote = isMarket
-      ? `Mua cân lẻ tại chợ vừa đủ ${weekQtyLabel} — không giới hạn theo pack`
+      ? `Mua cân lẻ tại ${storeObj ? storeObj.short : 'chợ'} vừa đủ ${weekQtyLabel} — không giới hạn theo pack`
       : packs === 1
         ? `Mua trọn ${food.packLabel} — đủ dùng gọn trong tuần`
-        : `Tổng ${packs} pack (${totalNeed}${unitSpacer}${food.packUnit}) — tự chia Đợt 1 & Đợt 2`;
+        : `Tổng ${packs} pack (${totalNeed}${unitSpacer}${food.packUnit}) — ${tripSummary}`;
     const lines = [
       packNote,
       `Dùng cho: ${usedIn}${mealTitlesByFood.get(foodId).size > 6 ? '…' : ''}`
