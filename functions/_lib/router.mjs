@@ -37,6 +37,31 @@ function hasSpoofedOwnership(payload, ownedWorkspaceId, userId) {
   return false;
 }
 
+async function handleWorkspaceStateWrite(db, user, request, method, explicitWorkspaceId = null) {
+  let wsRow = await findWorkspaceRowByUserId(db, user.id);
+  if (!wsRow) {
+    if (explicitWorkspaceId) {
+      return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền chỉnh sửa Personal Workspace này.');
+    }
+    await forkPersonalWorkspace(db, user.id, SYSTEM_TEMPLATE);
+    wsRow = await findWorkspaceRowByUserId(db, user.id);
+  }
+  if (explicitWorkspaceId && wsRow.id !== explicitWorkspaceId) {
+    return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền chỉnh sửa Personal Workspace này.');
+  }
+
+  const parsed = await parseJsonBody(request);
+  if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+
+  if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+    return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+  }
+
+  const payloadState = parsed.data.state && typeof parsed.data.state === 'object' ? parsed.data.state : parsed.data;
+  const updated = await savePersonalWorkspaceState(db, wsRow.id, payloadState, { merge: method === 'PATCH' });
+  return jsonResponse({ workspace: updated });
+}
+
 export async function handleApiRequest(request, env) {
   const db = env?.DB;
   if (!db) {
@@ -185,23 +210,7 @@ export async function handleApiRequest(request, env) {
     if (pathname === '/api/workspace/state' && (method === 'PUT' || method === 'PATCH')) {
       const user = await getAuthenticatedUser(db, request);
       if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để lưu thay đổi.');
-
-      const parsed = await parseJsonBody(request);
-      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
-
-      let wsRow = await findWorkspaceRowByUserId(db, user.id);
-      if (!wsRow) {
-        await forkPersonalWorkspace(db, user.id, SYSTEM_TEMPLATE);
-        wsRow = await findWorkspaceRowByUserId(db, user.id);
-      }
-
-      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
-        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
-      }
-
-      const payloadState = parsed.data.state && typeof parsed.data.state === 'object' ? parsed.data.state : parsed.data;
-      const updated = await savePersonalWorkspaceState(db, wsRow.id, payloadState, { merge: method === 'PATCH' });
-      return jsonResponse({ workspace: updated });
+      return handleWorkspaceStateWrite(db, user, request, method);
     }
 
     // Explicit workspace-ID routes enforce strict per-user ownership checks
@@ -224,23 +233,7 @@ export async function handleApiRequest(request, env) {
     if (wsStateMatch && (method === 'PUT' || method === 'PATCH')) {
       const user = await getAuthenticatedUser(db, request);
       if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để lưu thay đổi.');
-
-      const targetId = decodeURIComponent(wsStateMatch[1]);
-      const owned = await findWorkspaceRowByUserId(db, user.id);
-      if (!owned || owned.id !== targetId) {
-        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền chỉnh sửa Personal Workspace này.');
-      }
-
-      const parsed = await parseJsonBody(request);
-      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
-
-      if (hasSpoofedOwnership(parsed.data, owned.id, user.id)) {
-        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền chỉnh sửa Personal Workspace này.');
-      }
-
-      const payloadState = parsed.data.state && typeof parsed.data.state === 'object' ? parsed.data.state : parsed.data;
-      const updated = await savePersonalWorkspaceState(db, owned.id, payloadState, { merge: method === 'PATCH' });
-      return jsonResponse({ workspace: updated });
+      return handleWorkspaceStateWrite(db, user, request, method, decodeURIComponent(wsStateMatch[1]));
     }
 
     return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy endpoint API.');

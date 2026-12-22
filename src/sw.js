@@ -34,7 +34,7 @@ const IMAGE_PRECACHE_URLS = [
   '../assets/images/meal_43_udon_tom_rau_cu.webp'
 ];
 
-async function toCleanResponse(res) {
+async function stripRedirectFlag(res) {
   if (!res || !res.redirected) return res;
   const body = await res.clone().arrayBuffer();
   return new Response(body, {
@@ -53,7 +53,7 @@ self.addEventListener('install', (event) => {
     );
     const rawIndex = await assetsCache.match('./index.html');
     if (rawIndex) {
-      const cleanIndex = await toCleanResponse(rawIndex);
+      const cleanIndex = await stripRedirectFlag(rawIndex);
       await assetsCache.put('./index.html', cleanIndex.clone());
       await pagesCache.put('./index.html', cleanIndex.clone());
       await pagesCache.put('./', cleanIndex);
@@ -117,7 +117,7 @@ self.addEventListener('fetch', (event) => {
       fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' })
         .then(async (res) => {
           if (res && res.status === 200) {
-            const clean = await toCleanResponse(res);
+            const clean = await stripRedirectFlag(res);
             const copy = clean.clone();
             caches.open(PAGES_CACHE).then((c) => {
               c.put('./index.html', copy);

@@ -1,15 +1,15 @@
 /* Service Worker — Auto-updating shell (NetworkFirst + no-cache) with offline fallback & CacheFirst images */
-const CACHE_VERSION = 'meal-pwa-ea5eeed4e2';
+const CACHE_VERSION = 'meal-pwa-1bf400bb50';
 const PAGES_CACHE = `${CACHE_VERSION}-pages`;
 const ASSETS_CACHE = `${CACHE_VERSION}-assets`;
 const MAX_ASSET_ENTRIES = 160;
 
 const SHELL_PRECACHE_URLS = [
   './index.html',
-  './styles.css?v=ea5eeed4e2',
-  './data.js?v=ea5eeed4e2',
-  './domain.js?v=ea5eeed4e2',
-  './app.js?v=ea5eeed4e2',
+  './styles.css?v=1bf400bb50',
+  './data.js?v=1bf400bb50',
+  './domain.js?v=1bf400bb50',
+  './app.js?v=1bf400bb50',
   './manifest.webmanifest'
 ];
 
@@ -34,7 +34,7 @@ const IMAGE_PRECACHE_URLS = [
   './assets/images/meal_43_udon_tom_rau_cu.webp'
 ];
 
-async function toCleanResponse(res) {
+async function stripRedirectFlag(res) {
   if (!res || !res.redirected) return res;
   const body = await res.clone().arrayBuffer();
   return new Response(body, {
@@ -53,7 +53,7 @@ self.addEventListener('install', (event) => {
     );
     const rawIndex = await assetsCache.match('./index.html');
     if (rawIndex) {
-      const cleanIndex = await toCleanResponse(rawIndex);
+      const cleanIndex = await stripRedirectFlag(rawIndex);
       await assetsCache.put('./index.html', cleanIndex.clone());
       await pagesCache.put('./index.html', cleanIndex.clone());
       await pagesCache.put('./', cleanIndex);
@@ -117,7 +117,7 @@ self.addEventListener('fetch', (event) => {
       fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' })
         .then(async (res) => {
           if (res && res.status === 200) {
-            const clean = await toCleanResponse(res);
+            const clean = await stripRedirectFlag(res);
             const copy = clean.clone();
             caches.open(PAGES_CACHE).then((c) => {
               c.put('./index.html', copy);

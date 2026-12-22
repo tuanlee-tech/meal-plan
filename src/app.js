@@ -114,6 +114,15 @@ function persistCloudCache() {
   });
 }
 
+function syncAuthenticatedPreference(label) {
+  if (!cloudState.enabled || MealFacade.getMode() !== 'authenticated') return;
+  if (isOfflineReadOnly()) {
+    showToast(`Đang ngoại tuyến — ${label} chỉ áp dụng tạm, chưa lưu lên đám mây.`);
+    return;
+  }
+  queueCloudStateSync();
+}
+
 function hydrateAuthenticatedWorkspace(user, workspace, isNew = false) {
   cloudState.user = user;
   cloudState.activeWorkspaceData = workspace.data;
@@ -1243,9 +1252,7 @@ function renderToolsSheet() {
   });
   document.getElementById('btn-tools-theme')?.addEventListener('click', () => {
     const nextDark = MealFacade.toggleTheme();
-    if (cloudState.enabled && MealFacade.getMode() === 'authenticated' && navigator.onLine !== false) {
-      queueCloudStateSync();
-    }
+    syncAuthenticatedPreference('giao diện');
     applyTheme();
     haptic(8);
     renderToolsSheet();
@@ -1254,9 +1261,7 @@ function renderToolsSheet() {
   document.getElementById('btn-tools-onboarding')?.addEventListener('click', async () => {
     await closeTopLayer(toolsDialog);
     MealFacade.showOnboarding();
-    if (cloudState.enabled && MealFacade.getMode() === 'authenticated' && navigator.onLine !== false) {
-      queueCloudStateSync();
-    }
+    syncAuthenticatedPreference('hướng dẫn');
     render();
     document.getElementById('scroll-viewport')?.scrollTo({ top: 0, behavior: reduceMotion() ? 'instant' : 'smooth' });
   });
@@ -1398,13 +1403,13 @@ function openMenuPickerSheet() {
     btn.addEventListener('click', async () => {
       const id = btn.dataset.pickMenu;
       MealFacade.setActiveMenu(id);
-      if (cloudState.enabled && MealFacade.getMode() === 'authenticated' && navigator.onLine !== false) {
-        queueCloudStateSync();
-      }
+      syncAuthenticatedPreference('thực đơn đang chọn');
       await closeTopLayer(dialog);
       render();
-      const chosen = MealFacade.getActivePreset();
-      showToast(`Đã chuyển sang bộ: ${chosen.fullName}`);
+      if (!isOfflineReadOnly()) {
+        const chosen = MealFacade.getActivePreset();
+        showToast(`Đã chuyển sang bộ: ${chosen.fullName}`);
+      }
     });
   });
 
@@ -2978,11 +2983,11 @@ function bindDynamicEvents() {
       const id = btn.dataset.selectMenu;
       if (state.activeMenuId === id) return;
       MealFacade.setActiveMenu(id);
-      if (cloudState.enabled && MealFacade.getMode() === 'authenticated' && navigator.onLine !== false) {
-        queueCloudStateSync();
-      }
+      syncAuthenticatedPreference('thực đơn đang chọn');
       render();
-      showToast(`Đã chuyển sang bộ: ${MealFacade.getActivePreset().fullName}`);
+      if (!isOfflineReadOnly()) {
+        showToast(`Đã chuyển sang bộ: ${MealFacade.getActivePreset().fullName}`);
+      }
     });
   });
 
@@ -2999,9 +3004,7 @@ function bindDynamicEvents() {
 
     document.getElementById('btn-dismiss-onboarding')?.addEventListener('click', () => {
       MealFacade.dismissOnboarding();
-      if (cloudState.enabled && MealFacade.getMode() === 'authenticated' && navigator.onLine !== false) {
-        queueCloudStateSync();
-      }
+      syncAuthenticatedPreference('hướng dẫn');
       render();
     });
 
