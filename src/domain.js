@@ -2131,11 +2131,19 @@ const createMealFacade = (() => {
         if (idx < 0) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bước sơ chế.' };
         plan.prepSteps.splice(idx, 1);
         template.menuPlans = menuPlans;
-        const key = planId === defaultMenuId ? stepId : `${planId}__${stepId}`;
-        if (state.checkedPrep && Object.prototype.hasOwnProperty.call(state.checkedPrep, key)) {
+        const prefixedKey = `${planId}__${stepId}`;
+        if (state.checkedPrep && typeof state.checkedPrep === 'object') {
           const nextCheckedPrep = { ...state.checkedPrep };
-          delete nextCheckedPrep[key];
-          state.checkedPrep = nextCheckedPrep;
+          let changed = false;
+          if (Object.prototype.hasOwnProperty.call(nextCheckedPrep, prefixedKey)) {
+            delete nextCheckedPrep[prefixedKey];
+            changed = true;
+          }
+          if (planId === defaultMenuId && Object.prototype.hasOwnProperty.call(nextCheckedPrep, stepId)) {
+            delete nextCheckedPrep[stepId];
+            changed = true;
+          }
+          if (changed) state.checkedPrep = nextCheckedPrep;
         }
         Store.save();
         return { ok: true, deletedId: stepId };

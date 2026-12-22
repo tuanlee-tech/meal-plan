@@ -4674,7 +4674,7 @@ function reconcileTimerState() {
     }
     return;
   }
-  if (!timerState.presetId && presets.length === 0) {
+  if (!timerState.presetId && (presets.length === 0 || timerState.running)) {
     return;
   }
   if (timerState.intervalId) {
@@ -4904,6 +4904,7 @@ async function movePrepStep(stepId, delta) {
 /* Kitchen Timer Presets Manager State & Handlers */
 const timersManagerState = {
   editingId: null,
+  unit: 'min',
   error: '',
   busy: false
 };
@@ -4915,7 +4916,17 @@ function renderTimersManagerSheet(overrideValues = null) {
   const presets = MealFacade.getKitchenTimerPresets();
   const isEdit = Boolean(timersManagerState.editingId);
   const existing = isEdit ? presets.find((p) => p.id === timersManagerState.editingId) : null;
-  const vals = overrideValues || (existing ? { ...existing } : { short: '', label: '', seconds: 600 });
+  if (!overrideValues) {
+    const baseSeconds = existing ? existing.seconds : 600;
+    timersManagerState.unit = baseSeconds % 60 === 0 ? 'min' : 'sec';
+  }
+  const vals = overrideValues || (existing
+    ? {
+        short: existing.short,
+        label: existing.label,
+        duration: timersManagerState.unit === 'min' ? existing.seconds / 60 : existing.seconds
+      }
+    : { short: '', label: '', duration: 10 });
 
   const errorHtml = timersManagerState.error ? `
     <div class="auth-reason-card auth-reason-card--error" role="alert">
@@ -4956,8 +4967,14 @@ function renderTimersManagerSheet(overrideValues = null) {
             <input id="timer-short-input" type="text" class="form-input" maxlength="20" placeholder="VD: 15p" value="${escapeHtml(vals.short || '')}" />
           </div>
           <div class="form-field">
-            <label class="form-label" for="timer-seconds-input">Thời lượng (giây)</label>
-            <input id="timer-seconds-input" type="number" min="1" max="86400" step="1" inputmode="numeric" class="form-input tabular-nums" value="${escapeHtml(String(vals.seconds ?? 600))}" />
+            <label class="form-label" for="timer-duration-input">Thời lượng</label>
+            <div style="display:grid;grid-template-columns:1fr auto;gap:6px">
+              <input id="timer-duration-input" type="number" min="1" step="${timersManagerState.unit === 'min' ? '0.5' : '1'}" inputmode="decimal" class="form-input tabular-nums" value="${escapeHtml(String(vals.duration ?? 10))}" />
+              <select id="timer-unit-select" class="form-select" style="width:auto;min-width:74px;padding:0 8px">
+                <option value="min" ${timersManagerState.unit === 'min' ? 'selected' : ''}>Phút</option>
+                <option value="sec" ${timersManagerState.unit === 'sec' ? 'selected' : ''}>Giây</option>
+              </select>
+            </div>
           </div>
         </div>
         <div class="form-field">
@@ -4973,6 +4990,19 @@ function renderTimersManagerSheet(overrideValues = null) {
     </div>
   `;
 
+  document.getElementById('timer-unit-select')?.addEventListener('change', (e) => {
+    const nextUnit = e.target.value === 'sec' ? 'sec' : 'min';
+    const rawVal = Number(document.getElementById('timer-duration-input')?.value);
+    const short = (document.getElementById('timer-short-input')?.value || '').trim();
+    const label = (document.getElementById('timer-label-input')?.value || '').trim();
+    let converted = rawVal;
+    if (Number.isFinite(rawVal) && rawVal > 0 && nextUnit !== timersManagerState.unit) {
+      converted = nextUnit === 'sec' ? Math.round(rawVal * 60) : +(rawVal / 60).toFixed(2);
+    }
+    timersManagerState.unit = nextUnit;
+    renderTimersManagerSheet({ short, label, duration: Number.isFinite(converted) ? converted : '' });
+  });
+
   document.getElementById('btn-timer-preset-cancel')?.addEventListener('click', () => {
     timersManagerState.editingId = null;
     timersManagerState.error = '';
@@ -4982,10 +5012,13 @@ function renderTimersManagerSheet(overrideValues = null) {
   document.getElementById('btn-timer-preset-save')?.addEventListener('click', async () => {
     const dlg = document.getElementById('timers-dialog');
     if (!(await ensureCanEditWorkspace(dlg, 'lưu mốc đồng hồ'))) return;
+    const rawDuration = Number(document.getElementById('timer-duration-input')?.value);
+    const seconds = timersManagerState.unit === 'min' ? Math.round(rawDuration * 60) : rawDuration;
     const payload = {
       short: (document.getElementById('timer-short-input')?.value || '').trim(),
       label: (document.getElementById('timer-label-input')?.value || '').trim(),
-      seconds: Number(document.getElementById('timer-seconds-input')?.value)
+      duration: document.getElementById('timer-duration-input')?.value ?? '',
+      seconds
     };
     const checked = MealFacade.validateTimerPresetInput(payload, { partial: false });
     if (!checked.ok) {
@@ -5043,6 +5076,7 @@ function renderTimersManagerSheet(overrideValues = null) {
   });
 
   const handleTimerMove = async (presetId, delta) => {
+    if (timersManagerState.busy) return;
     const dlg = document.getElementById('timers-dialog');
     if (!(await ensureCanEditWorkspace(dlg, 'sắp xếp mốc đồng hồ'))) return;
     const ids = MealFacade.getKitchenTimerPresets().map((p) => p.id);
@@ -5051,12 +5085,15 @@ function renderTimersManagerSheet(overrideValues = null) {
     if (idx < 0 || targetIdx < 0 || targetIdx >= ids.length) return;
     [ids[idx], ids[targetIdx]] = [ids[targetIdx], ids[idx]];
 
+    timersManagerState.busy = true;
+    renderTimersManagerSheet();
     if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
       const res = await applyCloudWorkspaceMutation(
         '/api/workspace/timer-presets/reorder',
         { method: 'PUT', body: JSON.stringify({ presetIds: ids }) },
         ['timers-dialog']
       );
+      timersManagerState.busy = false;
       if (res.handled) return;
       if (!res.ok) {
         timersManagerState.error = res.data?.error || 'Không thể sắp xếp mốc đồng hồ.';
@@ -5065,6 +5102,7 @@ function renderTimersManagerSheet(overrideValues = null) {
       }
     } else {
       const res = MealFacade.reorderTimerPresets(ids);
+      timersManagerState.busy = false;
       if (!res.ok) {
         timersManagerState.error = res.error || 'Không thể sắp xếp mốc đồng hồ.';
         renderTimersManagerSheet();
@@ -5085,15 +5123,19 @@ function renderTimersManagerSheet(overrideValues = null) {
 
   bodyEl.querySelectorAll('[data-timer-del]').forEach((btn) => {
     btn.addEventListener('click', async () => {
+      if (timersManagerState.busy) return;
       const dlg = document.getElementById('timers-dialog');
       if (!(await ensureCanEditWorkspace(dlg, 'xóa mốc đồng hồ'))) return;
       const targetId = btn.dataset.timerDel;
+      timersManagerState.busy = true;
+      renderTimersManagerSheet();
       if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
         const res = await applyCloudWorkspaceMutation(
           `/api/workspace/timer-presets/${encodeURIComponent(targetId)}`,
           { method: 'DELETE' },
           ['timers-dialog']
         );
+        timersManagerState.busy = false;
         if (res.handled) return;
         if (!res.ok) {
           timersManagerState.error = res.data?.error || 'Không thể xóa mốc đồng hồ.';
@@ -5102,6 +5144,7 @@ function renderTimersManagerSheet(overrideValues = null) {
         }
       } else {
         const res = MealFacade.deleteTimerPreset(targetId);
+        timersManagerState.busy = false;
         if (!res.ok) {
           timersManagerState.error = res.error || 'Không thể xóa mốc đồng hồ.';
           renderTimersManagerSheet();
