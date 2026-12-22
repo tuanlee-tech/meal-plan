@@ -325,7 +325,7 @@ const MacroEngine = (() => {
         kcal,
         p,
         maxP,
-        error: `Đạm vượt quá 70% tổng Calo (cần chừa tối thiểu 20% Fat & 10% Carb). Mức Đạm tối đa cho ${kcal.toLocaleString('vi-VN')} kcal là ${maxP}g.`
+        error: `Mức Đạm tối đa cho ${kcal.toLocaleString('vi-VN')} kcal là ${maxP}g.`
       };
     }
     return { ok: true, kcal, p, maxP };

@@ -244,6 +244,7 @@ def main():
         os.path.join(ROOT, "assets", "icons", "icon-512.png"),
         os.path.join(ROOT, "assets", "icons", "icon-maskable-512.png"),
         os.path.join(ROOT, "assets", "icons", "favicon-32.png"),
+        os.path.join(ROOT, "assets", "og-share.jpg"),
     ]
     for fp in required_pwa:
         if not os.path.isfile(fp):

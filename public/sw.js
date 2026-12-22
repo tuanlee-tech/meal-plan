@@ -1,5 +1,5 @@
 /* Service Worker — NetworkFirst for HTML & unhashed app shell (CSS/JS/manifest), CacheFirst with cap for images */
-const CACHE_VERSION = 'meal-pwa-v25';
+const CACHE_VERSION = 'meal-pwa-v26';
 const PAGES_CACHE = `${CACHE_VERSION}-pages`;
 const ASSETS_CACHE = `${CACHE_VERSION}-assets`;
 const MAX_ASSET_ENTRIES = 160;

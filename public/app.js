@@ -523,7 +523,7 @@ const MealFacade = (() => {
             const lines = [];
             const scopeWord = modeKind === 'trip' ? period.label : 'hôm nay';
             if (fromStock > 0) {
-              lines.push(`Đã trừ ${fmtQty(fromStock, item.packUnit)} tồn từ ${srcLabels.join(', ')}, cần mua thêm ${packQtyLabel}`);
+              lines.push(`Đã có ${fmtQty(fromStock, item.packUnit)} từ ${srcLabels.join(', ')}, mua thêm ${packQtyLabel}`);
             }
             if (need > 0) {
               lines.push(`Cần dùng ${scopeWord}: ${fmtQty(need, item.packUnit)}`);
@@ -533,14 +533,14 @@ const MealFacade = (() => {
               if (unmet > 0) {
                 lines.push(`Thiếu ${fmtQty(unmet, item.packUnit)} so với định lượng ${scopeWord}`);
               } else if (afterStock > 0) {
-                lines.push(`Còn dư ${fmtQty(afterStock, item.packUnit)}${futurePeriods.length ? ` tự trừ cho ${futurePeriods.join(', ')}` : ''}`);
+                lines.push(`Còn dư ${fmtQty(afterStock, item.packUnit)}${futurePeriods.length ? ` cho ${futurePeriods.join(', ')}` : ''}`);
               }
             } else {
               if (earlierUnbought.length > 0 && fromStock === 0) {
-                lines.push(`Món này có ở ${earlierUnbought.join(', ')} nhưng chưa đánh dấu mua — tick đã mua ở đợt/ngày trước để tự trừ tồn kho`);
+                lines.push(`Chưa đánh dấu mua ở ${earlierUnbought.join(', ')}`);
               }
               if (afterStock > 0) {
-                const nextText = futurePeriods.length ? `, tự trừ cho ${futurePeriods.join(', ')}` : '';
+                const nextText = futurePeriods.length ? ` cho ${futurePeriods.join(', ')}` : '';
                 lines.push(`Chưa dùng hết: ${fmtQty(afterStock, item.packUnit)}${nextText}`);
               } else if (isMarket && plannedQty > 0) {
                 lines.push(`Mua cân lẻ tại chợ vừa đủ dùng cho ${scopeWord}`);
@@ -1249,7 +1249,7 @@ function openItemSheet(itemId, isInStock = false) {
         <p class="micro-label" style="margin-bottom:8px">${base.store === 'market' ? 'Đơn giá chợ &amp; sử dụng' : 'Quy cách siêu thị &amp; sử dụng'}</p>
         <ul class="bullet-list">
           <li class="bullet-item"><span class="bullet-dot"></span><span>${base.store === 'market'
-            ? `Mua cân lẻ tự do theo lượng cần · Mốc tính: <strong>${escapeHtml(base.packLabel)}</strong> (${fmtVnd(base.packPrice)}), cả tuần <strong>${escapeHtml(base.week.qty)}</strong> (${fmtVnd(base.week.price)})`
+            ? `Đơn giá: <strong>${escapeHtml(base.packLabel)}</strong> (${fmtVnd(base.packPrice)}), cả tuần <strong>${escapeHtml(base.week.qty)}</strong> (${fmtVnd(base.week.price)})`
             : `Pack chuẩn: <strong>${escapeHtml(base.packLabel)}</strong> (${fmtVnd(base.packPrice)}/pack), cả tuần <strong>${escapeHtml(base.week.qty)}</strong> (${fmtVnd(base.week.price)})`
           }</span></li>
           ${displayLines.map((l) => `<li class="bullet-item"><span class="bullet-dot"></span><span>${escapeHtml(l)}</span></li>`).join('')}
@@ -1362,10 +1362,6 @@ function openEditQtySheet(scopedItem) {
         </label>
         <input id="edit-price-input" class="form-input tabular-nums" type="number" inputmode="numeric" step="500" min="0" value="${escapeHtml(initCustomPrice)}" placeholder="Để trống để tự tính theo giá kho" />
       </div>
-
-      <p style="font-size:12px;color:var(--app-muted);line-height:1.45">
-        Khi lưu số lượng &gt; 0, món sẽ tự đánh dấu <strong>Đã bỏ giỏ</strong> và tồn kho của các ngày / đợt tiếp theo sẽ tự cập nhật.
-      </p>
     </div>
   `;
 
@@ -1412,7 +1408,7 @@ function renderCatalogSheet() {
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
         <div>
           <h1 id="catalog-dialog-title" class="sheet-title">Kho thực phẩm &amp; Giá</h1>
-          <p style="font-size:12px;color:var(--app-muted);margin-top:2px">${totalCount} thực phẩm (${estimatedCount} giá ước lượng) · Sửa giá tự cập nhật giỏ</p>
+          <p style="font-size:12px;color:var(--app-muted);margin-top:2px">${totalCount} thực phẩm · ${estimatedCount} giá ước lượng</p>
         </div>
         ${overrideCount > 0 ? `<button id="btn-catalog-reset-all" type="button" class="filter-pill" style="height:32px;min-block-size:32px;font-size:11px;padding:0 10px;color:var(--tone-rose-ink)">Khôi phục (${overrideCount})</button>` : ''}
       </div>
@@ -1607,7 +1603,6 @@ function renderFilterSheet() {
     <div class="sheet-form-wrap" style="gap:16px">
       <div>
         <h1 id="filter-dialog-title" class="sheet-title">Lọc &amp; Chế độ đi chợ</h1>
-        <p class="sheet-subtitle" style="margin-top:2px">Hiện khớp <strong class="tabular-nums">${vm.filtered.length}</strong> món cần mua</p>
       </div>
 
       <div class="form-field">
@@ -1685,8 +1680,6 @@ function renderFilterSheet() {
       const nextVm = MealFacade.getShopViewModel();
       const applyEl = document.getElementById('btn-filter-apply');
       if (applyEl) applyEl.textContent = `Xem ${nextVm.filtered.length} món`;
-      const subEl = bodyEl.querySelector('.sheet-subtitle strong');
-      if (subEl) subEl.textContent = String(nextVm.filtered.length);
       render();
     });
   }
@@ -1756,7 +1749,6 @@ function renderToolsSheet() {
     <div class="sheet-form-wrap" style="gap:12px">
       <div>
         <h1 id="tools-dialog-title" class="sheet-title">Tiện ích &amp; Cài đặt</h1>
-        <p class="sheet-subtitle" style="margin-top:2px">Các công cụ nâng cao được gom gọn tại đây để màn hình luôn thoáng.</p>
       </div>
 
       <div class="tools-list">
@@ -1765,7 +1757,7 @@ function renderToolsSheet() {
             <span class="tools-icon tools-icon--amber">${icon('sliders')}</span>
             <span class="tools-text">
               <span class="tools-title">Mục tiêu Calo &amp; Đạm</span>
-              <span class="tools-sub tabular-nums">${activeTargets.kcal.toLocaleString('vi-VN')} kcal · ${fmtNum(activeTargets.p)}g Đạm (C/F tự cân bằng)</span>
+              <span class="tools-sub tabular-nums">${activeTargets.kcal.toLocaleString('vi-VN')} kcal · ${fmtNum(activeTargets.p)}g Đạm</span>
             </span>
           </span>
           <span class="tools-row-end">
@@ -1937,7 +1929,6 @@ function openMenuPickerSheet() {
     <div class="sheet-form-wrap" style="gap:14px">
       <div>
         <h1 id="menu-picker-title" class="sheet-title">Chọn bộ thực đơn</h1>
-        <p class="sheet-subtitle" style="margin-top:2px">4 bộ thực đơn Thuần Việt gom nguyên liệu thông minh — đổi bộ bất cứ lúc nào, tiến độ mỗi bộ được lưu riêng.</p>
       </div>
       <div class="menu-preset-list">
         ${presets.map((p) => {
@@ -2014,14 +2005,14 @@ function renderMacroLivePreview(rawKcal, rawP) {
   const constrainedHtml = preview.isConstrained ? `
     <div class="macro-notice-banner macro-notice-banner--amber" role="status">
       <span class="macro-notice-icon">${icon('bulb')}</span>
-      <span>Thực đơn 3 bữa hiện tại có biên độ khẩu phần thực tế <strong>0.35×–2.5×</strong> nên chưa chạm sát hoàn toàn mục tiêu. Hệ thống sẽ áp dụng mức gần nhất có thể.</span>
+      <span>Khẩu phần sẽ được điều chỉnh ở mức gần mục tiêu nhất có thể.</span>
     </div>
   ` : '';
 
   previewEl.innerHTML = `
     <div class="macro-preview-card">
       <div class="macro-preview-head">
-        <span class="micro-label" style="color:var(--app-accent-ink)">Phân bổ tự động (Carb &amp; Fat)</span>
+        <span class="micro-label" style="color:var(--app-accent-ink)">Phân bổ dinh dưỡng</span>
         <span class="badge ${preview.isDefault ? 'badge--neutral' : 'badge--emerald'} tabular-nums">${preview.isDefault ? 'Mặc định' : `${preview.kcal.toLocaleString('vi-VN')} kcal`}</span>
       </div>
 
@@ -2033,17 +2024,17 @@ function renderMacroLivePreview(rawKcal, rawP) {
 
       <div class="bento-grid-3">
         <div class="macro-preview-tile macro-preview-tile--amber">
-          <span class="micro-label" style="color:var(--tone-amber-ink)">Đạm ưu tiên</span>
+          <span class="micro-label" style="color:var(--tone-amber-ink)">Đạm</span>
           <strong class="tabular-nums">${preview.p}g</strong>
           <span class="macro-preview-pct tabular-nums">${preview.pPct}% kcal</span>
         </div>
         <div class="macro-preview-tile macro-preview-tile--sky">
-          <span class="micro-label" style="color:var(--tone-sky-ink)">Carb tự cân</span>
+          <span class="micro-label" style="color:var(--tone-sky-ink)">Carb</span>
           <strong class="tabular-nums">${preview.c}g</strong>
           <span class="macro-preview-pct tabular-nums">${preview.cPct}% kcal</span>
         </div>
         <div class="macro-preview-tile macro-preview-tile--rose">
-          <span class="micro-label" style="color:var(--tone-rose-ink)">Fat tự cân</span>
+          <span class="micro-label" style="color:var(--tone-rose-ink)">Fat</span>
           <strong class="tabular-nums">${preview.f}g</strong>
           <span class="macro-preview-pct tabular-nums">${preview.fPct}% kcal</span>
         </div>
@@ -2085,7 +2076,6 @@ function openMacroTargetSheet() {
     <div class="sheet-form-wrap" style="gap:14px">
       <div>
         <h1 id="macro-target-title" class="sheet-title">Mục tiêu Calo &amp; Đạm</h1>
-        <p class="sheet-subtitle" style="margin-top:2px">Chỉ cần nhập <strong>Tổng Calo</strong> và <strong>Đạm</strong>. App tự cân bằng <strong>Fat (~29%, sàn 20%)</strong> &amp; <strong>Carb</strong>, co giãn 4 thực đơn và đồng bộ danh sách Đi chợ.</p>
       </div>
 
       <div>
@@ -2112,7 +2102,7 @@ function openMacroTargetSheet() {
         </div>
 
         <div class="macro-input-card">
-          <label for="macro-p-input" class="micro-label">Đạm ưu tiên / ngày</label>
+          <label for="macro-p-input" class="micro-label">Đạm / ngày</label>
           <div class="macro-stepper-field">
             <button type="button" class="macro-step-btn" data-macro-step="p:-5" aria-label="Giảm 5g đạm">−</button>
             <input id="macro-p-input" type="number" inputmode="numeric" min="40" max="320" step="5" value="${initP}" />
@@ -2472,7 +2462,7 @@ function renderShopTab() {
     <button type="button" data-open-macro-target class="macro-target-chip stagger-in" style="--i:0" aria-label="Chỉnh mục tiêu Calo và Đạm">
       <span class="macro-target-chip-lead">
         ${icon('sliders')}
-        <span class="tabular-nums"><strong>${activeTargets.kcal.toLocaleString('vi-VN')} kcal</strong> · <strong>${fmtNum(activeTargets.p)}g Đạm</strong> <span class="macro-target-chip-muted">(C ${activeTargets.c}g · F ${activeTargets.f}g tự cân bằng)</span></span>
+        <span class="tabular-nums"><strong>${activeTargets.kcal.toLocaleString('vi-VN')} kcal</strong> · <strong>${fmtNum(activeTargets.p)}g Đạm</strong> <span class="macro-target-chip-muted">· C ${activeTargets.c}g · F ${activeTargets.f}g</span></span>
       </span>
       <span class="macro-target-chip-cta">Chỉnh</span>
     </button>
@@ -2757,7 +2747,7 @@ function buildMenuSummaryInner(day) {
     <div class="macro-notice-banner macro-notice-banner--amber" role="status">
       <span class="macro-notice-icon">${icon('bulb')}</span>
       <span class="tabular-nums">
-        Mục tiêu vượt biên độ khẩu phần tự nhiên (0.35×–2.5×) của thực đơn 3 bữa. TB tuần đạt gần nhất: <strong>${Math.round(avg.kcal).toLocaleString('vi-VN')} kcal · ${fmtNum(avg.p)}g P</strong>.
+        Khẩu phần đã điều chỉnh gần mục tiêu nhất (TB tuần: <strong>${Math.round(avg.kcal).toLocaleString('vi-VN')} kcal · ${fmtNum(avg.p)}g P</strong>).
       </span>
     </div>
   ` : '';
@@ -2797,7 +2787,7 @@ function buildMenuSummaryInner(day) {
           <span class="macro-mini-val tabular-nums">${fmtNum(tot.c)}g</span>
         </div>
         <div class="macro-mini-track"><div class="macro-mini-fill" style="width:${pctC}%;background:var(--tone-sky)"></div></div>
-        <span class="macro-mini-target tabular-nums">/${fmtNum(activeTargets.c)}g${activeTargets.isCustom ? ' · tự cân' : ''}</span>
+        <span class="macro-mini-target tabular-nums">/${fmtNum(activeTargets.c)}g</span>
       </div>
       <div class="macro-mini">
         <div class="macro-mini-top">
@@ -2805,7 +2795,7 @@ function buildMenuSummaryInner(day) {
           <span class="macro-mini-val tabular-nums">${fmtNum(tot.f)}g</span>
         </div>
         <div class="macro-mini-track"><div class="macro-mini-fill" style="width:${pctF}%;background:var(--tone-rose)"></div></div>
-        <span class="macro-mini-target tabular-nums">/${fmtNum(activeTargets.f)}g${activeTargets.isCustom ? ' · tự cân' : ''}</span>
+        <span class="macro-mini-target tabular-nums">/${fmtNum(activeTargets.f)}g</span>
       </div>
     </div>
 

@@ -91,11 +91,15 @@ def main():
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
     )
 
-    # 4. Copy production assets only (icons PNG + meal WebP + item WebP)
+    # 4. Copy production assets only (icons PNG + OG share JPG + meal WebP + item WebP)
     out_icons = os.path.join(OUT_DIR, "assets", "icons")
     os.makedirs(out_icons, exist_ok=True)
     for fn in ICON_FILES:
         shutil.copy2(os.path.join(ASSETS_DIR, "icons", fn), os.path.join(out_icons, fn))
+
+    og_src = os.path.join(ASSETS_DIR, "og-share.jpg")
+    if os.path.isfile(og_src):
+        shutil.copy2(og_src, os.path.join(OUT_DIR, "assets", "og-share.jpg"))
 
     out_images = os.path.join(OUT_DIR, "assets", "images")
     os.makedirs(out_images, exist_ok=True)
