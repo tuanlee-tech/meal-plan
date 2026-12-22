@@ -182,23 +182,8 @@ export async function findWorkspaceRowByUserId(db, userId) {
     .first();
 }
 
-export async function forkPersonalWorkspace(db, userId, template = SYSTEM_TEMPLATE) {
-  const workspaceId = generateId('ws');
-  const now = new Date().toISOString();
-  const initialState = sanitizeWorkspaceState(DEFAULT_WORKSPACE_STATE, {
-    menuIds: template.menuPlans.map((m) => m.id),
-    tripIds: template.shoppingTrips.map((t) => t.id),
-    storeIds: template.stores.map((s) => s.id),
-    dayIds: template.days.map((d) => d.id)
-  });
-
-  const statements = [
-    db
-      .prepare(
-        'INSERT INTO workspaces (id, user_id, template_version, state_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
-      )
-      .bind(workspaceId, userId, template.version, JSON.stringify(initialState), now, now)
-  ];
+export function buildWorkspaceSeedStatements(db, workspaceId, template = SYSTEM_TEMPLATE) {
+  const statements = [];
 
   statements.push(
     ...chunkedInsertStatements(
@@ -393,6 +378,28 @@ export async function forkPersonalWorkspace(db, userId, template = SYSTEM_TEMPLA
       prepRows
     )
   );
+
+  return statements;
+}
+
+export async function forkPersonalWorkspace(db, userId, template = SYSTEM_TEMPLATE) {
+  const workspaceId = generateId('ws');
+  const now = new Date().toISOString();
+  const initialState = sanitizeWorkspaceState(DEFAULT_WORKSPACE_STATE, {
+    menuIds: template.menuPlans.map((m) => m.id),
+    tripIds: template.shoppingTrips.map((t) => t.id),
+    storeIds: template.stores.map((s) => s.id),
+    dayIds: template.days.map((d) => d.id)
+  });
+
+  const statements = [
+    db
+      .prepare(
+        'INSERT INTO workspaces (id, user_id, template_version, state_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+      )
+      .bind(workspaceId, userId, template.version, JSON.stringify(initialState), now, now),
+    ...buildWorkspaceSeedStatements(db, workspaceId, template)
+  ];
 
   try {
     await db.batch(statements);

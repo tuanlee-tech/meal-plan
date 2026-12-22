@@ -44,6 +44,12 @@ import {
   updateWorkspaceTimerPreset
 } from './prep.mjs';
 import {
+  getWorkspaceTemplateDiff,
+  importFromSystemTemplate,
+  resetWorkspaceToTemplate,
+  restoreTemplateMenuPlan
+} from './template-sync.mjs';
+import {
   createWorkspaceStore,
   deleteWorkspaceShoppingTrip,
   deleteWorkspaceStore,
@@ -121,6 +127,7 @@ export async function handleApiRequest(request, env) {
   if (!db) {
     return errorResponse(500, 'DB_MISSING', 'Chưa cấu hình kết nối Cloudflare D1.');
   }
+  const activeTemplate = env?.SYSTEM_TEMPLATE || SYSTEM_TEMPLATE;
 
   const url = new URL(request.url);
   const pathname = url.pathname.replace(/\/+$/, '') || '/';
@@ -134,8 +141,8 @@ export async function handleApiRequest(request, env) {
     // Public System Template & shared read-only Nutrition Guide
     if (pathname === '/api/template' && method === 'GET') {
       return jsonResponse({
-        templateVersion: SYSTEM_TEMPLATE.version,
-        template: SYSTEM_TEMPLATE,
+        templateVersion: activeTemplate.version,
+        template: activeTemplate,
         nutritionGuide: NUTRITION_GUIDE
       });
     }
@@ -186,7 +193,7 @@ export async function handleApiRequest(request, env) {
         throw err;
       }
 
-      const workspaceId = await forkPersonalWorkspace(db, userId, SYSTEM_TEMPLATE);
+      const workspaceId = await forkPersonalWorkspace(db, userId, activeTemplate);
       const workspace = await loadPersonalWorkspace(db, workspaceId);
       const session = await createSession(db, userId);
 
@@ -265,6 +272,64 @@ export async function handleApiRequest(request, env) {
       const user = await getAuthenticatedUser(db, request);
       if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để lưu thay đổi.');
       return handleWorkspaceStateWrite(db, user, request, method);
+    }
+
+    // Selective System Template import, single-plan restore & full workspace reset
+    if (pathname === '/api/workspace/template-diff' && method === 'GET') {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để kiểm tra cập nhật mẫu.');
+      let wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) {
+        await forkPersonalWorkspace(db, user.id, activeTemplate);
+        wsRow = await findWorkspaceRowByUserId(db, user.id);
+      }
+      const diff = await getWorkspaceTemplateDiff(db, wsRow.id, activeTemplate);
+      return jsonResponse(diff);
+    }
+
+    if (pathname === '/api/workspace/template/import' && method === 'POST') {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để nhập dữ liệu mẫu.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+      const result = await importFromSystemTemplate(db, wsRow.id, parsed.data, activeTemplate);
+      if (!result.ok) return errorResponse(result.status, result.code, result.error);
+      return jsonResponse(result);
+    }
+
+    if (pathname === '/api/workspace/template/restore-menu-plan' && method === 'POST') {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để khôi phục bộ thực đơn.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+      const result = await restoreTemplateMenuPlan(db, wsRow.id, parsed.data, activeTemplate);
+      if (!result.ok) return errorResponse(result.status, result.code, result.error);
+      return jsonResponse(result);
+    }
+
+    if (pathname === '/api/workspace/reset' && method === 'POST') {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để đặt lại Personal Workspace.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+      const result = await resetWorkspaceToTemplate(db, wsRow.id, parsed.data, activeTemplate);
+      if (!result.ok) return errorResponse(result.status, result.code, result.error);
+      return jsonResponse(result);
     }
 
     // Ad-hoc Shopping Items CRUD (scoped strictly to authenticated user's Personal Workspace)

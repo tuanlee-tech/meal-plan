@@ -2231,6 +2231,237 @@ const createMealFacade = (() => {
       }
     };
 
+    /* --- Selective System Template Import & Workspace Restore --- */
+    const TemplateSync = {
+      getDiff(latestTemplate) {
+        if (!latestTemplate || typeof latestTemplate !== 'object') {
+          return { workspaceVersion: template.version, latestVersion: template.version, hasUpdate: false, newFoodItems: [], newMenuPlans: [], restorableMenuPlans: [] };
+        }
+        const existingFoodKeys = new Set();
+        for (const f of foodItems) {
+          if (f.sourceTemplateId) existingFoodKeys.add(f.sourceTemplateId);
+          existingFoodKeys.add(f.id);
+        }
+        const existingPlanKeys = new Set();
+        for (const m of menuPlans) {
+          if (m.sourceTemplateId) existingPlanKeys.add(m.sourceTemplateId);
+          existingPlanKeys.add(m.id);
+        }
+        const newFoodItems = (latestTemplate.foodItems || [])
+          .filter((f) => !existingFoodKeys.has(f.id))
+          .map((f) => ({ id: f.id, name: f.name, cat: f.cat, macroRole: f.macroRole, packLabel: f.packLabel, packPrice: f.packPrice, isPantry: Boolean(f.isPantry) }));
+        const newMenuPlans = (latestTemplate.menuPlans || [])
+          .filter((m) => !existingPlanKeys.has(m.id))
+          .map((m) => ({ id: m.id, name: m.name, fullName: m.fullName || m.name, subtitle: m.subtitle || '', tone: m.tone || 'emerald' }));
+        const restorableMenuPlans = (latestTemplate.menuPlans || []).map((m) => ({
+          id: m.id,
+          name: m.name,
+          fullName: m.fullName || m.name,
+          existsInWorkspace: existingPlanKeys.has(m.id)
+        }));
+        return {
+          workspaceVersion: template.version,
+          latestVersion: latestTemplate.version,
+          hasUpdate: template.version !== latestTemplate.version,
+          newFoodItems,
+          newMenuPlans,
+          restorableMenuPlans
+        };
+      },
+      importSelected(latestTemplate, { foodIds = [], menuPlanIds = [], acknowledgeVersion = true } = {}) {
+        if (!latestTemplate || typeof latestTemplate !== 'object') {
+          return { ok: false, code: 'INVALID_TEMPLATE', error: 'System Template không hợp lệ.' };
+        }
+        const templateFoodMap = new Map((latestTemplate.foodItems || []).map((f) => [f.id, f]));
+        const templatePlanMap = new Map((latestTemplate.menuPlans || []).map((m) => [m.id, m]));
+        const existingFoodIds = new Set(foodItems.map((f) => f.id));
+        const foodByTemplateKey = new Map();
+        for (const f of foodItems) {
+          if (f.sourceTemplateId) foodByTemplateKey.set(f.sourceTemplateId, f.id);
+          if (!foodByTemplateKey.has(f.id)) foodByTemplateKey.set(f.id, f.id);
+        }
+        const existingPlanIds = new Set(menuPlans.map((m) => m.id));
+        const existingPlanKeys = new Set();
+        for (const m of menuPlans) {
+          if (m.sourceTemplateId) existingPlanKeys.add(m.sourceTemplateId);
+          existingPlanKeys.add(m.id);
+        }
+        const validStoreIds = new Set(stores.map((s) => s.id));
+        const fallbackStoreId = stores[0]?.id || 'kfm';
+
+        const importedFoodIds = [];
+        const autoImportedDependencyFoodIds = [];
+        const importedMenuPlanIds = [];
+
+        const ensureFood = (tplFoodId, isDep = false) => {
+          if (foodByTemplateKey.has(tplFoodId)) return foodByTemplateKey.get(tplFoodId);
+          const tf = templateFoodMap.get(tplFoodId);
+          if (!tf) return null;
+          const newId = existingFoodIds.has(tf.id)
+            ? `food_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
+            : tf.id;
+          const store = tf.isPantry && tf.store === 'pantry'
+            ? 'pantry'
+            : (validStoreIds.has(tf.store) ? tf.store : fallbackStoreId);
+          foodItems.push({ ...JSON.parse(JSON.stringify(tf)), id: newId, shopId: newId, sourceTemplateId: tf.id, store });
+          existingFoodIds.add(newId);
+          foodByTemplateKey.set(tf.id, newId);
+          if (isDep) autoImportedDependencyFoodIds.push(newId);
+          else importedFoodIds.push(newId);
+          return newId;
+        };
+
+        for (const fId of [...new Set(foodIds)]) ensureFood(fId, false);
+
+        for (const pId of [...new Set(menuPlanIds)]) {
+          if (existingPlanKeys.has(pId)) continue;
+          const tp = templatePlanMap.get(pId);
+          if (!tp) continue;
+          for (const d of tp.mealPlan || []) {
+            for (const m of d.meals || []) {
+              for (const it of m.items || []) {
+                if (it.foodId) ensureFood(it.foodId, true);
+              }
+            }
+          }
+          const newPlanId = existingPlanIds.has(tp.id)
+            ? `plan_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
+            : tp.id;
+          const clone = JSON.parse(JSON.stringify(tp));
+          clone.id = newPlanId;
+          clone.sourceTemplateId = tp.id;
+          clone.mealPlan = (clone.mealPlan || []).map((d) => ({
+            ...d,
+            meals: (d.meals || []).map((m, mIdx) => {
+              const newMealId = `${newPlanId}__${d.id}__m${mIdx}`;
+              return {
+                ...m,
+                id: newMealId,
+                items: (m.items || []).map((it, eIdx) => ({
+                  ...it,
+                  id: `${newMealId}__e${eIdx}`,
+                  foodId: foodByTemplateKey.get(it.foodId) || it.foodId
+                }))
+              };
+            })
+          }));
+          menuPlans.push(clone);
+          existingPlanIds.add(newPlanId);
+          existingPlanKeys.add(tp.id);
+          importedMenuPlanIds.push(newPlanId);
+        }
+
+        if (acknowledgeVersion || importedFoodIds.length > 0 || importedMenuPlanIds.length > 0) {
+          template.version = latestTemplate.version;
+          if (workspaceMeta) workspaceMeta.templateVersion = latestTemplate.version;
+        }
+        template.foodItems = foodItems;
+        template.menuPlans = menuPlans;
+        Catalog.recomputeDerived();
+        Store.save();
+        return { ok: true, importedFoodIds, importedMenuPlanIds, autoImportedDependencyFoodIds, templateVersion: template.version };
+      },
+      restoreMenuPlan(latestTemplate, templateMenuPlanId, { targetPlanId = null } = {}) {
+        const tp = (latestTemplate?.menuPlans || []).find((m) => m.id === templateMenuPlanId);
+        if (!tp) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bộ thực đơn trong System Template.' };
+
+        const templateFoodMap = new Map((latestTemplate.foodItems || []).map((f) => [f.id, f]));
+        const existingFoodIds = new Set(foodItems.map((f) => f.id));
+        const foodByTemplateKey = new Map();
+        for (const f of foodItems) {
+          if (f.sourceTemplateId) foodByTemplateKey.set(f.sourceTemplateId, f.id);
+          if (!foodByTemplateKey.has(f.id)) foodByTemplateKey.set(f.id, f.id);
+        }
+        const validStoreIds = new Set(stores.map((s) => s.id));
+        const fallbackStoreId = stores[0]?.id || 'kfm';
+        const autoImportedDependencyFoodIds = [];
+
+        for (const d of tp.mealPlan || []) {
+          for (const m of d.meals || []) {
+            for (const it of m.items || []) {
+              if (!it.foodId || foodByTemplateKey.has(it.foodId)) continue;
+              const tf = templateFoodMap.get(it.foodId);
+              if (!tf) continue;
+              const newId = existingFoodIds.has(tf.id)
+                ? `food_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
+                : tf.id;
+              const store = tf.isPantry && tf.store === 'pantry'
+                ? 'pantry'
+                : (validStoreIds.has(tf.store) ? tf.store : fallbackStoreId);
+              foodItems.push({ ...JSON.parse(JSON.stringify(tf)), id: newId, shopId: newId, sourceTemplateId: tf.id, store });
+              existingFoodIds.add(newId);
+              foodByTemplateKey.set(tf.id, newId);
+              autoImportedDependencyFoodIds.push(newId);
+            }
+          }
+        }
+
+        const existingIdx = targetPlanId
+          ? menuPlans.findIndex((m) => m.id === targetPlanId)
+          : menuPlans.findIndex((m) => m.sourceTemplateId === tp.id || m.id === tp.id);
+        const restoredPlanId = existingIdx >= 0 ? menuPlans[existingIdx].id : tp.id;
+
+        const clone = JSON.parse(JSON.stringify(tp));
+        clone.id = restoredPlanId;
+        clone.sourceTemplateId = tp.id;
+        clone.mealPlan = (clone.mealPlan || []).map((d) => ({
+          ...d,
+          meals: (d.meals || []).map((m, mIdx) => {
+            const newMealId = `${restoredPlanId}__${d.id}__m${mIdx}`;
+            return {
+              ...m,
+              id: newMealId,
+              items: (m.items || []).map((it, eIdx) => ({
+                ...it,
+                id: `${newMealId}__e${eIdx}`,
+                foodId: foodByTemplateKey.get(it.foodId) || it.foodId
+              }))
+            };
+          })
+        }));
+
+        if (existingIdx >= 0) {
+          menuPlans[existingIdx] = clone;
+          if (state.checkedPrep && typeof state.checkedPrep === 'object') {
+            const nextCheckedPrep = {};
+            if (restoredPlanId === defaultMenuId) {
+              const otherPrefixes = menuPlans.filter((m) => m.id !== restoredPlanId).map((m) => `${m.id}__`);
+              for (const [k, v] of Object.entries(state.checkedPrep)) {
+                if (v && otherPrefixes.some((pfx) => k.startsWith(pfx))) nextCheckedPrep[k] = true;
+              }
+            } else {
+              const pfx = `${restoredPlanId}__`;
+              for (const [k, v] of Object.entries(state.checkedPrep)) {
+                if (v && !k.startsWith(pfx)) nextCheckedPrep[k] = true;
+              }
+            }
+            state.checkedPrep = nextCheckedPrep;
+          }
+        } else {
+          menuPlans.push(clone);
+        }
+        if (state.lastScaleUndo && state.lastScaleUndo.menuPlanId === restoredPlanId) {
+          state.lastScaleUndo = null;
+        }
+        template.foodItems = foodItems;
+        template.menuPlans = menuPlans;
+        Catalog.recomputeDerived();
+        Store.save();
+        return { ok: true, restoredMenuPlanId: restoredPlanId, autoImportedDependencyFoodIds };
+      },
+      resetToTemplate(latestTemplate) {
+        if (!latestTemplate || typeof latestTemplate !== 'object') {
+          return { ok: false, code: 'INVALID_TEMPLATE', error: 'System Template không hợp lệ.' };
+        }
+        bindTemplate(JSON.parse(JSON.stringify(latestTemplate)));
+        if (workspaceMeta) workspaceMeta.templateVersion = latestTemplate.version;
+        state = makeDefaultState();
+        effectivePresetCache.clear();
+        Store.save();
+        return { ok: true, reset: true, templateVersion: template.version };
+      }
+    };
+
     /* --- Public Facade API --- */
     return {
       getState: Store.get,
@@ -2658,6 +2889,10 @@ const createMealFacade = (() => {
       updateTimerPreset: TimerCrud.update,
       reorderTimerPresets: TimerCrud.reorder,
       deleteTimerPreset: TimerCrud.remove,
+      getTemplateDiff: TemplateSync.getDiff,
+      importFromSystemTemplate: TemplateSync.importSelected,
+      restoreTemplateMenuPlan: TemplateSync.restoreMenuPlan,
+      resetWorkspaceToTemplate: TemplateSync.resetToTemplate,
       setTab(nextTab) {
         if (VALID_TABS.has(nextTab)) Store.patch({ activeTab: nextTab });
       }

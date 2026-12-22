@@ -4542,6 +4542,47 @@ dialog.bottom-sheet[open]:where(:not([data-closing]))::backdrop {
   background: var(--app-surface);
 }
 
+/* System Template Update Notice & Sync Sheet */
+.tpl-update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--app-accent) 35%, transparent);
+  background: var(--app-accent-soft);
+  color: var(--app-text);
+}
+
+.tpl-check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--app-line);
+  background: var(--app-surface);
+  cursor: pointer;
+}
+
+.tpl-check-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--app-accent);
+  flex: none;
+}
+
+.tpl-danger-card {
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--tone-rose) 35%, transparent);
+  background: color-mix(in srgb, var(--tone-rose) 6%, var(--app-surface));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 </style>
 </head>
 <body>
@@ -4949,6 +4990,15 @@ dialog.bottom-sheet[open]:where(:not([data-closing]))::backdrop {
     <div id="timers-dialog-body" class="sheet-scroll"></div>
     <div class="sheet-footer">
       <button id="btn-timers-close" type="button" class="app-btn-primary" autofocus>Đóng</button>
+    </div>
+  </dialog>
+
+  <!-- Native <dialog> Bottom Sheet 21: System Template Import & Workspace Restore -->
+  <dialog id="template-sync-dialog" class="bottom-sheet bottom-sheet--tall" closedby="any" aria-labelledby="template-sync-title">
+    <div class="sheet-grabber" aria-hidden="true"><span class="sheet-grabber-bar"></span></div>
+    <div id="template-sync-body" class="sheet-scroll"></div>
+    <div class="sheet-footer">
+      <button id="btn-template-sync-close" type="button" class="app-btn-secondary" autofocus>Đóng</button>
     </div>
   </dialog>
 
@@ -9388,6 +9438,237 @@ const createMealFacade = (() => {
       }
     };
 
+    /* --- Selective System Template Import & Workspace Restore --- */
+    const TemplateSync = {
+      getDiff(latestTemplate) {
+        if (!latestTemplate || typeof latestTemplate !== 'object') {
+          return { workspaceVersion: template.version, latestVersion: template.version, hasUpdate: false, newFoodItems: [], newMenuPlans: [], restorableMenuPlans: [] };
+        }
+        const existingFoodKeys = new Set();
+        for (const f of foodItems) {
+          if (f.sourceTemplateId) existingFoodKeys.add(f.sourceTemplateId);
+          existingFoodKeys.add(f.id);
+        }
+        const existingPlanKeys = new Set();
+        for (const m of menuPlans) {
+          if (m.sourceTemplateId) existingPlanKeys.add(m.sourceTemplateId);
+          existingPlanKeys.add(m.id);
+        }
+        const newFoodItems = (latestTemplate.foodItems || [])
+          .filter((f) => !existingFoodKeys.has(f.id))
+          .map((f) => ({ id: f.id, name: f.name, cat: f.cat, macroRole: f.macroRole, packLabel: f.packLabel, packPrice: f.packPrice, isPantry: Boolean(f.isPantry) }));
+        const newMenuPlans = (latestTemplate.menuPlans || [])
+          .filter((m) => !existingPlanKeys.has(m.id))
+          .map((m) => ({ id: m.id, name: m.name, fullName: m.fullName || m.name, subtitle: m.subtitle || '', tone: m.tone || 'emerald' }));
+        const restorableMenuPlans = (latestTemplate.menuPlans || []).map((m) => ({
+          id: m.id,
+          name: m.name,
+          fullName: m.fullName || m.name,
+          existsInWorkspace: existingPlanKeys.has(m.id)
+        }));
+        return {
+          workspaceVersion: template.version,
+          latestVersion: latestTemplate.version,
+          hasUpdate: template.version !== latestTemplate.version,
+          newFoodItems,
+          newMenuPlans,
+          restorableMenuPlans
+        };
+      },
+      importSelected(latestTemplate, { foodIds = [], menuPlanIds = [], acknowledgeVersion = true } = {}) {
+        if (!latestTemplate || typeof latestTemplate !== 'object') {
+          return { ok: false, code: 'INVALID_TEMPLATE', error: 'System Template không hợp lệ.' };
+        }
+        const templateFoodMap = new Map((latestTemplate.foodItems || []).map((f) => [f.id, f]));
+        const templatePlanMap = new Map((latestTemplate.menuPlans || []).map((m) => [m.id, m]));
+        const existingFoodIds = new Set(foodItems.map((f) => f.id));
+        const foodByTemplateKey = new Map();
+        for (const f of foodItems) {
+          if (f.sourceTemplateId) foodByTemplateKey.set(f.sourceTemplateId, f.id);
+          if (!foodByTemplateKey.has(f.id)) foodByTemplateKey.set(f.id, f.id);
+        }
+        const existingPlanIds = new Set(menuPlans.map((m) => m.id));
+        const existingPlanKeys = new Set();
+        for (const m of menuPlans) {
+          if (m.sourceTemplateId) existingPlanKeys.add(m.sourceTemplateId);
+          existingPlanKeys.add(m.id);
+        }
+        const validStoreIds = new Set(stores.map((s) => s.id));
+        const fallbackStoreId = stores[0]?.id || 'kfm';
+
+        const importedFoodIds = [];
+        const autoImportedDependencyFoodIds = [];
+        const importedMenuPlanIds = [];
+
+        const ensureFood = (tplFoodId, isDep = false) => {
+          if (foodByTemplateKey.has(tplFoodId)) return foodByTemplateKey.get(tplFoodId);
+          const tf = templateFoodMap.get(tplFoodId);
+          if (!tf) return null;
+          const newId = existingFoodIds.has(tf.id)
+            ? `food_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
+            : tf.id;
+          const store = tf.isPantry && tf.store === 'pantry'
+            ? 'pantry'
+            : (validStoreIds.has(tf.store) ? tf.store : fallbackStoreId);
+          foodItems.push({ ...JSON.parse(JSON.stringify(tf)), id: newId, shopId: newId, sourceTemplateId: tf.id, store });
+          existingFoodIds.add(newId);
+          foodByTemplateKey.set(tf.id, newId);
+          if (isDep) autoImportedDependencyFoodIds.push(newId);
+          else importedFoodIds.push(newId);
+          return newId;
+        };
+
+        for (const fId of [...new Set(foodIds)]) ensureFood(fId, false);
+
+        for (const pId of [...new Set(menuPlanIds)]) {
+          if (existingPlanKeys.has(pId)) continue;
+          const tp = templatePlanMap.get(pId);
+          if (!tp) continue;
+          for (const d of tp.mealPlan || []) {
+            for (const m of d.meals || []) {
+              for (const it of m.items || []) {
+                if (it.foodId) ensureFood(it.foodId, true);
+              }
+            }
+          }
+          const newPlanId = existingPlanIds.has(tp.id)
+            ? `plan_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
+            : tp.id;
+          const clone = JSON.parse(JSON.stringify(tp));
+          clone.id = newPlanId;
+          clone.sourceTemplateId = tp.id;
+          clone.mealPlan = (clone.mealPlan || []).map((d) => ({
+            ...d,
+            meals: (d.meals || []).map((m, mIdx) => {
+              const newMealId = `${newPlanId}__${d.id}__m${mIdx}`;
+              return {
+                ...m,
+                id: newMealId,
+                items: (m.items || []).map((it, eIdx) => ({
+                  ...it,
+                  id: `${newMealId}__e${eIdx}`,
+                  foodId: foodByTemplateKey.get(it.foodId) || it.foodId
+                }))
+              };
+            })
+          }));
+          menuPlans.push(clone);
+          existingPlanIds.add(newPlanId);
+          existingPlanKeys.add(tp.id);
+          importedMenuPlanIds.push(newPlanId);
+        }
+
+        if (acknowledgeVersion || importedFoodIds.length > 0 || importedMenuPlanIds.length > 0) {
+          template.version = latestTemplate.version;
+          if (workspaceMeta) workspaceMeta.templateVersion = latestTemplate.version;
+        }
+        template.foodItems = foodItems;
+        template.menuPlans = menuPlans;
+        Catalog.recomputeDerived();
+        Store.save();
+        return { ok: true, importedFoodIds, importedMenuPlanIds, autoImportedDependencyFoodIds, templateVersion: template.version };
+      },
+      restoreMenuPlan(latestTemplate, templateMenuPlanId, { targetPlanId = null } = {}) {
+        const tp = (latestTemplate?.menuPlans || []).find((m) => m.id === templateMenuPlanId);
+        if (!tp) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bộ thực đơn trong System Template.' };
+
+        const templateFoodMap = new Map((latestTemplate.foodItems || []).map((f) => [f.id, f]));
+        const existingFoodIds = new Set(foodItems.map((f) => f.id));
+        const foodByTemplateKey = new Map();
+        for (const f of foodItems) {
+          if (f.sourceTemplateId) foodByTemplateKey.set(f.sourceTemplateId, f.id);
+          if (!foodByTemplateKey.has(f.id)) foodByTemplateKey.set(f.id, f.id);
+        }
+        const validStoreIds = new Set(stores.map((s) => s.id));
+        const fallbackStoreId = stores[0]?.id || 'kfm';
+        const autoImportedDependencyFoodIds = [];
+
+        for (const d of tp.mealPlan || []) {
+          for (const m of d.meals || []) {
+            for (const it of m.items || []) {
+              if (!it.foodId || foodByTemplateKey.has(it.foodId)) continue;
+              const tf = templateFoodMap.get(it.foodId);
+              if (!tf) continue;
+              const newId = existingFoodIds.has(tf.id)
+                ? `food_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
+                : tf.id;
+              const store = tf.isPantry && tf.store === 'pantry'
+                ? 'pantry'
+                : (validStoreIds.has(tf.store) ? tf.store : fallbackStoreId);
+              foodItems.push({ ...JSON.parse(JSON.stringify(tf)), id: newId, shopId: newId, sourceTemplateId: tf.id, store });
+              existingFoodIds.add(newId);
+              foodByTemplateKey.set(tf.id, newId);
+              autoImportedDependencyFoodIds.push(newId);
+            }
+          }
+        }
+
+        const existingIdx = targetPlanId
+          ? menuPlans.findIndex((m) => m.id === targetPlanId)
+          : menuPlans.findIndex((m) => m.sourceTemplateId === tp.id || m.id === tp.id);
+        const restoredPlanId = existingIdx >= 0 ? menuPlans[existingIdx].id : tp.id;
+
+        const clone = JSON.parse(JSON.stringify(tp));
+        clone.id = restoredPlanId;
+        clone.sourceTemplateId = tp.id;
+        clone.mealPlan = (clone.mealPlan || []).map((d) => ({
+          ...d,
+          meals: (d.meals || []).map((m, mIdx) => {
+            const newMealId = `${restoredPlanId}__${d.id}__m${mIdx}`;
+            return {
+              ...m,
+              id: newMealId,
+              items: (m.items || []).map((it, eIdx) => ({
+                ...it,
+                id: `${newMealId}__e${eIdx}`,
+                foodId: foodByTemplateKey.get(it.foodId) || it.foodId
+              }))
+            };
+          })
+        }));
+
+        if (existingIdx >= 0) {
+          menuPlans[existingIdx] = clone;
+          if (state.checkedPrep && typeof state.checkedPrep === 'object') {
+            const nextCheckedPrep = {};
+            if (restoredPlanId === defaultMenuId) {
+              const otherPrefixes = menuPlans.filter((m) => m.id !== restoredPlanId).map((m) => `${m.id}__`);
+              for (const [k, v] of Object.entries(state.checkedPrep)) {
+                if (v && otherPrefixes.some((pfx) => k.startsWith(pfx))) nextCheckedPrep[k] = true;
+              }
+            } else {
+              const pfx = `${restoredPlanId}__`;
+              for (const [k, v] of Object.entries(state.checkedPrep)) {
+                if (v && !k.startsWith(pfx)) nextCheckedPrep[k] = true;
+              }
+            }
+            state.checkedPrep = nextCheckedPrep;
+          }
+        } else {
+          menuPlans.push(clone);
+        }
+        if (state.lastScaleUndo && state.lastScaleUndo.menuPlanId === restoredPlanId) {
+          state.lastScaleUndo = null;
+        }
+        template.foodItems = foodItems;
+        template.menuPlans = menuPlans;
+        Catalog.recomputeDerived();
+        Store.save();
+        return { ok: true, restoredMenuPlanId: restoredPlanId, autoImportedDependencyFoodIds };
+      },
+      resetToTemplate(latestTemplate) {
+        if (!latestTemplate || typeof latestTemplate !== 'object') {
+          return { ok: false, code: 'INVALID_TEMPLATE', error: 'System Template không hợp lệ.' };
+        }
+        bindTemplate(JSON.parse(JSON.stringify(latestTemplate)));
+        if (workspaceMeta) workspaceMeta.templateVersion = latestTemplate.version;
+        state = makeDefaultState();
+        effectivePresetCache.clear();
+        Store.save();
+        return { ok: true, reset: true, templateVersion: template.version };
+      }
+    };
+
     /* --- Public Facade API --- */
     return {
       getState: Store.get,
@@ -9815,6 +10096,10 @@ const createMealFacade = (() => {
       updateTimerPreset: TimerCrud.update,
       reorderTimerPresets: TimerCrud.reorder,
       deleteTimerPreset: TimerCrud.remove,
+      getTemplateDiff: TemplateSync.getDiff,
+      importFromSystemTemplate: TemplateSync.importSelected,
+      restoreTemplateMenuPlan: TemplateSync.restoreMenuPlan,
+      resetWorkspaceToTemplate: TemplateSync.resetToTemplate,
       setTab(nextTab) {
         if (VALID_TABS.has(nextTab)) Store.patch({ activeTab: nextTab });
       }
@@ -10002,6 +10287,7 @@ function hydrateAuthenticatedWorkspace(user, workspace, isNew = false) {
   cloudState.syncStatus = navigator.onLine === false ? 'offline' : 'synced';
   persistCloudCache();
   if (typeof reconcileTimerState === 'function') reconcileTimerState();
+  if (typeof refreshTemplateDiffQuietly === 'function') refreshTemplateDiffQuietly();
   if (isNew) {
     showToast(`Đã tạo Personal Workspace riêng (mẫu v${workspace.templateVersion})`);
   }
@@ -11755,6 +12041,20 @@ function renderToolsSheet() {
           </span>
         </button>
 
+        <button id="btn-tools-template-sync" type="button" class="tools-row">
+          <span class="tools-row-lead">
+            <span class="tools-icon tools-icon--emerald">${icon('layers')}</span>
+            <span class="tools-text">
+              <span class="tools-title">Cập nhật &amp; Khôi phục mẫu</span>
+              <span class="tools-sub">${escapeHtml(templateSyncState.diff?.hasUpdate ? `Có bản mẫu v${templateSyncState.diff.latestVersion}` : `Đang dùng mẫu v${MealFacade.getTemplateVersion()}`)}</span>
+            </span>
+          </span>
+          <span class="tools-row-end">
+            ${templateSyncState.diff?.hasUpdate ? '<span class="badge badge--emerald">Mới</span>' : ''}
+            ${icon('chevron-right')}
+          </span>
+        </button>
+
         <button id="btn-tools-theme" type="button" class="tools-row">
           <span class="tools-row-lead">
             <span class="tools-icon">${icon(dark ? 'moon' : 'sun')}</span>
@@ -11818,6 +12118,10 @@ function renderToolsSheet() {
   document.getElementById('btn-tools-trips')?.addEventListener('click', async () => {
     await closeTopLayer(toolsDialog);
     openTripsSheet();
+  });
+  document.getElementById('btn-tools-template-sync')?.addEventListener('click', async () => {
+    await closeTopLayer(toolsDialog);
+    openTemplateSyncSheet();
   });
   document.getElementById('btn-tools-theme')?.addEventListener('click', () => {
     const nextDark = MealFacade.toggleTheme();
@@ -13749,6 +14053,366 @@ async function saveAdhocEditorSheet() {
 }
 
 /* ==========================================================================
+   Bottom Sheet 21: Selective System Template Import & Workspace Restore (#9)
+   ========================================================================== */
+const templateSyncState = {
+  diff: null,
+  dismissedNotice: false,
+  selectedFoodIds: new Set(),
+  selectedPlanIds: new Set(),
+  restoreTargetId: '',
+  confirmingRestore: false,
+  confirmingReset: false,
+  resetInputText: '',
+  error: '',
+  busy: false
+};
+
+let templateDiffFetchInFlight = false;
+
+async function refreshTemplateDiffQuietly() {
+  if (!cloudState.enabled || MealFacade.getMode() !== 'authenticated' || !navigator.onLine) {
+    templateSyncState.diff = MealFacade.getTemplateDiff(SYSTEM_TEMPLATE);
+    return;
+  }
+  if (templateDiffFetchInFlight) return;
+  templateDiffFetchInFlight = true;
+  try {
+    const res = await apiRequest('/api/workspace/template-diff');
+    if (res.ok && res.data) {
+      templateSyncState.diff = res.data;
+      if (res.data.hasUpdate && !templateSyncState.dismissedNotice && MealFacade.getState().activeTab === 'shop') {
+        render();
+      }
+    }
+  } catch (e) {
+    // Non-intrusive: ignore network failures
+  } finally {
+    templateDiffFetchInFlight = false;
+  }
+}
+
+function renderTemplateSyncSheet() {
+  const bodyEl = document.getElementById('template-sync-body');
+  if (!bodyEl) return;
+
+  const diff = templateSyncState.diff || MealFacade.getTemplateDiff(SYSTEM_TEMPLATE);
+  const newFoods = diff.newFoodItems || [];
+  const newPlans = diff.newMenuPlans || [];
+  const restorable = diff.restorableMenuPlans || [];
+  if (!templateSyncState.restoreTargetId && restorable.length > 0) {
+    templateSyncState.restoreTargetId = restorable[0].id;
+  }
+
+  const errorHtml = templateSyncState.error ? `
+    <div class="auth-reason-card auth-reason-card--error" role="alert">
+      ${icon('shield')}
+      <span>${escapeHtml(templateSyncState.error)}</span>
+    </div>
+  ` : '';
+
+  const hasNewContent = newFoods.length > 0 || newPlans.length > 0;
+  const importSection = `
+    <div class="bento-card" style="padding:12px;display:flex;flex-direction:column;gap:10px;box-shadow:none">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <div style="font-size:14px;font-weight:700">Nhập chọn lọc từ System Template</div>
+        <span class="badge ${diff.hasUpdate ? 'badge--emerald' : 'badge--neutral'} tabular-nums">v${escapeHtml(diff.workspaceVersion)} → v${escapeHtml(diff.latestVersion)}</span>
+      </div>
+      <p style="font-size:12px;color:var(--app-muted);line-height:1.45">Chỉ thêm các mục bạn chọn. Mọi chỉnh sửa thực phẩm, thực đơn và món mua thêm hiện có đều được giữ nguyên.</p>
+      ${hasNewContent ? `
+        ${newPlans.length > 0 ? `
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <span class="micro-label">Bộ thực đơn mới (${newPlans.length})</span>
+            ${newPlans.map((m) => `
+              <label class="tpl-check-row">
+                <input type="checkbox" data-tpl-plan="${escapeHtml(m.id)}" ${templateSyncState.selectedPlanIds.has(m.id) ? 'checked' : ''} ${templateSyncState.busy ? 'disabled' : ''} />
+                <span style="min-inline-size:0;flex:1">
+                  <strong style="font-size:13px;display:block">${escapeHtml(m.name)}</strong>
+                  <span style="font-size:11px;color:var(--app-muted)">${escapeHtml(m.subtitle || m.fullName)}</span>
+                </span>
+              </label>
+            `).join('')}
+          </div>
+        ` : ''}
+        ${newFoods.length > 0 ? `
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <span class="micro-label">Thực phẩm mới (${newFoods.length})</span>
+            ${newFoods.map((f) => `
+              <label class="tpl-check-row">
+                <input type="checkbox" data-tpl-food="${escapeHtml(f.id)}" ${templateSyncState.selectedFoodIds.has(f.id) ? 'checked' : ''} ${templateSyncState.busy ? 'disabled' : ''} />
+                <span style="min-inline-size:0;flex:1">
+                  <strong style="font-size:13px;display:block">${escapeHtml(f.name)}</strong>
+                  <span style="font-size:11px;color:var(--app-muted)">${escapeHtml(f.cat)} · ${escapeHtml(f.packLabel)} (${fmtVnd(f.packPrice)})</span>
+                </span>
+              </label>
+            `).join('')}
+          </div>
+        ` : ''}
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button id="btn-tpl-import" type="button" class="app-btn-accent" style="height:42px;font-size:13px;flex:1" ${templateSyncState.busy ? 'disabled' : ''}>
+            Nhập mục đã chọn
+          </button>
+          ${diff.hasUpdate ? `
+            <button id="btn-tpl-ack" type="button" class="app-btn-secondary" style="height:42px;font-size:13px" ${templateSyncState.busy ? 'disabled' : ''}>
+              Bỏ qua bản này
+            </button>
+          ` : ''}
+        </div>
+      ` : `
+        <p style="font-size:13px;color:var(--app-accent-ink);font-weight:600">Personal Workspace đã có đủ nội dung của System Template v${escapeHtml(diff.latestVersion)}.</p>
+        ${diff.hasUpdate ? `
+          <button id="btn-tpl-ack" type="button" class="app-btn-secondary" style="height:40px;font-size:13px" ${templateSyncState.busy ? 'disabled' : ''}>
+            Đánh dấu đã cập nhật lên v${escapeHtml(diff.latestVersion)}
+          </button>
+        ` : ''}
+      `}
+    </div>
+  `;
+
+  const restoreSection = restorable.length > 0 ? `
+    <div class="bento-card" style="padding:12px;display:flex;flex-direction:column;gap:10px;box-shadow:none">
+      <div style="font-size:14px;font-weight:700">Khôi phục một bộ thực đơn mẫu</div>
+      <p style="font-size:12px;color:var(--app-muted);line-height:1.45">Chỉ thay thế bữa ăn và bước sơ chế của bộ thực đơn được chọn. Các bộ thực đơn khác vẫn giữ nguyên.</p>
+      <div class="form-field">
+        <label class="form-label" for="tpl-restore-select">Chọn bộ thực đơn mẫu</label>
+        <select id="tpl-restore-select" class="form-select" ${templateSyncState.busy ? 'disabled' : ''}>
+          ${restorable.map((m) => `<option value="${escapeHtml(m.id)}" ${templateSyncState.restoreTargetId === m.id ? 'selected' : ''}>${escapeHtml(m.name)}${m.existsInWorkspace ? '' : ' (đã xóa — thêm lại)'}</option>`).join('')}
+        </select>
+      </div>
+      ${templateSyncState.confirmingRestore ? `
+        <div class="tpl-danger-card" role="alert">
+          <p style="font-size:12px;font-weight:600;color:var(--tone-rose-ink)">Xác nhận khôi phục bộ thực đơn này về bản mẫu gốc? Mọi tùy chỉnh bữa ăn &amp; sơ chế của bộ này sẽ bị ghi đè.</p>
+          <div style="display:flex;gap:8px">
+            <button id="btn-tpl-restore-confirm" type="button" class="app-btn-primary" style="height:40px;font-size:13px;background:var(--tone-rose);color:#fff;flex:1" ${templateSyncState.busy ? 'disabled' : ''}>Xác nhận khôi phục</button>
+            <button id="btn-tpl-restore-cancel" type="button" class="app-btn-secondary" style="height:40px;font-size:13px" ${templateSyncState.busy ? 'disabled' : ''}>Hủy</button>
+          </div>
+        </div>
+      ` : `
+        <button id="btn-tpl-restore-start" type="button" class="app-btn-secondary" style="height:40px;font-size:13px" ${templateSyncState.busy ? 'disabled' : ''}>
+          Khôi phục bộ thực đơn này
+        </button>
+      `}
+    </div>
+  ` : '';
+
+  const resetSection = `
+    <div class="tpl-danger-card">
+      <div>
+        <div style="font-size:14px;font-weight:700;color:var(--tone-rose-ink)">Đặt lại toàn bộ Personal Workspace</div>
+        <p style="font-size:12px;color:var(--app-muted);margin-top:3px;line-height:1.45">Xóa mọi thực phẩm tự tạo, thực đơn chỉnh sửa, món mua thêm và đưa toàn bộ về System Template v${escapeHtml(diff.latestVersion)}.</p>
+      </div>
+      ${templateSyncState.confirmingReset ? `
+        <div class="form-field">
+          <label class="form-label" for="tpl-reset-confirm-input">Nhập <strong>RESET</strong> để xác nhận:</label>
+          <input id="tpl-reset-confirm-input" type="text" class="form-input" placeholder="RESET" value="${escapeHtml(templateSyncState.resetInputText)}" autocomplete="off" />
+        </div>
+        <div style="display:flex;gap:8px">
+          <button id="btn-tpl-reset-confirm" type="button" class="app-btn-primary" style="height:40px;font-size:13px;background:var(--tone-rose);color:#fff;flex:1" ${templateSyncState.busy ? 'disabled' : ''}>Đặt lại ngay</button>
+          <button id="btn-tpl-reset-cancel" type="button" class="app-btn-secondary" style="height:40px;font-size:13px" ${templateSyncState.busy ? 'disabled' : ''}>Hủy</button>
+        </div>
+      ` : `
+        <button id="btn-tpl-reset-start" type="button" class="app-btn-secondary" style="height:40px;font-size:13px;color:var(--tone-rose-ink);border-color:color-mix(in srgb, var(--tone-rose) 35%, transparent)" ${templateSyncState.busy ? 'disabled' : ''}>
+          Đặt lại về System Template…
+        </button>
+      `}
+    </div>
+  `;
+
+  bodyEl.innerHTML = `
+    <div class="sheet-form-wrap" style="gap:12px">
+      <div>
+        <h1 id="template-sync-title" class="sheet-title">Cập nhật &amp; Khôi phục mẫu</h1>
+        <p style="font-size:12px;color:var(--app-muted);margin-top:2px">Quản lý phiên bản System Template cho Personal Workspace của bạn.</p>
+      </div>
+      ${errorHtml}
+      ${importSection}
+      ${restoreSection}
+      ${resetSection}
+    </div>
+  `;
+
+  bodyEl.querySelectorAll('[data-tpl-plan]').forEach((el) => {
+    el.addEventListener('change', () => {
+      if (el.checked) templateSyncState.selectedPlanIds.add(el.dataset.tplPlan);
+      else templateSyncState.selectedPlanIds.delete(el.dataset.tplPlan);
+    });
+  });
+  bodyEl.querySelectorAll('[data-tpl-food]').forEach((el) => {
+    el.addEventListener('change', () => {
+      if (el.checked) templateSyncState.selectedFoodIds.add(el.dataset.tplFood);
+      else templateSyncState.selectedFoodIds.delete(el.dataset.tplFood);
+    });
+  });
+
+  const runImport = async (ackOnly = false) => {
+    const dlg = document.getElementById('template-sync-dialog');
+    if (!(await ensureCanEditWorkspace(dlg, 'nhập dữ liệu từ System Template'))) return;
+    const foodIds = ackOnly ? [] : [...templateSyncState.selectedFoodIds];
+    const menuPlanIds = ackOnly ? [] : [...templateSyncState.selectedPlanIds];
+    if (!ackOnly && foodIds.length === 0 && menuPlanIds.length === 0) {
+      templateSyncState.error = 'Hãy chọn ít nhất 1 thực đơn hoặc thực phẩm để nhập.';
+      renderTemplateSyncSheet();
+      return;
+    }
+    templateSyncState.busy = true;
+    templateSyncState.error = '';
+    renderTemplateSyncSheet();
+
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const res = await applyCloudWorkspaceMutation(
+        '/api/workspace/template/import',
+        { method: 'POST', body: JSON.stringify({ foodIds, menuPlanIds, acknowledgeVersion: true }) },
+        ['template-sync-dialog']
+      );
+      templateSyncState.busy = false;
+      if (res.handled) return;
+      if (!res.ok) {
+        templateSyncState.error = res.data?.error || 'Không thể nhập dữ liệu mẫu.';
+        renderTemplateSyncSheet();
+        return;
+      }
+    } else {
+      const res = MealFacade.importFromSystemTemplate(SYSTEM_TEMPLATE, { foodIds, menuPlanIds, acknowledgeVersion: true });
+      templateSyncState.busy = false;
+      if (!res.ok) {
+        templateSyncState.error = res.error || 'Không thể nhập dữ liệu mẫu.';
+        renderTemplateSyncSheet();
+        return;
+      }
+    }
+    templateSyncState.selectedFoodIds.clear();
+    templateSyncState.selectedPlanIds.clear();
+    templateSyncState.dismissedNotice = true;
+    await refreshTemplateDiffQuietly();
+    renderTemplateSyncSheet();
+    render();
+    showToast(ackOnly ? 'Đã đánh dấu đã cập nhật bản mẫu' : 'Đã nhập chọn lọc từ System Template');
+  };
+
+  document.getElementById('btn-tpl-import')?.addEventListener('click', () => runImport(false));
+  document.getElementById('btn-tpl-ack')?.addEventListener('click', () => runImport(true));
+
+  document.getElementById('tpl-restore-select')?.addEventListener('change', (e) => {
+    templateSyncState.restoreTargetId = e.target.value;
+    templateSyncState.confirmingRestore = false;
+    renderTemplateSyncSheet();
+  });
+  document.getElementById('btn-tpl-restore-start')?.addEventListener('click', () => {
+    templateSyncState.confirmingRestore = true;
+    renderTemplateSyncSheet();
+  });
+  document.getElementById('btn-tpl-restore-cancel')?.addEventListener('click', () => {
+    templateSyncState.confirmingRestore = false;
+    renderTemplateSyncSheet();
+  });
+  document.getElementById('btn-tpl-restore-confirm')?.addEventListener('click', async () => {
+    const dlg = document.getElementById('template-sync-dialog');
+    if (!(await ensureCanEditWorkspace(dlg, 'khôi phục bộ thực đơn mẫu'))) return;
+    templateSyncState.busy = true;
+    templateSyncState.error = '';
+    renderTemplateSyncSheet();
+
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const res = await applyCloudWorkspaceMutation(
+        '/api/workspace/template/restore-menu-plan',
+        { method: 'POST', body: JSON.stringify({ templateMenuPlanId: templateSyncState.restoreTargetId, confirm: true }) },
+        ['template-sync-dialog']
+      );
+      templateSyncState.busy = false;
+      if (res.handled) return;
+      if (!res.ok) {
+        templateSyncState.error = res.data?.error || 'Không thể khôi phục bộ thực đơn.';
+        renderTemplateSyncSheet();
+        return;
+      }
+    } else {
+      const res = MealFacade.restoreTemplateMenuPlan(SYSTEM_TEMPLATE, templateSyncState.restoreTargetId);
+      templateSyncState.busy = false;
+      if (!res.ok) {
+        templateSyncState.error = res.error || 'Không thể khôi phục bộ thực đơn.';
+        renderTemplateSyncSheet();
+        return;
+      }
+    }
+    templateSyncState.confirmingRestore = false;
+    await refreshTemplateDiffQuietly();
+    renderTemplateSyncSheet();
+    render();
+    showToast('Đã khôi phục bộ thực đơn mẫu');
+  });
+
+  document.getElementById('btn-tpl-reset-start')?.addEventListener('click', () => {
+    templateSyncState.confirmingReset = true;
+    templateSyncState.resetInputText = '';
+    renderTemplateSyncSheet();
+  });
+  document.getElementById('btn-tpl-reset-cancel')?.addEventListener('click', () => {
+    templateSyncState.confirmingReset = false;
+    templateSyncState.resetInputText = '';
+    renderTemplateSyncSheet();
+  });
+  document.getElementById('tpl-reset-confirm-input')?.addEventListener('input', (e) => {
+    templateSyncState.resetInputText = e.target.value;
+  });
+  document.getElementById('btn-tpl-reset-confirm')?.addEventListener('click', async () => {
+    const dlg = document.getElementById('template-sync-dialog');
+    if (!(await ensureCanEditWorkspace(dlg, 'đặt lại Personal Workspace'))) return;
+    const text = (document.getElementById('tpl-reset-confirm-input')?.value || '').trim().toUpperCase();
+    if (text !== 'RESET') {
+      templateSyncState.error = 'Vui lòng nhập chính xác chữ RESET để xác nhận.';
+      renderTemplateSyncSheet();
+      return;
+    }
+    templateSyncState.busy = true;
+    templateSyncState.error = '';
+    renderTemplateSyncSheet();
+
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const res = await applyCloudWorkspaceMutation(
+        '/api/workspace/reset',
+        { method: 'POST', body: JSON.stringify({ confirm: true, confirmText: 'RESET' }) },
+        ['template-sync-dialog']
+      );
+      templateSyncState.busy = false;
+      if (res.handled) return;
+      if (!res.ok) {
+        templateSyncState.error = res.data?.error || 'Không thể đặt lại Personal Workspace.';
+        renderTemplateSyncSheet();
+        return;
+      }
+    } else {
+      const res = MealFacade.resetWorkspaceToTemplate(SYSTEM_TEMPLATE);
+      templateSyncState.busy = false;
+      if (!res.ok) {
+        templateSyncState.error = res.error || 'Không thể đặt lại Personal Workspace.';
+        renderTemplateSyncSheet();
+        return;
+      }
+    }
+    templateSyncState.confirmingReset = false;
+    templateSyncState.resetInputText = '';
+    templateSyncState.dismissedNotice = true;
+    reconcileTimerState();
+    await refreshTemplateDiffQuietly();
+    await closeTopLayer(dlg);
+    render();
+    showToast('Đã đặt lại Personal Workspace về System Template');
+  });
+}
+
+async function openTemplateSyncSheet() {
+  templateSyncState.error = '';
+  templateSyncState.confirmingRestore = false;
+  templateSyncState.confirmingReset = false;
+  templateSyncState.resetInputText = '';
+  templateSyncState.busy = false;
+  await refreshTemplateDiffQuietly();
+  renderTemplateSyncSheet();
+  haptic(8);
+  document.getElementById('template-sync-dialog')?.showModal();
+}
+
+/* ==========================================================================
    Tab 1: Đi chợ — Calm Luxury Bento + First-Time Quick-Start Facade
    ========================================================================== */
 function renderShopTab() {
@@ -14014,7 +14678,22 @@ function renderShopTab() {
     </div>
   `;
 
+  const diff = templateSyncState.diff;
+  const templateNoticeHtml = (MealFacade.getMode() === 'authenticated' && diff?.hasUpdate && !templateSyncState.dismissedNotice) ? `
+    <div class="tpl-update-banner stagger-in" style="--i:0" role="status">
+      <div style="min-inline-size:0;font-size:12px;line-height:1.4">
+        <strong style="display:block;color:var(--app-accent-ink)">System Template v${escapeHtml(diff.latestVersion)} đã sẵn sàng</strong>
+        <span>${(diff.newMenuPlans?.length || 0)} thực đơn mới · ${(diff.newFoodItems?.length || 0)} thực phẩm mới</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;flex:none">
+        <button id="btn-tpl-notice-open" type="button" class="filter-pill is-active" style="height:32px;min-block-size:32px;font-size:12px;padding:0 10px">Xem</button>
+        <button id="btn-tpl-notice-dismiss" type="button" class="app-icon-btn" style="width:28px;height:28px" aria-label="Ẩn thông báo">${icon('close')}</button>
+      </div>
+    </div>
+  ` : '';
+
   return `
+    ${templateNoticeHtml}
     ${renderMenuThemeRail()}
     ${macroChipHtml}
     ${onboardingHtml}
@@ -15544,6 +16223,12 @@ function bindDynamicEvents() {
       });
     });
 
+    document.getElementById('btn-tpl-notice-open')?.addEventListener('click', openTemplateSyncSheet);
+    document.getElementById('btn-tpl-notice-dismiss')?.addEventListener('click', () => {
+      templateSyncState.dismissedNotice = true;
+      render();
+    });
+
     document.getElementById('btn-shop-add-adhoc')?.addEventListener('click', async () => {
       if (!(await ensureCanEditWorkspace(null, 'thêm món mua thêm'))) return;
       openAdhocEditorSheet(null);
@@ -15837,8 +16522,9 @@ const mealEditorDialog = document.getElementById('meal-editor-dialog');
 const adhocEditorDialog = document.getElementById('adhoc-editor-dialog');
 const prepStepEditorDialog = document.getElementById('prep-step-editor-dialog');
 const timersDialog = document.getElementById('timers-dialog');
+const templateSyncDialog = document.getElementById('template-sync-dialog');
 
-[mealDialog, itemDialog, editQtyDialog, catalogDialog, resetDialog, filterDialog, toolsDialog, articleDialog, menuPickerDialog, macroTargetDialog, authDialog, foodEditorDialog, storesDialog, storeEditorDialog, tripsDialog, menuPlanEditorDialog, mealEditorDialog, adhocEditorDialog, prepStepEditorDialog, timersDialog].forEach(wireBottomSheet);
+[mealDialog, itemDialog, editQtyDialog, catalogDialog, resetDialog, filterDialog, toolsDialog, articleDialog, menuPickerDialog, macroTargetDialog, authDialog, foodEditorDialog, storesDialog, storeEditorDialog, tripsDialog, menuPlanEditorDialog, mealEditorDialog, adhocEditorDialog, prepStepEditorDialog, timersDialog, templateSyncDialog].forEach(wireBottomSheet);
 
 document.getElementById('btn-meal-dialog-close')?.addEventListener('click', () => closeTopLayer(mealDialog));
 document.getElementById('btn-item-dialog-close')?.addEventListener('click', () => closeTopLayer(itemDialog));
@@ -15865,6 +16551,7 @@ document.getElementById('btn-adhoc-editor-save')?.addEventListener('click', save
 document.getElementById('btn-prep-step-editor-close')?.addEventListener('click', () => closeTopLayer(prepStepEditorDialog));
 document.getElementById('btn-prep-step-editor-save')?.addEventListener('click', savePrepStepEditorSheet);
 document.getElementById('btn-timers-close')?.addEventListener('click', () => closeTopLayer(timersDialog));
+document.getElementById('btn-template-sync-close')?.addEventListener('click', () => closeTopLayer(templateSyncDialog));
 
 document.getElementById('btn-macro-target-scale')?.addEventListener('click', async () => {
   const kVal = document.getElementById('macro-kcal-input')?.value;
