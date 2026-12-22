@@ -318,7 +318,7 @@
         </span>
         <div>
           <h1 id="reset-dialog-title" class="sheet-title">Bắt đầu tuần mới?</h1>
-          <p class="sheet-subtitle">Bỏ chọn toàn bộ danh sách đi chợ, số lượng đã mua thực tế và các bước sơ chế. Mục tiêu dinh dưỡng và giá bạn chỉnh trong Kho thực phẩm vẫn được giữ nguyên.</p>
+          <p class="sheet-subtitle">Bỏ chọn toàn bộ danh sách đi chợ (bao gồm món mua thêm), số lượng đã mua thực tế và các bước sơ chế. Món mua thêm, mục tiêu dinh dưỡng và giá bạn chỉnh trong Kho thực phẩm vẫn được giữ nguyên.</p>
         </div>
       </div>
       <div class="reset-sheet-actions">
@@ -446,6 +446,16 @@
     <div class="sheet-footer sheet-footer--stack">
       <button id="btn-meal-editor-save" type="button" class="app-btn-accent">Lưu bữa ăn</button>
       <button id="btn-meal-editor-close" type="button" class="app-btn-secondary">Đóng</button>
+    </div>
+  </dialog>
+
+  <!-- Native <dialog> Bottom Sheet 18: Ad-hoc Shopping Item Editor (Create / Edit / Delete) -->
+  <dialog id="adhoc-editor-dialog" class="bottom-sheet bottom-sheet--tall" closedby="any" aria-labelledby="adhoc-editor-title">
+    <div class="sheet-grabber" aria-hidden="true"><span class="sheet-grabber-bar"></span></div>
+    <div id="adhoc-editor-body" class="sheet-scroll"></div>
+    <div class="sheet-footer sheet-footer--stack">
+      <button id="btn-adhoc-editor-save" type="button" class="app-btn-accent">Lưu món mua thêm</button>
+      <button id="btn-adhoc-editor-close" type="button" class="app-btn-secondary">Đóng</button>
     </div>
   </dialog>
 

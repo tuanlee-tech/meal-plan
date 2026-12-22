@@ -4317,3 +4317,66 @@ dialog.bottom-sheet[open]:where(:not([data-closing]))::backdrop {
 }
 
 
+
+/* Ad-hoc Shopping Item action bar & badge */
+.shop-adhoc-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.btn-shop-add-adhoc {
+  width: 100%;
+  min-block-size: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1.5px dashed var(--app-line-strong);
+  background: var(--app-surface);
+  color: var(--app-accent-ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
+}
+
+.btn-shop-add-adhoc:hover {
+  border-color: var(--app-accent);
+  background: var(--app-accent-soft);
+}
+
+.btn-shop-add-adhoc:active {
+  transform: scale(0.985);
+}
+
+.btn-shop-add-adhoc .svg-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.scope-toggle-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.scope-toggle-btn {
+  min-block-size: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--app-line);
+  background: var(--app-surface);
+  color: var(--app-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.scope-toggle-btn.is-active {
+  border-color: var(--app-accent);
+  background: var(--app-accent-soft);
+  color: var(--app-accent-ink);
+}

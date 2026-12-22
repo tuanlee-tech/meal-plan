@@ -26,6 +26,12 @@ import {
   updateWorkspaceFood
 } from './foods.mjs';
 import {
+  createWorkspaceAdhocItem,
+  deleteWorkspaceAdhocItem,
+  listWorkspaceAdhocItems,
+  updateWorkspaceAdhocItem
+} from './adhoc.mjs';
+import {
   createWorkspaceStore,
   deleteWorkspaceShoppingTrip,
   deleteWorkspaceStore,
@@ -247,6 +253,64 @@ export async function handleApiRequest(request, env) {
       const user = await getAuthenticatedUser(db, request);
       if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để lưu thay đổi.');
       return handleWorkspaceStateWrite(db, user, request, method);
+    }
+
+    // Ad-hoc Shopping Items CRUD (scoped strictly to authenticated user's Personal Workspace)
+    if (pathname === '/api/workspace/adhoc-items' && (method === 'GET' || method === 'POST')) {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để quản lý món mua thêm.');
+      let wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) {
+        await forkPersonalWorkspace(db, user.id, SYSTEM_TEMPLATE);
+        wsRow = await findWorkspaceRowByUserId(db, user.id);
+      }
+
+      if (method === 'GET') {
+        const adhocItems = await listWorkspaceAdhocItems(db, wsRow.id);
+        return jsonResponse({ adhocItems });
+      }
+
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+
+      const result = await createWorkspaceAdhocItem(db, wsRow.id, parsed.data);
+      if (!result.ok) {
+        return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
+      }
+      return jsonResponse({ adhocItem: result.adhocItem, workspace: result.workspace }, { status: 201 });
+    }
+
+    const adhocItemMatch = pathname.match(/^\/api\/workspace\/adhoc-items\/([^/]+)$/);
+    if (adhocItemMatch && (method === 'PUT' || method === 'PATCH' || method === 'DELETE')) {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để chỉnh sửa món mua thêm.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+
+      const adhocId = decodeURIComponent(adhocItemMatch[1]);
+
+      if (method === 'DELETE') {
+        const result = await deleteWorkspaceAdhocItem(db, wsRow.id, adhocId);
+        if (!result.ok) {
+          return errorResponse(result.status, result.code, result.error);
+        }
+        return jsonResponse({ deletedId: result.deletedId, workspace: result.workspace });
+      }
+
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+
+      const result = await updateWorkspaceAdhocItem(db, wsRow.id, adhocId, parsed.data, { partial: method === 'PATCH' });
+      if (!result.ok) {
+        return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
+      }
+      return jsonResponse({ adhocItem: result.adhocItem, workspace: result.workspace });
     }
 
     // Food Items CRUD (scoped strictly to authenticated user's Personal Workspace)

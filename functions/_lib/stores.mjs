@@ -446,7 +446,7 @@ export async function listWorkspaceShoppingTrips(db, workspaceId) {
   return (res.results || []).map(mapTripRow);
 }
 
-export async function replaceWorkspaceShoppingTrips(db, workspaceId, rawTrips) {
+export async function replaceWorkspaceShoppingTrips(db, workspaceId, rawTrips, { reassignTripMap = null } = {}) {
   const checked = validateShoppingTripsSchedule(rawTrips);
   if (!checked.ok) {
     return { ok: false, status: 400, code: 'VALIDATION_ERROR', error: checked.error, fieldErrors: checked.fieldErrors };
@@ -460,6 +460,25 @@ export async function replaceWorkspaceShoppingTrips(db, workspaceId, rawTrips) {
     state.shopMode = trips[0].id;
   }
 
+  const adhocStatements = [];
+  if (await hasAdhocItemsTable(db)) {
+    const adhocRes = await db
+      .prepare("SELECT id, trip_id FROM workspace_adhoc_items WHERE workspace_id = ? AND scope_type = 'trip'")
+      .bind(workspaceId)
+      .all();
+    for (const row of adhocRes.results || []) {
+      if (!row.trip_id || !validTripIds.has(row.trip_id)) {
+        const mapped = reassignTripMap?.get(row.trip_id);
+        const nextTripId = mapped && validTripIds.has(mapped) ? mapped : trips[0].id;
+        adhocStatements.push(
+          db
+            .prepare('UPDATE workspace_adhoc_items SET trip_id = ?, updated_at = ? WHERE workspace_id = ? AND id = ?')
+            .bind(nextTripId, updatedAt, workspaceId, row.id)
+        );
+      }
+    }
+  }
+
   const statements = [
     db.prepare('DELETE FROM workspace_shopping_trips WHERE workspace_id = ?').bind(workspaceId),
     ...trips.map((t) => (
@@ -469,6 +488,7 @@ export async function replaceWorkspaceShoppingTrips(db, workspaceId, rawTrips) {
         )
         .bind(workspaceId, t.id, t.label, t.fullLabel, JSON.stringify(t.days), t.sortOrder)
     )),
+    ...adhocStatements,
     db
       .prepare('UPDATE workspaces SET state_json = ?, updated_at = ? WHERE id = ?')
       .bind(JSON.stringify(state), updatedAt, workspaceId)
@@ -552,5 +572,7 @@ export async function deleteWorkspaceShoppingTrip(db, workspaceId, tripId, { mer
     return { id: t.id, label: t.label, days: mergedDays };
   });
 
-  return replaceWorkspaceShoppingTrips(db, workspaceId, nextTrips);
+  return replaceWorkspaceShoppingTrips(db, workspaceId, nextTrips, {
+    reassignTripMap: new Map([[tripId, mergeTarget.id]])
+  });
 }

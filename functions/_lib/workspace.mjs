@@ -439,7 +439,7 @@ export async function loadPersonalWorkspace(db, workspaceId) {
 
   if (!wsRow) return null;
 
-  const [storeRes, tripRes, timerRes, foodRes, planRes, mealRes, entryRes, prepRes] = await Promise.all([
+  const [storeRes, tripRes, timerRes, foodRes, planRes, mealRes, entryRes, prepRes, adhocRes] = await Promise.all([
     db.prepare('SELECT id, label, short, tone, is_loose_weight, sort_order FROM workspace_stores WHERE workspace_id = ? ORDER BY sort_order ASC, id ASC').bind(workspaceId).all(),
     db.prepare('SELECT id, label, full_label, days_json, sort_order FROM workspace_shopping_trips WHERE workspace_id = ? ORDER BY sort_order ASC, id ASC').bind(workspaceId).all(),
     db.prepare('SELECT id, seconds, short, label, sort_order FROM workspace_timer_presets WHERE workspace_id = ? ORDER BY sort_order ASC, id ASC').bind(workspaceId).all(),
@@ -447,7 +447,8 @@ export async function loadPersonalWorkspace(db, workspaceId) {
     db.prepare('SELECT id, source_template_id, name, full_name, subtitle, tone, hero_img, highlights_json, days_meta_json, sort_order FROM workspace_menu_plans WHERE workspace_id = ? ORDER BY sort_order ASC, id ASC').bind(workspaceId).all(),
     db.prepare('SELECT id, menu_plan_id, day_id, meal_type, title, method, img_key, sort_order FROM workspace_meals WHERE workspace_id = ? ORDER BY menu_plan_id ASC, day_id ASC, sort_order ASC, id ASC').bind(workspaceId).all(),
     db.prepare('SELECT id, meal_id, food_id, qty, display_name, sort_order FROM workspace_meal_entries WHERE workspace_id = ? ORDER BY meal_id ASC, sort_order ASC, id ASC').bind(workspaceId).all(),
-    db.prepare('SELECT id, menu_plan_id, time_window, title, bullets_json, tip, sort_order FROM workspace_prep_steps WHERE workspace_id = ? ORDER BY menu_plan_id ASC, sort_order ASC, id ASC').bind(workspaceId).all()
+    db.prepare('SELECT id, menu_plan_id, time_window, title, bullets_json, tip, sort_order FROM workspace_prep_steps WHERE workspace_id = ? ORDER BY menu_plan_id ASC, sort_order ASC, id ASC').bind(workspaceId).all(),
+    db.prepare('SELECT id, name, cat, qty_label, estimated_price, actual_price, store_id, scope_type, trip_id, day_id, note, is_checked, sort_order, created_at, updated_at FROM workspace_adhoc_items WHERE workspace_id = ? ORDER BY sort_order ASC, created_at ASC, id ASC').bind(workspaceId).all()
   ]);
 
   const stores = (storeRes.results || []).map((r) => ({
@@ -588,6 +589,24 @@ export async function loadPersonalWorkspace(db, workspaceId) {
     };
   });
 
+  const adhocItems = (adhocRes.results || []).map((r) => ({
+    id: r.id,
+    name: r.name,
+    cat: r.cat,
+    qtyLabel: r.qty_label,
+    estimatedPrice: Number(r.estimated_price || 0),
+    actualPrice: r.actual_price == null ? null : Number(r.actual_price),
+    store: r.store_id,
+    scopeType: r.scope_type,
+    tripId: r.trip_id ?? null,
+    dayId: r.day_id ?? null,
+    note: r.note || '',
+    isChecked: Boolean(r.is_checked),
+    sortOrder: Number(r.sort_order || 0),
+    createdAt: r.created_at,
+    updatedAt: r.updated_at
+  }));
+
   const data = {
     version: wsRow.template_version,
     defaultTargets: SYSTEM_TEMPLATE.defaultTargets,
@@ -596,6 +615,7 @@ export async function loadPersonalWorkspace(db, workspaceId) {
     foodCategories: SYSTEM_TEMPLATE.foodCategories,
     stores,
     shoppingTrips,
+    adhocItems,
     kitchenTimerPresets,
     media: SYSTEM_TEMPLATE.media,
     foodItems,
@@ -609,6 +629,11 @@ export async function loadPersonalWorkspace(db, workspaceId) {
     storeIds: stores.map((s) => s.id),
     dayIds
   });
+  for (const item of adhocItems) {
+    const checkKey = `adhoc_${item.id}`;
+    if (item.isChecked) state.checkedShop[checkKey] = true;
+    else delete state.checkedShop[checkKey];
+  }
 
   return {
     id: wsRow.id,
@@ -646,10 +671,29 @@ export async function savePersonalWorkspaceState(db, workspaceId, incomingState,
   const sanitized = sanitizeWorkspaceState(merged, validContext);
   const updatedAt = new Date().toISOString();
 
-  await db
-    .prepare('UPDATE workspaces SET state_json = ?, updated_at = ? WHERE id = ?')
-    .bind(JSON.stringify(sanitized), updatedAt, workspaceId)
-    .run();
+  const adhocRes = await db
+    .prepare('SELECT id, is_checked FROM workspace_adhoc_items WHERE workspace_id = ?')
+    .bind(workspaceId)
+    .all();
+
+  const statements = [
+    db
+      .prepare('UPDATE workspaces SET state_json = ?, updated_at = ? WHERE id = ?')
+      .bind(JSON.stringify(sanitized), updatedAt, workspaceId)
+  ];
+
+  for (const row of adhocRes.results || []) {
+    const wantChecked = Boolean(sanitized.checkedShop[`adhoc_${row.id}`]);
+    if (Boolean(row.is_checked) !== wantChecked) {
+      statements.push(
+        db
+          .prepare('UPDATE workspace_adhoc_items SET is_checked = ?, updated_at = ? WHERE workspace_id = ? AND id = ?')
+          .bind(wantChecked ? 1 : 0, updatedAt, workspaceId, row.id)
+      );
+    }
+  }
+
+  await db.batch(statements);
 
   return {
     id: wsRow.id,

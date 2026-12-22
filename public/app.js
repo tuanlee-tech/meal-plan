@@ -708,6 +708,71 @@ function openItemSheet(itemId, isInStock = false) {
   const { scopedItem, base, food } = detail;
   const state = MealFacade.getState();
   const st = MealFacade.getStoreMeta(base.store);
+  const dialog = document.getElementById('item-dialog');
+  const actionBtn = document.getElementById('btn-item-dialog-toggle');
+  const editBtn = document.getElementById('btn-item-dialog-edit');
+
+  if (detail.isAdhoc) {
+    const adhoc = detail.adhocItem;
+    const checkKey = scopedItem.checkKey;
+    const checked = !!state.checkedShop[checkKey];
+    const priceText = scopedItem.hasActualPrice
+      ? `${fmtVnd(scopedItem.actualPrice)} (dự kiến ${fmtVnd(scopedItem.estimatedPrice)})`
+      : fmtVnd(scopedItem.estimatedPrice);
+
+    document.getElementById('item-dialog-body').innerHTML = `
+      <div style="padding:8px 16px 16px;display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;align-items:center;gap:14px">
+          ${renderFoodThumb('', base.name, 'food-thumb food-thumb--lg', 84, 84, 'eager')}
+          <div style="min-inline-size:0;display:flex;flex-direction:column;gap:5px">
+            <div style="display:flex;flex-wrap:wrap;gap:5px">
+              <span class="badge badge--sky">Ngoài thực đơn</span>
+              <span class="badge badge--${escapeHtml(st.tone)}">${escapeHtml(st.label)}</span>
+              <span class="badge badge--neutral">${escapeHtml(base.cat)}</span>
+              ${scopedItem.hasActualPrice ? '<span class="badge badge--emerald">Giá thực tế</span>' : ''}
+            </div>
+            <h1 id="item-dialog-title" class="sheet-title" style="line-height:1.25">${escapeHtml(base.name)}</h1>
+            <p class="tabular-nums" style="font-size:15px;font-weight:700;color:var(--app-accent-ink)">${escapeHtml(scopedItem.activeQty)} — ${fmtVnd(scopedItem.activePrice)}</p>
+          </div>
+        </div>
+
+        <div class="bento-card bento-card--warm" style="padding:14px">
+          <p class="micro-label" style="margin-bottom:8px">Thông tin món mua thêm</p>
+          <ul class="bullet-list">
+            <li class="bullet-item"><span class="bullet-dot"></span><span>Phạm vi: <strong>${escapeHtml(scopedItem.scopeLabel)}</strong></span></li>
+            <li class="bullet-item"><span class="bullet-dot"></span><span>Số lượng: <strong>${escapeHtml(scopedItem.activeQty)}</strong></span></li>
+            <li class="bullet-item"><span class="bullet-dot"></span><span>Giá tiền: <strong>${escapeHtml(priceText)}</strong></span></li>
+            ${scopedItem.note ? `<li class="bullet-item"><span class="bullet-dot"></span><span>Ghi chú: ${escapeHtml(scopedItem.note)}</span></li>` : ''}
+          </ul>
+        </div>
+      </div>
+    `;
+
+    actionBtn.hidden = false;
+    actionBtn.textContent = checked ? 'Bỏ đánh dấu đã mua' : 'Đánh dấu đã bỏ giỏ';
+    actionBtn.className = checked ? 'app-btn-primary' : 'app-btn-accent';
+    actionBtn.onclick = async () => {
+      const next = await guardWrite('đánh dấu món mua thêm', () => MealFacade.toggleShopItem(checkKey), { activeDialog: dialog });
+      if (next === false) return;
+      haptic(12);
+      announceLive(`${base.name}: ${next ? 'đã bỏ giỏ' : 'đã bỏ chọn'}`);
+      await closeTopLayer(dialog);
+      render();
+    };
+
+    editBtn.hidden = false;
+    editBtn.textContent = 'Chỉnh sửa / Xóa';
+    editBtn.onclick = async () => {
+      if (!(await ensureCanEditWorkspace(dialog, 'chỉnh sửa món mua thêm'))) return;
+      await closeTopLayer(dialog);
+      openAdhocEditorSheet(adhoc);
+    };
+
+    haptic(8);
+    dialog.showModal();
+    return;
+  }
+
   const isLoose = MealFacade.isLooseWeightStore(base.store);
   const checkKey = isInStock ? '' : scopedItem.checkKey;
   const checked = checkKey ? !!state.checkedShop[checkKey] : false;
@@ -730,7 +795,6 @@ function openItemSheet(itemId, isInStock = false) {
     </div>
   ` : '';
 
-  const dialog = document.getElementById('item-dialog');
   document.getElementById('item-dialog-body').innerHTML = `
     <div style="padding:8px 16px 16px;display:flex;flex-direction:column;gap:14px">
       <div style="display:flex;align-items:center;gap:14px">
@@ -766,8 +830,6 @@ function openItemSheet(itemId, isInStock = false) {
     </div>
   `;
 
-  const actionBtn = document.getElementById('btn-item-dialog-toggle');
-  const editBtn = document.getElementById('btn-item-dialog-edit');
   if (checkKey) {
     actionBtn.hidden = false;
     actionBtn.textContent = checked ? 'Bỏ đánh dấu đã mua' : 'Đánh dấu đã bỏ giỏ';
@@ -3580,6 +3642,266 @@ function renderHeader() {
 }
 
 /* ==========================================================================
+   Bottom Sheet 18: Ad-hoc Shopping Item Editor (Create / Edit / Delete)
+   ========================================================================== */
+const adhocEditorState = {
+  editingId: null,
+  scopeType: 'trip',
+  error: '',
+  busy: false
+};
+
+function readAdhocEditorFormValues() {
+  const scopeType = adhocEditorState.scopeType === 'day' ? 'day' : 'trip';
+  const actualRaw = (document.getElementById('adhoc-actual-price-input')?.value || '').trim();
+  return {
+    name: (document.getElementById('adhoc-name-input')?.value || '').trim(),
+    cat: (document.getElementById('adhoc-cat-input')?.value || '').trim(),
+    qtyLabel: (document.getElementById('adhoc-qty-input')?.value || '').trim(),
+    estimatedPrice: document.getElementById('adhoc-estimated-price-input')?.value ?? '0',
+    actualPrice: actualRaw === '' ? null : actualRaw,
+    store: (document.getElementById('adhoc-store-input')?.value || '').trim(),
+    scopeType,
+    tripId: scopeType === 'trip' ? (document.getElementById('adhoc-trip-input')?.value || '') : null,
+    dayId: scopeType === 'day' ? (document.getElementById('adhoc-day-input')?.value || '') : null,
+    note: (document.getElementById('adhoc-note-input')?.value || '').trim()
+  };
+}
+
+function renderAdhocEditorSheet(overrideValues = null) {
+  const bodyEl = document.getElementById('adhoc-editor-body');
+  const saveBtn = document.getElementById('btn-adhoc-editor-save');
+  if (!bodyEl) return;
+
+  const isCreate = !adhocEditorState.editingId;
+  const stores = MealFacade.getStores();
+  const trips = MealFacade.getShoppingTrips();
+  const days = MealFacade.getDays();
+  const state = MealFacade.getState();
+
+  const existing = isCreate ? null : MealFacade.getAdhocItemById(adhocEditorState.editingId);
+  const defaultStore = state.storeFilter !== 'all' && stores.some((s) => s.id === state.storeFilter)
+    ? state.storeFilter
+    : (stores[0]?.id || '');
+  const defaultScopeType = state.shopMode === 'day' ? 'day' : 'trip';
+  const defaultTripId = trips.some((t) => t.id === state.shopMode) ? state.shopMode : (trips[0]?.id || '');
+  const defaultDayId = days.some((d) => d.id === state.shopDay) ? state.shopDay : (days[0]?.id || 'T2');
+
+  const vals = overrideValues || (existing ? { ...existing } : {
+    name: '',
+    cat: 'Khác',
+    qtyLabel: '1 món',
+    estimatedPrice: '',
+    actualPrice: null,
+    store: defaultStore,
+    scopeType: defaultScopeType,
+    tripId: defaultTripId,
+    dayId: defaultDayId,
+    note: ''
+  });
+  adhocEditorState.scopeType = vals.scopeType === 'day' ? 'day' : 'trip';
+
+  const catOptions = [...new Set([...MealFacade.getFoodCategories(), 'Khác', vals.cat].filter(Boolean))];
+
+  if (saveBtn) {
+    saveBtn.disabled = adhocEditorState.busy;
+    saveBtn.textContent = isCreate ? 'Thêm vào danh sách' : 'Lưu thay đổi';
+  }
+
+  const errorHtml = adhocEditorState.error ? `
+    <div id="adhoc-editor-error" class="auth-reason-card auth-reason-card--error" role="alert">
+      ${icon('shield')}
+      <span>${escapeHtml(adhocEditorState.error)}</span>
+    </div>
+  ` : '';
+
+  bodyEl.innerHTML = `
+    <div class="sheet-form-wrap" style="gap:12px">
+      <div>
+        <h1 id="adhoc-editor-title" class="sheet-title">${isCreate ? 'Thêm món mua thêm' : 'Sửa món mua thêm'}</h1>
+        <p style="font-size:12px;color:var(--app-muted);margin-top:2px">Món ngoài thực đơn được tính chung vào tổng tiền, tiến độ và bộ lọc đi chợ.</p>
+      </div>
+      ${errorHtml}
+      <div class="form-field">
+        <label class="form-label" for="adhoc-name-input">Tên món</label>
+        <input id="adhoc-name-input" type="text" class="form-input" maxlength="100" placeholder="VD: Khăn giấy bếp, nước suối…" value="${escapeHtml(vals.name || '')}" />
+      </div>
+      <div class="form-row-2">
+        <div class="form-field">
+          <label class="form-label" for="adhoc-cat-input">Nhóm</label>
+          <select id="adhoc-cat-input" class="form-select">
+            ${catOptions.map((c) => `<option value="${escapeHtml(c)}" ${vals.cat === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="adhoc-qty-input">Số lượng / đơn vị</label>
+          <input id="adhoc-qty-input" type="text" class="form-input" maxlength="60" placeholder="VD: 2 cuộn, 1 chai" value="${escapeHtml(vals.qtyLabel || '')}" />
+        </div>
+      </div>
+      <div class="form-row-2">
+        <div class="form-field">
+          <label class="form-label" for="adhoc-estimated-price-input">Giá dự kiến (đ)</label>
+          <input id="adhoc-estimated-price-input" type="number" min="0" step="1000" inputmode="numeric" class="form-input tabular-nums" placeholder="0" value="${vals.estimatedPrice !== '' && vals.estimatedPrice != null ? escapeHtml(String(vals.estimatedPrice)) : ''}" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="adhoc-actual-price-input">Giá thực tế (tùy chọn)</label>
+          <input id="adhoc-actual-price-input" type="number" min="0" step="1000" inputmode="numeric" class="form-input tabular-nums" placeholder="Để trống nếu chưa mua" value="${vals.actualPrice != null ? escapeHtml(String(vals.actualPrice)) : ''}" />
+        </div>
+      </div>
+      <div class="form-field">
+        <label class="form-label" for="adhoc-store-input">Nơi mua</label>
+        <select id="adhoc-store-input" class="form-select">
+          ${stores.map((s) => `<option value="${escapeHtml(s.id)}" ${vals.store === s.id ? 'selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="form-field">
+        <span class="form-label">Áp dụng cho</span>
+        <div class="scope-toggle-pair" role="group" aria-label="Chọn phạm vi áp dụng">
+          <button type="button" data-adhoc-scope="trip" class="scope-toggle-btn ${adhocEditorState.scopeType === 'trip' ? 'is-active' : ''}">Đợt đi chợ</button>
+          <button type="button" data-adhoc-scope="day" class="scope-toggle-btn ${adhocEditorState.scopeType === 'day' ? 'is-active' : ''}">Theo ngày</button>
+        </div>
+      </div>
+      ${adhocEditorState.scopeType === 'trip' ? `
+        <div class="form-field">
+          <label class="form-label" for="adhoc-trip-input">Chọn đợt đi chợ</label>
+          <select id="adhoc-trip-input" class="form-select">
+            ${trips.map((t) => `<option value="${escapeHtml(t.id)}" ${vals.tripId === t.id ? 'selected' : ''}>${escapeHtml(t.fullLabel)}</option>`).join('')}
+          </select>
+        </div>
+      ` : `
+        <div class="form-field">
+          <label class="form-label" for="adhoc-day-input">Chọn ngày đi chợ</label>
+          <select id="adhoc-day-input" class="form-select">
+            ${days.map((d) => `<option value="${escapeHtml(d.id)}" ${vals.dayId === d.id ? 'selected' : ''}>${escapeHtml(d.label)}</option>`).join('')}
+          </select>
+        </div>
+      `}
+      <div class="form-field">
+        <label class="form-label" for="adhoc-note-input">Ghi chú (tùy chọn)</label>
+        <input id="adhoc-note-input" type="text" class="form-input" maxlength="160" placeholder="VD: Mua loại không đường…" value="${escapeHtml(vals.note || '')}" />
+      </div>
+      ${!isCreate ? `
+        <button id="btn-adhoc-delete" type="button" class="app-btn-secondary" style="color:var(--tone-rose-ink);border-color:color-mix(in srgb, var(--tone-rose) 35%, transparent)">
+          ${icon('trash')} <span>Xóa món mua thêm</span>
+        </button>
+      ` : ''}
+    </div>
+  `;
+
+  bodyEl.querySelectorAll('[data-adhoc-scope]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const current = readAdhocEditorFormValues();
+      const nextScope = btn.dataset.adhocScope === 'day' ? 'day' : 'trip';
+      adhocEditorState.scopeType = nextScope;
+      renderAdhocEditorSheet({
+        ...current,
+        scopeType: nextScope,
+        tripId: current.tripId || defaultTripId,
+        dayId: current.dayId || defaultDayId
+      });
+    });
+  });
+
+  document.getElementById('btn-adhoc-delete')?.addEventListener('click', async () => {
+    const dlg = document.getElementById('adhoc-editor-dialog');
+    if (!(await ensureCanEditWorkspace(dlg, 'xóa món mua thêm'))) return;
+    const targetId = adhocEditorState.editingId;
+    if (!targetId) return;
+    adhocEditorState.busy = true;
+    adhocEditorState.error = '';
+    renderAdhocEditorSheet(readAdhocEditorFormValues());
+
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const res = await applyCloudWorkspaceMutation(
+        `/api/workspace/adhoc-items/${encodeURIComponent(targetId)}`,
+        { method: 'DELETE' },
+        ['adhoc-editor-dialog']
+      );
+      adhocEditorState.busy = false;
+      if (res.handled) return;
+      if (!res.ok) {
+        adhocEditorState.error = res.data?.error || 'Không thể xóa món mua thêm.';
+        renderAdhocEditorSheet(readAdhocEditorFormValues());
+        return;
+      }
+    } else {
+      const res = MealFacade.deleteAdhocItem(targetId);
+      adhocEditorState.busy = false;
+      if (!res.ok) {
+        adhocEditorState.error = res.error || 'Không thể xóa món mua thêm.';
+        renderAdhocEditorSheet(readAdhocEditorFormValues());
+        return;
+      }
+    }
+    await closeTopLayer(dlg);
+    render();
+    showToast('Đã xóa món mua thêm');
+  });
+}
+
+function openAdhocEditorSheet(existingItem = null) {
+  adhocEditorState.editingId = existingItem?.id || null;
+  adhocEditorState.scopeType = existingItem?.scopeType === 'day' ? 'day' : (MealFacade.getState().shopMode === 'day' && !existingItem ? 'day' : 'trip');
+  adhocEditorState.error = '';
+  adhocEditorState.busy = false;
+  renderAdhocEditorSheet(existingItem ? { ...existingItem } : null);
+  haptic(8);
+  document.getElementById('adhoc-editor-dialog')?.showModal();
+}
+
+async function saveAdhocEditorSheet() {
+  const dlg = document.getElementById('adhoc-editor-dialog');
+  if (!(await ensureCanEditWorkspace(dlg, 'lưu món mua thêm'))) return;
+  const vals = readAdhocEditorFormValues();
+  const checked = MealFacade.validateAdhocItemInput(vals, { partial: false });
+  if (!checked.ok) {
+    adhocEditorState.error = checked.error;
+    renderAdhocEditorSheet(vals);
+    return;
+  }
+
+  const isCreate = !adhocEditorState.editingId;
+  adhocEditorState.busy = true;
+  adhocEditorState.error = '';
+  renderAdhocEditorSheet(vals);
+
+  if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+    const endpoint = isCreate
+      ? '/api/workspace/adhoc-items'
+      : `/api/workspace/adhoc-items/${encodeURIComponent(adhocEditorState.editingId)}`;
+    const res = await applyCloudWorkspaceMutation(
+      endpoint,
+      {
+        method: isCreate ? 'POST' : 'PUT',
+        body: JSON.stringify(checked.value)
+      },
+      ['adhoc-editor-dialog']
+    );
+    adhocEditorState.busy = false;
+    if (res.handled) return;
+    if (!res.ok) {
+      adhocEditorState.error = res.data?.error || 'Không thể lưu món mua thêm.';
+      renderAdhocEditorSheet(vals);
+      return;
+    }
+  } else {
+    const res = isCreate
+      ? MealFacade.createAdhocItem(checked.value)
+      : MealFacade.updateAdhocItem(adhocEditorState.editingId, checked.value, { partial: false });
+    adhocEditorState.busy = false;
+    if (!res.ok) {
+      adhocEditorState.error = res.error || 'Không thể lưu món mua thêm.';
+      renderAdhocEditorSheet(vals);
+      return;
+    }
+  }
+
+  await closeTopLayer(dlg);
+  render();
+  showToast(isCreate ? `Đã thêm: ${checked.value.name}` : `Đã cập nhật: ${checked.value.name}`);
+}
+
+/* ==========================================================================
    Tab 1: Đi chợ — Calm Luxury Bento + First-Time Quick-Start Facade
    ========================================================================== */
 function renderShopTab() {
@@ -3729,7 +4051,9 @@ function renderShopTab() {
                             ${item.shortNote ? `
                               <span class="shop-sub">
                                 <span>${escapeHtml(item.activeQty)}</span>
+                                ${item.isAdhoc ? '<span class="badge badge--sky shop-store-badge">Ngoài TĐ</span>' : ''}
                                 ${item.hasOverride ? '<span class="badge badge--emerald shop-store-badge">Đã sửa</span>' : ''}
+                                ${item.hasActualPrice ? '<span class="badge badge--emerald shop-store-badge">Thực tế</span>' : ''}
                               </span>
                               <span class="shop-bottom-row">
                                 <span class="shop-sub-note">${escapeHtml(item.shortNote)}</span>
@@ -3739,7 +4063,9 @@ function renderShopTab() {
                               <span class="shop-bottom-row">
                                 <span class="shop-sub">
                                   <span>${escapeHtml(item.activeQty)}</span>
+                                  ${item.isAdhoc ? '<span class="badge badge--sky shop-store-badge">Ngoài TĐ</span>' : ''}
                                   ${item.hasOverride ? '<span class="badge badge--emerald shop-store-badge">Đã sửa</span>' : ''}
+                                  ${item.hasActualPrice ? '<span class="badge badge--emerald shop-store-badge">Thực tế</span>' : ''}
                                 </span>
                                 <span class="shop-price tabular-nums">${fmtVnd(item.activePrice)}</span>
                               </span>
@@ -3835,12 +4161,22 @@ function renderShopTab() {
     </button>
   ` : '';
 
+  const adhocBar = `
+    <div class="shop-adhoc-bar stagger-in" style="--i:1">
+      <button id="btn-shop-add-adhoc" type="button" class="btn-shop-add-adhoc">
+        ${icon('plus')}
+        <span>Thêm món mua thêm</span>
+      </button>
+    </div>
+  `;
+
   return `
     ${renderMenuThemeRail()}
     ${macroChipHtml}
     ${onboardingHtml}
     ${heroCard}
     ${storeRail}
+    ${adhocBar}
     ${activeFiltersBar}
     <div style="display:flex;flex-direction:column;gap:16px">${listHtml}</div>
     ${inStockHtml}
@@ -4826,6 +5162,11 @@ function bindDynamicEvents() {
       });
     });
 
+    document.getElementById('btn-shop-add-adhoc')?.addEventListener('click', async () => {
+      if (!(await ensureCanEditWorkspace(null, 'thêm món mua thêm'))) return;
+      openAdhocEditorSheet(null);
+    });
+
     document.getElementById('btn-toggle-instock')?.addEventListener('click', () => {
       MealFacade.toggleInStock();
       haptic(6);
@@ -5077,8 +5418,9 @@ const storeEditorDialog = document.getElementById('store-editor-dialog');
 const tripsDialog = document.getElementById('trips-dialog');
 const menuPlanEditorDialog = document.getElementById('menu-plan-editor-dialog');
 const mealEditorDialog = document.getElementById('meal-editor-dialog');
+const adhocEditorDialog = document.getElementById('adhoc-editor-dialog');
 
-[mealDialog, itemDialog, editQtyDialog, catalogDialog, resetDialog, filterDialog, toolsDialog, articleDialog, menuPickerDialog, macroTargetDialog, authDialog, foodEditorDialog, storesDialog, storeEditorDialog, tripsDialog, menuPlanEditorDialog, mealEditorDialog].forEach(wireBottomSheet);
+[mealDialog, itemDialog, editQtyDialog, catalogDialog, resetDialog, filterDialog, toolsDialog, articleDialog, menuPickerDialog, macroTargetDialog, authDialog, foodEditorDialog, storesDialog, storeEditorDialog, tripsDialog, menuPlanEditorDialog, mealEditorDialog, adhocEditorDialog].forEach(wireBottomSheet);
 
 document.getElementById('btn-meal-dialog-close')?.addEventListener('click', () => closeTopLayer(mealDialog));
 document.getElementById('btn-item-dialog-close')?.addEventListener('click', () => closeTopLayer(itemDialog));
@@ -5100,6 +5442,8 @@ document.getElementById('btn-menu-plan-editor-close')?.addEventListener('click',
 document.getElementById('btn-menu-plan-editor-save')?.addEventListener('click', saveMenuPlanEditorSheet);
 document.getElementById('btn-meal-editor-close')?.addEventListener('click', () => closeTopLayer(mealEditorDialog));
 document.getElementById('btn-meal-editor-save')?.addEventListener('click', saveMealEditorSheet);
+document.getElementById('btn-adhoc-editor-close')?.addEventListener('click', () => closeTopLayer(adhocEditorDialog));
+document.getElementById('btn-adhoc-editor-save')?.addEventListener('click', saveAdhocEditorSheet);
 
 document.getElementById('btn-macro-target-scale')?.addEventListener('click', async () => {
   const kVal = document.getElementById('macro-kcal-input')?.value;

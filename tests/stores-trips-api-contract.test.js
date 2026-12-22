@@ -169,19 +169,16 @@ test('Safe Store deletion enforces references, reassigns Food Items & Ad-hoc ite
     assert.equal(reg.status, 201);
     const wsId = reg.json.workspace.id;
 
-    // Simulate #7's workspace_adhoc_items table to ensure safe reassignment
-    await db.exec(`
-      CREATE TABLE workspace_adhoc_items (
-        workspace_id TEXT NOT NULL,
-        id TEXT NOT NULL,
-        store_id TEXT NOT NULL,
-        name TEXT NOT NULL,
-        PRIMARY KEY (workspace_id, id)
-      );
-    `);
+    // Insert an ad-hoc item into migration 0003's workspace_adhoc_items table to ensure safe reassignment
+    const now = new Date().toISOString();
     await db
-      .prepare('INSERT INTO workspace_adhoc_items (workspace_id, id, store_id, name) VALUES (?, ?, ?, ?)')
-      .bind(wsId, 'adhoc_1', 'kfm', 'Bánh mì nguyên cám')
+      .prepare(
+        `INSERT INTO workspace_adhoc_items (
+          workspace_id, id, name, cat, qty_label, estimated_price, actual_price,
+          store_id, scope_type, trip_id, day_id, note, is_checked, sort_order, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(wsId, 'adhoc_1', 'Bánh mì nguyên cám', 'Khác', '1 ổ', 25000, null, 'kfm', 'trip', 'trip1', null, '', 0, 1, now, now)
       .run();
 
     // Set storeFilter & catalogOverrides pointing to kfm

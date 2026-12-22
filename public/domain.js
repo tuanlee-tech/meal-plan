@@ -276,6 +276,111 @@ const createMealFacade = (() => {
       }));
     }
 
+    function getAdhocCheckKey(id) {
+      return `adhoc_${id}`;
+    }
+
+    function computeShoppingCategories() {
+      const nonPantryCategories = new Set(foodItems.filter((f) => !f.isPantry && !f.isArchived).map((f) => f.cat));
+      const baseCats = nonPantryCategories.size > 0
+        ? foodCategories.filter((c) => nonPantryCategories.has(c))
+        : [...foodCategories];
+      const seen = new Set(baseCats);
+      for (const a of adhocItems) {
+        if (a.cat && !seen.has(a.cat)) {
+          seen.add(a.cat);
+          baseCats.push(a.cat);
+        }
+      }
+      return baseCats;
+    }
+
+    function syncAdhocCheckedState() {
+      if (!state || !state.checkedShop) return;
+      for (const item of adhocItems) {
+        const key = getAdhocCheckKey(item.id);
+        if (item.isChecked) state.checkedShop[key] = true;
+        else delete state.checkedShop[key];
+      }
+    }
+
+    function buildAdhocShopRow(item) {
+      const checkKey = getAdhocCheckKey(item.id);
+      const hasActualPrice = item.actualPrice != null;
+      const activePrice = hasActualPrice ? item.actualPrice : item.estimatedPrice;
+      const trip = item.scopeType === 'trip' ? shoppingTrips.find((t) => t.id === item.tripId) : null;
+      const scopeLabel = item.scopeType === 'trip'
+        ? (trip ? trip.fullLabel : (item.tripId || 'Đợt đi chợ'))
+        : getDayLabel(item.dayId);
+      const scopeShort = item.scopeType === 'trip'
+        ? (trip ? trip.label : (item.tripId || ''))
+        : (item.dayId || '');
+
+      const lines = [
+        `Món mua thêm (ngoài thực đơn) · Phạm vi: ${scopeLabel}`,
+        `Số lượng: ${item.qtyLabel}`,
+        hasActualPrice
+          ? `Giá thực tế: ${fmtVnd(item.actualPrice)} (dự kiến: ${fmtVnd(item.estimatedPrice)})`
+          : `Giá dự kiến: ${fmtVnd(item.estimatedPrice)}`
+      ];
+      if (item.note) {
+        lines.push(`Ghi chú: ${item.note}`);
+      }
+
+      let shortNote = '';
+      if (hasActualPrice) {
+        shortNote = `Thực tế (dự kiến ${fmtVnd(item.estimatedPrice)})`;
+      } else if (item.note) {
+        shortNote = item.note;
+      } else if (state.shopMode === 'week' && scopeShort) {
+        shortNote = scopeShort;
+      }
+
+      return {
+        id: checkKey,
+        adhocId: item.id,
+        isAdhoc: true,
+        checkKey,
+        name: item.name,
+        cat: item.cat,
+        store: item.store,
+        img: '',
+        activeQty: item.qtyLabel,
+        activePrice,
+        estimatedPrice: item.estimatedPrice,
+        actualPrice: item.actualPrice,
+        hasActualPrice,
+        scopeType: item.scopeType,
+        tripId: item.tripId,
+        dayId: item.dayId,
+        scopeLabel,
+        note: item.note || '',
+        shortNote,
+        lines
+      };
+    }
+
+    function buildScopedAdhocItems() {
+      if (!adhocItems.length) return [];
+      if (state.shopMode === 'week') {
+        return adhocItems.map(buildAdhocShopRow);
+      }
+      if (state.shopMode === 'day') {
+        return adhocItems
+          .filter((item) => item.scopeType === 'day' && item.dayId === state.shopDay)
+          .map(buildAdhocShopRow);
+      }
+      const trip = shoppingTrips.find((t) => t.id === state.shopMode);
+      if (!trip) return [];
+      const tripDays = new Set(trip.days || []);
+      return adhocItems
+        .filter((item) => (
+          (item.scopeType === 'trip' && item.tripId === trip.id) ||
+          (item.scopeType === 'day' && tripDays.has(item.dayId))
+        ))
+        .map(buildAdhocShopRow);
+    }
+
     function bindTemplate(nextTemplate) {
       template = nextTemplate;
       defaultTargets = template.defaultTargets || { kcal: 1750, p: 145, c: 165, f: 60 };
@@ -288,14 +393,11 @@ const createMealFacade = (() => {
       mealImages = template.media?.mealImages || {};
       foodItems = Array.isArray(template.foodItems) ? JSON.parse(JSON.stringify(template.foodItems)) : [];
       foodMap = Object.fromEntries(foodItems.map((f) => [f.id, f]));
-      const nonPantryCategories = new Set(foodItems.filter((f) => !f.isPantry).map((f) => f.cat));
-      shoppingCategories = nonPantryCategories.size > 0
-        ? foodCategories.filter((c) => nonPantryCategories.has(c))
-        : foodCategories;
 
       stores = Array.isArray(template.stores) ? JSON.parse(JSON.stringify(template.stores)) : [];
       shoppingTrips = Array.isArray(template.shoppingTrips) ? JSON.parse(JSON.stringify(template.shoppingTrips)) : [];
       adhocItems = Array.isArray(template.adhocItems) ? JSON.parse(JSON.stringify(template.adhocItems)) : [];
+      shoppingCategories = computeShoppingCategories();
       rebuildStoreAndTripMaps();
       kitchenTimerPresets = [...(template.kitchenTimerPresets || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
       menuPlans = Array.isArray(template.menuPlans) ? ensurePlanIds(JSON.parse(JSON.stringify(template.menuPlans))) : [];
@@ -594,10 +696,7 @@ const createMealFacade = (() => {
       },
       recomputeDerived() {
         foodMap = Object.fromEntries(foodItems.map((f) => [f.id, f]));
-        const nonPantryCategories = new Set(foodItems.filter((f) => !f.isPantry && !f.isArchived).map((f) => f.cat));
-        shoppingCategories = nonPantryCategories.size > 0
-          ? foodCategories.filter((c) => nonPantryCategories.has(c))
-          : foodCategories;
+        shoppingCategories = computeShoppingCategories();
 
         for (const plan of menuPlans) {
           for (const day of plan.mealPlan || []) {
@@ -1191,13 +1290,16 @@ const createMealFacade = (() => {
         return { toBuy, inStock };
       },
       getScoped() {
+        const adhocRows = buildScopedAdhocItems();
         if (state.shopMode === 'day') {
           const idx = Math.max(0, dayIds.indexOf(state.shopDay));
-          return Inventory.computePeriods(dayPeriods, idx, (p, it) => Menu.scopeKey(`day_${p.id}_${it.id}`), 'day');
+          const computed = Inventory.computePeriods(dayPeriods, idx, (p, it) => Menu.scopeKey(`day_${p.id}_${it.id}`), 'day');
+          return { toBuy: [...computed.toBuy, ...adhocRows], inStock: computed.inStock };
         }
         const tripIdx = shoppingTrips.findIndex((t) => t.id === state.shopMode);
         if (tripIdx >= 0) {
-          return Inventory.computePeriods(shoppingTrips, tripIdx, (p, it) => Menu.scopeKey(`${p.id}_${it.id}`), 'trip');
+          const computed = Inventory.computePeriods(shoppingTrips, tripIdx, (p, it) => Menu.scopeKey(`${p.id}_${it.id}`), 'trip');
+          return { toBuy: [...computed.toBuy, ...adhocRows], inStock: computed.inStock };
         }
 
         const activeItems = Menu.getActivePreset().shoppingItems;
@@ -1241,7 +1343,7 @@ const createMealFacade = (() => {
           };
         });
 
-        return { toBuy: res, inStock: [] };
+        return { toBuy: [...res, ...adhocRows], inStock: [] };
       },
       filter(list, applyHideChecked = true) {
         const q = (state.searchQuery || '').trim().toLowerCase();
@@ -1472,10 +1574,18 @@ const createMealFacade = (() => {
         }
         return { ok: true, value: normalized };
       },
-      save(rawTrips) {
+      save(rawTrips, { reassignTripMap = null } = {}) {
         const checked = Trips.validateSchedule(rawTrips);
         if (!checked.ok) return { ok: false, code: 'VALIDATION_ERROR', error: checked.error };
         shoppingTrips = checked.value;
+        const validTripIds = new Set(shoppingTrips.map((t) => t.id));
+        for (const item of adhocItems) {
+          if (item.scopeType === 'trip' && (!item.tripId || !validTripIds.has(item.tripId))) {
+            const mapped = reassignTripMap?.get(item.tripId);
+            item.tripId = mapped && validTripIds.has(mapped) ? mapped : shoppingTrips[0].id;
+          }
+        }
+        template.adhocItems = adhocItems;
         syncStoreAndTripBindings();
         return { ok: true, shoppingTrips: [...shoppingTrips] };
       },
@@ -1499,7 +1609,130 @@ const createMealFacade = (() => {
           const mergedDays = [...new Set([...t.days, ...target.days])].sort((a, b) => idxMap.get(a) - idxMap.get(b));
           return { id: t.id, label: t.label, days: mergedDays };
         });
-        return Trips.save(nextTrips);
+        return Trips.save(nextTrips, { reassignTripMap: new Map([[tripId, mergeTarget.id]]) });
+      }
+    };
+
+    /* --- Ad-hoc Shopping Items Subsystem --- */
+    const Adhoc = {
+      validateInput(raw, { existing = null, partial = false } = {}) {
+        const src = raw && typeof raw === 'object' ? raw : {};
+        const merged = partial && existing ? { ...existing, ...src } : src;
+        const fieldErrors = {};
+
+        const parsePrice = (v) => {
+          if (typeof v === 'string' && v.trim() === '') return NaN;
+          if (v === null || v === undefined || typeof v === 'boolean') return NaN;
+          const n = Number(v);
+          return Number.isFinite(n) && n >= 0 ? Math.round(n) : NaN;
+        };
+
+        const name = typeof merged.name === 'string' ? merged.name.trim() : '';
+        if (!name || name.length > 100) fieldErrors.name = 'Tên món phải từ 1 đến 100 ký tự.';
+
+        const cat = typeof merged.cat === 'string' ? merged.cat.trim() : '';
+        if (!cat || cat.length > 60) fieldErrors.cat = 'Vui lòng chọn hoặc nhập nhóm hợp lệ.';
+
+        const qtyLabel = typeof merged.qtyLabel === 'string' ? merged.qtyLabel.trim() : '';
+        if (!qtyLabel || qtyLabel.length > 60) fieldErrors.qtyLabel = 'Vui lòng nhập số lượng / đơn vị.';
+
+        const estimatedPrice = parsePrice(merged.estimatedPrice === undefined ? 0 : merged.estimatedPrice);
+        if (!Number.isFinite(estimatedPrice)) fieldErrors.estimatedPrice = 'Giá dự kiến phải là số không âm.';
+
+        let actualPrice = null;
+        if (merged.actualPrice !== undefined && merged.actualPrice !== null && !(typeof merged.actualPrice === 'string' && merged.actualPrice.trim() === '')) {
+          const parsedActual = parsePrice(merged.actualPrice);
+          if (!Number.isFinite(parsedActual)) fieldErrors.actualPrice = 'Giá thực tế phải là số không âm.';
+          else actualPrice = parsedActual;
+        }
+
+        const validStoreIds = new Set(stores.map((s) => s.id));
+        const store = typeof merged.store === 'string' ? merged.store.trim() : '';
+        if (!store || RESERVED_STORE_IDS.has(store) || !validStoreIds.has(store)) {
+          fieldErrors.store = 'Vui lòng chọn nơi mua hợp lệ.';
+        }
+
+        const scopeType = typeof merged.scopeType === 'string' ? merged.scopeType.trim() : '';
+        let tripId = null;
+        let dayId = null;
+        if (scopeType === 'trip') {
+          const candidateTrip = typeof merged.tripId === 'string' ? merged.tripId.trim() : '';
+          if (!candidateTrip || !shoppingTrips.some((t) => t.id === candidateTrip)) {
+            fieldErrors.tripId = 'Vui lòng chọn đợt đi chợ hợp lệ.';
+          } else {
+            tripId = candidateTrip;
+          }
+        } else if (scopeType === 'day') {
+          const candidateDay = typeof merged.dayId === 'string' ? merged.dayId.trim() : '';
+          if (!candidateDay || !dayIds.includes(candidateDay)) {
+            fieldErrors.dayId = 'Vui lòng chọn ngày đi chợ hợp lệ.';
+          } else {
+            dayId = candidateDay;
+          }
+        } else {
+          fieldErrors.scopeType = 'Phạm vi phải là đợt đi chợ hoặc theo ngày.';
+        }
+
+        const note = typeof merged.note === 'string' ? merged.note.trim().slice(0, 160) : '';
+        const isChecked = src.isChecked !== undefined
+          ? Boolean(src.isChecked)
+          : (existing ? Boolean(existing.isChecked) : false);
+
+        const errKeys = Object.keys(fieldErrors);
+        if (errKeys.length > 0) {
+          return { ok: false, error: fieldErrors[errKeys[0]], fieldErrors };
+        }
+        return {
+          ok: true,
+          value: { name, cat, qtyLabel, estimatedPrice, actualPrice, store, scopeType, tripId, dayId, note, isChecked }
+        };
+      },
+      create(input) {
+        const checked = Adhoc.validateInput(input, { partial: false });
+        if (!checked.ok) return { ok: false, code: 'VALIDATION_ERROR', error: checked.error, fieldErrors: checked.fieldErrors };
+        const id = `adhoc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+        const now = new Date().toISOString();
+        const maxOrder = adhocItems.reduce((m, a) => Math.max(m, a.sortOrder ?? 0), 0);
+        const adhocItem = { id, ...checked.value, sortOrder: maxOrder + 1, createdAt: now, updatedAt: now };
+        adhocItems.push(adhocItem);
+        template.adhocItems = adhocItems;
+        const key = getAdhocCheckKey(id);
+        if (adhocItem.isChecked) state.checkedShop[key] = true;
+        else delete state.checkedShop[key];
+        shoppingCategories = computeShoppingCategories();
+        Store.save();
+        return { ok: true, adhocItem: { ...adhocItem } };
+      },
+      update(id, input, { partial = false } = {}) {
+        const idx = adhocItems.findIndex((a) => a.id === id);
+        if (idx < 0) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy món mua thêm.' };
+        const existing = adhocItems[idx];
+        const checked = Adhoc.validateInput(input, { existing, partial });
+        if (!checked.ok) return { ok: false, code: 'VALIDATION_ERROR', error: checked.error, fieldErrors: checked.fieldErrors };
+        const updated = { ...existing, ...checked.value, id: existing.id, updatedAt: new Date().toISOString() };
+        adhocItems[idx] = updated;
+        template.adhocItems = adhocItems;
+        const key = getAdhocCheckKey(id);
+        if (updated.isChecked) state.checkedShop[key] = true;
+        else delete state.checkedShop[key];
+        shoppingCategories = computeShoppingCategories();
+        Store.save();
+        return { ok: true, adhocItem: { ...updated } };
+      },
+      toggle(id) {
+        const existing = adhocItems.find((a) => a.id === id);
+        if (!existing) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy món mua thêm.' };
+        return Adhoc.update(id, { isChecked: !existing.isChecked }, { partial: true });
+      },
+      remove(id) {
+        const idx = adhocItems.findIndex((a) => a.id === id);
+        if (idx < 0) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy món mua thêm.' };
+        adhocItems.splice(idx, 1);
+        template.adhocItems = adhocItems;
+        delete state.checkedShop[getAdhocCheckKey(id)];
+        shoppingCategories = computeShoppingCategories();
+        Store.save();
+        return { ok: true, deletedId: id };
       }
     };
 
@@ -1815,6 +2048,7 @@ const createMealFacade = (() => {
         }
         workspaceMeta = meta ? { ...meta } : null;
         state = normalizeState(nextState || null, makeDefaultState());
+        syncAdhocCheckedState();
         effectivePresetCache.clear();
       },
       getTodayDayId: Nutrition.getTodayDayId,
@@ -2002,11 +2236,15 @@ const createMealFacade = (() => {
         const scoped = Inventory.getScoped();
         const scopedItem = (isInStock ? scoped.inStock : scoped.toBuy).find((i) => i.id === itemId);
         if (!scopedItem) return null;
+        if (scopedItem.isAdhoc) {
+          const adhocItem = adhocItems.find((a) => a.id === scopedItem.adhocId) || null;
+          return { scopedItem, base: scopedItem, food: null, adhocItem, isAdhoc: true, isInStock: false };
+        }
         const rawBase = Menu.getActivePreset().shoppingItems.find((i) => i.id === itemId);
         if (!rawBase) return null;
         const base = Catalog.getEffectiveShopItem(rawBase);
         const food = base.foodId ? foodMap[base.foodId] : null;
-        return { scopedItem, base, food, isInStock };
+        return { scopedItem, base, food, isAdhoc: false, isInStock };
       },
 
       getCatalogViewModel() {
@@ -2080,7 +2318,13 @@ const createMealFacade = (() => {
       },
       toggleShopItem(checkKey) {
         const next = !state.checkedShop[checkKey];
-        state.checkedShop[checkKey] = next;
+        if (next) state.checkedShop[checkKey] = true;
+        else delete state.checkedShop[checkKey];
+        if (typeof checkKey === 'string' && checkKey.startsWith('adhoc_')) {
+          const adhocId = checkKey.slice(6);
+          const item = adhocItems.find((a) => a.id === adhocId);
+          if (item) item.isChecked = next;
+        }
         Store.save();
         return next;
       },
@@ -2123,8 +2367,15 @@ const createMealFacade = (() => {
         const filterOutActive = (obj) => Object.fromEntries(
           Object.entries(obj || {}).filter(([k]) => !Menu.belongsToActiveMenu(k))
         );
+        const nextCheckedShop = Object.fromEntries(
+          Object.entries(state.checkedShop || {}).filter(([k]) => !Menu.belongsToActiveMenu(k) && !k.startsWith('adhoc_'))
+        );
+        for (const item of adhocItems) {
+          item.isChecked = false;
+        }
+        template.adhocItems = adhocItems;
         Store.patch({
-          checkedShop: filterOutActive(state.checkedShop),
+          checkedShop: nextCheckedShop,
           purchasedOverrides: filterOutActive(state.purchasedOverrides),
           checkedPrep: filterOutActive(state.checkedPrep),
           checkedLifestyle: {},
@@ -2164,6 +2415,16 @@ const createMealFacade = (() => {
       validateShoppingTrips: Trips.validateSchedule,
       saveShoppingTrips: Trips.save,
       deleteShoppingTrip: Trips.remove,
+      getAdhocItems: () => adhocItems.map((a) => ({ ...a })),
+      getAdhocItemById: (id) => {
+        const found = adhocItems.find((a) => a.id === id);
+        return found ? { ...found } : null;
+      },
+      validateAdhocItemInput: Adhoc.validateInput,
+      createAdhocItem: Adhoc.create,
+      updateAdhocItem: Adhoc.update,
+      toggleAdhocItem: Adhoc.toggle,
+      deleteAdhocItem: Adhoc.remove,
       getBuiltInMealImages: MenuCrud.getBuiltInMealImages,
       validateMenuPlanInput: MenuCrud.validateMenuPlanInput,
       createMenuPlan: MenuCrud.createMenuPlan,
