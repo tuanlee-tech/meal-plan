@@ -3281,6 +3281,299 @@ dialog.bottom-sheet[open]:where(:not([data-closing])) {
   user-select: none;
 }
 
+/* ==========================================================================
+   Custom Calorie & Protein Target (Auto-Balanced Carb/Fat)
+   ========================================================================== */
+.macro-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.macro-target-chip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--app-accent-border, var(--app-border));
+  background: var(--app-accent-soft);
+  color: var(--app-accent-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.macro-target-chip:active {
+  transform: scale(0.99);
+}
+
+.macro-target-chip-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  line-height: 1.35;
+}
+
+.macro-target-chip-lead .svg-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.macro-target-chip-muted {
+  opacity: 0.85;
+  font-weight: 500;
+}
+
+.macro-target-chip-cta {
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tools-icon--amber {
+  background: var(--tone-amber-soft);
+  color: var(--tone-amber-ink);
+}
+
+.scaled-item-tag {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  vertical-align: middle;
+  background: var(--app-accent-soft);
+  color: var(--app-accent-ink);
+}
+
+.macro-notice-banner {
+  margin-top: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  border: 1px solid transparent;
+}
+
+.macro-notice-banner--amber {
+  background: var(--tone-amber-soft);
+  color: var(--tone-amber-ink);
+  border-color: color-mix(in srgb, var(--tone-amber) 32%, transparent);
+}
+
+.macro-notice-banner--rose {
+  background: var(--tone-rose-soft);
+  color: var(--tone-rose-ink);
+  border-color: color-mix(in srgb, var(--tone-rose) 32%, transparent);
+}
+
+.macro-notice-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.macro-notice-icon .svg-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.macro-preset-rail {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.macro-preset-pill {
+  height: auto;
+  min-block-size: 46px;
+  padding: 8px 12px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  border-radius: 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.macro-preset-sub {
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.78;
+}
+
+.macro-input-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--app-surface-subtle);
+  border: 1px solid var(--app-border);
+}
+
+.macro-stepper-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.macro-stepper-field input {
+  width: 100%;
+  min-inline-size: 0;
+  height: 44px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  background: var(--app-surface);
+  color: var(--app-text);
+  font-size: 18px;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+}
+
+.macro-stepper-field input::-webkit-outer-spin-button,
+.macro-stepper-field input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.macro-stepper-field input:focus {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 1px;
+  border-color: var(--app-accent);
+}
+
+.macro-step-btn {
+  width: 44px;
+  min-inline-size: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface);
+  color: var(--app-text);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.macro-step-btn:active {
+  transform: scale(0.95);
+  background: var(--app-surface-subtle);
+}
+
+.macro-input-unit {
+  font-size: 11px;
+  color: var(--app-muted);
+}
+
+.macro-preview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+}
+
+.macro-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.macro-ratio-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  gap: 2px;
+  background: var(--app-surface-subtle);
+}
+
+.macro-ratio-bar > span {
+  display: block;
+  height: 100%;
+  transition: width 0.2s ease;
+}
+
+.macro-preview-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 8px;
+  border-radius: 14px;
+  text-align: center;
+}
+
+.macro-preview-tile strong {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--app-text);
+}
+
+.macro-preview-pct {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--app-muted);
+}
+
+.macro-preview-tile--amber { background: var(--tone-amber-soft); }
+.macro-preview-tile--sky { background: var(--tone-sky-soft); }
+.macro-preview-tile--rose { background: var(--tone-rose-soft); }
+
+.macro-sim-summary {
+  padding-top: 10px;
+  border-top: 1px solid var(--app-border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.macro-sim-title {
+  font-size: 12px;
+  color: var(--app-muted);
+}
+
+.macro-sim-vals {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--app-text);
+}
+
+.macro-sim-cost {
+  font-size: 12px;
+  color: var(--app-muted);
+}
+
+#btn-macro-target-save:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
 </style>
 </head>
 <body>
@@ -3491,7 +3784,7 @@ dialog.bottom-sheet[open]:where(:not([data-closing])) {
         </span>
         <div>
           <h1 id="reset-dialog-title" class="sheet-title">Bắt đầu tuần mới?</h1>
-          <p class="sheet-subtitle">Bỏ chọn toàn bộ danh sách đi chợ, số lượng đã mua thực tế và các bước sơ chế. Giá bạn chỉnh trong Kho thực phẩm vẫn được giữ nguyên.</p>
+          <p class="sheet-subtitle">Bỏ chọn toàn bộ danh sách đi chợ, số lượng đã mua thực tế và các bước sơ chế. Mục tiêu dinh dưỡng và giá bạn chỉnh trong Kho thực phẩm vẫn được giữ nguyên.</p>
         </div>
       </div>
       <div class="reset-sheet-actions">
@@ -3537,6 +3830,19 @@ dialog.bottom-sheet[open]:where(:not([data-closing])) {
     <div id="menu-picker-body" class="sheet-scroll"></div>
     <div class="sheet-footer">
       <button id="btn-menu-picker-close" type="button" class="app-btn-secondary" autofocus>Đóng</button>
+    </div>
+  </dialog>
+
+  <!-- Native <dialog> Bottom Sheet 10: Custom Calorie & Protein Target -->
+  <dialog id="macro-target-dialog" class="bottom-sheet bottom-sheet--tall" closedby="any" aria-labelledby="macro-target-title">
+    <div class="sheet-grabber" aria-hidden="true"><span class="sheet-grabber-bar"></span></div>
+    <div id="macro-target-body" class="sheet-scroll"></div>
+    <div class="sheet-footer sheet-footer--stack">
+      <button id="btn-macro-target-save" type="button" class="app-btn-accent">Áp dụng mục tiêu</button>
+      <div class="reset-sheet-actions">
+        <button id="btn-macro-target-reset" type="button" class="app-btn-secondary">Về mặc định</button>
+        <button id="btn-macro-target-close" type="button" class="app-btn-secondary">Đóng</button>
+      </div>
     </div>
   </dialog>
 
@@ -3813,6 +4119,495 @@ function buildMenuShoppingItems(mealPlan) {
 
   return items;
 }
+
+/* ==========================================================================
+   MacroEngine — Mục tiêu Calo & Đạm ưu tiên, tự cân bằng Carb/Fat theo nhóm
+   ========================================================================== */
+const MacroEngine = (() => {
+  const MIN_KCAL = 1000;
+  const MAX_KCAL = 4500;
+  const MIN_P = 40;
+  const MAX_P = 320;
+  const MAX_PROTEIN_SHARE = 0.70;
+  const FAT_IDEAL_SHARE = 0.29;
+  const FAT_FLOOR_SHARE = 0.20;
+  const FAT_REM_CAP = 0.45;
+
+  const FAT_LEVER_IDS = new Set(['dau_oliu', 'dau_me', 'hat_bi', 'mayo', 'me_trang', 'me_den']);
+  const CARB_LEVER_IDS = new Set([
+    'com_st25', 'bun_tuoi', 'banh_da', 'mi_udon',
+    'banh_bao_khong', 'khoai_lang', 'khoai_tay', 'banh_trang'
+  ]);
+
+  const PRESETS = [
+    { id: 'cut', label: 'Giảm mỡ', kcal: 1500, p: 130 },
+    { id: 'default', label: 'Mặc định', kcal: TARGETS.kcal, p: TARGETS.p },
+    { id: 'recomp', label: 'Tăng cơ nhẹ', kcal: 2000, p: 155 },
+    { id: 'bulk', label: 'Tăng cân sạch', kcal: 2400, p: 175 }
+  ];
+
+  function validateMacroInput(rawKcal, rawP) {
+    const kcal = Math.round(Number(rawKcal));
+    const p = Math.round(Number(rawP));
+    if (!Number.isFinite(kcal) || kcal < MIN_KCAL || kcal > MAX_KCAL) {
+      return {
+        ok: false,
+        kcal: Number.isFinite(kcal) ? kcal : TARGETS.kcal,
+        p: Number.isFinite(p) ? p : TARGETS.p,
+        maxP: Math.floor((Math.min(MAX_KCAL, Math.max(MIN_KCAL, kcal || TARGETS.kcal)) * MAX_PROTEIN_SHARE) / 4),
+        error: `Tổng Calo phải nằm trong khoảng ${MIN_KCAL.toLocaleString('vi-VN')} – ${MAX_KCAL.toLocaleString('vi-VN')} kcal/ngày.`
+      };
+    }
+    const maxP = Math.min(MAX_P, Math.floor((kcal * MAX_PROTEIN_SHARE) / 4));
+    if (!Number.isFinite(p) || p < MIN_P || p > MAX_P) {
+      return {
+        ok: false,
+        kcal,
+        p: Number.isFinite(p) ? p : TARGETS.p,
+        maxP,
+        error: `Lượng Đạm phải nằm trong khoảng ${MIN_P} – ${MAX_P}g/ngày.`
+      };
+    }
+    if (p * 4 > kcal * MAX_PROTEIN_SHARE) {
+      return {
+        ok: false,
+        kcal,
+        p,
+        maxP,
+        error: `Đạm vượt quá 70% tổng Calo (cần chừa tối thiểu 20% Fat & 10% Carb). Mức Đạm tối đa cho ${kcal.toLocaleString('vi-VN')} kcal là ${maxP}g.`
+      };
+    }
+    return { ok: true, kcal, p, maxP };
+  }
+
+  function computeAutoMacroTargets(rawKcal, rawP) {
+    const v = validateMacroInput(rawKcal, rawP);
+    if (!v.ok) {
+      return { valid: false, error: v.error, kcal: v.kcal, p: v.p, maxP: v.maxP };
+    }
+    const { kcal, p, maxP } = v;
+    const remKcal = kcal - p * 4;
+    const fatFloorKcal = kcal * FAT_FLOOR_SHARE;
+    const fatIdealKcal = kcal * FAT_IDEAL_SHARE;
+    const fatKcal = Math.max(fatFloorKcal, Math.min(fatIdealKcal, remKcal * FAT_REM_CAP));
+    const f = Math.max(15, Math.round(fatKcal / 9));
+    const c = Math.max(0, Math.round((kcal - p * 4 - f * 9) / 4));
+    const pPct = Math.round(((p * 4) / kcal) * 100);
+    const fPct = Math.round(((f * 9) / kcal) * 100);
+    const cPct = Math.max(0, 100 - pPct - fPct);
+    return { valid: true, kcal, p, c, f, pPct, cPct, fPct, maxP };
+  }
+
+  function getLeverConfig(item, food) {
+    const qty = item.qty;
+    if (!food) return { role: 'fixed', step: 1, min: qty, max: qty, discrete: true };
+
+    if (food.cat === 'Đạm & Trứng') {
+      if (food.id === 'trung') {
+        return { role: 'protein', step: 1, min: 1, max: Math.max(4, Math.round(qty * 2.5)), discrete: true };
+      }
+      return {
+        role: 'protein',
+        step: 5,
+        min: Math.max(20, Math.round((qty * 0.35) / 5) * 5),
+        max: Math.max(qty, Math.round((qty * 2.5) / 5) * 5),
+        discrete: false
+      };
+    }
+
+    if (FAT_LEVER_IDS.has(food.id)) {
+      if (food.id === 'dau_oliu' || food.id === 'dau_me') {
+        return {
+          role: 'fat',
+          step: 1,
+          min: Math.min(qty, Math.max(2, Math.round(qty * 0.35))),
+          max: Math.max(18, Math.round(qty * 2.5)),
+          discrete: false
+        };
+      }
+      if (food.id === 'me_trang' || food.id === 'me_den') {
+        return {
+          role: 'fat',
+          step: 1,
+          min: Math.max(1, Math.round(qty * 0.35)),
+          max: Math.max(qty, Math.round(qty * 2.5)),
+          discrete: false
+        };
+      }
+      if (food.id === 'mayo') {
+        return {
+          role: 'fat',
+          step: 2,
+          min: Math.max(2, Math.round((qty * 0.35) / 2) * 2),
+          max: Math.max(qty, Math.round((qty * 2.5) / 2) * 2),
+          discrete: false
+        };
+      }
+      return {
+        role: 'fat',
+        step: 5,
+        min: Math.max(10, Math.round((qty * 0.35) / 5) * 5),
+        max: Math.max(qty, Math.round((qty * 2.5) / 5) * 5),
+        discrete: false
+      };
+    }
+
+    if (CARB_LEVER_IDS.has(food.id) || (food.id === 'bot_bap' && qty >= 20)) {
+      if (food.id === 'banh_bao_khong') {
+        return { role: 'carb', step: 1, min: 1, max: Math.max(3, Math.round(qty * 2.5)), discrete: true };
+      }
+      return {
+        role: 'carb',
+        step: 5,
+        min: Math.max(15, Math.round((qty * 0.35) / 5) * 5),
+        max: Math.max(qty, Math.round((qty * 2.5) / 5) * 5),
+        discrete: false
+      };
+    }
+
+    if (food.cat === 'Sữa & Đồ uống') {
+      if (food.id === 'sua_chua') {
+        return {
+          role: 'dairy',
+          step: 50,
+          min: 100,
+          max: Math.max(300, Math.round((qty * 2.0) / 50) * 50),
+          discrete: false
+        };
+      }
+      return {
+        role: 'dairy',
+        step: 10,
+        min: Math.max(50, Math.round((qty * 0.5) / 10) * 10),
+        max: Math.max(qty, Math.round((qty * 2.0) / 10) * 10),
+        discrete: false
+      };
+    }
+
+    return { role: 'fixed', step: 1, min: qty, max: qty, discrete: true };
+  }
+
+  function escapeRegExp(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function formatScaledItemName(baseName, baseQty, newQty, food) {
+    if (newQty === baseQty || !food) return baseName;
+
+    if (food.buyRatio && food.buyRatio > 1.01) {
+      const shellQty = Math.round(newQty * food.buyRatio);
+      const re = /\(\d+g\s*thịt\s*~\s*\d+g\s*cả vỏ\)/i;
+      if (re.test(baseName)) {
+        return baseName.replace(re, `(${newQty}g thịt ~ ${shellQty}g cả vỏ)`);
+      }
+    }
+
+    if (food.id === 'com_st25') {
+      const re = /\(\d+g\s*chín\)/i;
+      if (re.test(baseName)) {
+        return baseName.replace(re, `(${newQty}g chín)`);
+      }
+    }
+
+    if (food.id === 'sua_chua') {
+      const label = newQty % 100 === 0 ? `(${newQty / 100} hộp ${newQty}g)` : `(${newQty}g)`;
+      if (/\([^)]*g\)/i.test(baseName)) {
+        return baseName.replace(/\([^)]*g\)/i, label);
+      }
+    }
+
+    if (food.id === 'mi_udon') {
+      const label = newQty === 200 ? '(1 gói 200g)' : `(${newQty}g)`;
+      if (/\([^)]*g\)/i.test(baseName)) {
+        return baseName.replace(/\([^)]*g\)/i, label);
+      }
+    }
+
+    if (food.id === 'sua_tuoi') {
+      const label = newQty === 220 ? '(1 bịch 220ml)' : `(${newQty}ml)`;
+      if (/\([^)]*ml\)/i.test(baseName)) {
+        return baseName.replace(/\([^)]*ml\)/i, label);
+      }
+    }
+
+    const sp = food.baseUnit === 'g' || food.baseUnit === 'ml' ? '' : ' ';
+    const replacement = `(${newQty}${sp}${food.baseUnit})`;
+    const unitEsc = escapeRegExp(food.baseUnit);
+    const exactQtyRe = new RegExp(`\\([^)]*\\b${escapeRegExp(String(baseQty))}\\s*${unitEsc}[^)]*\\)`, 'i');
+    if (exactQtyRe.test(baseName)) {
+      return baseName.replace(exactQtyRe, replacement);
+    }
+
+    const lastParenRe = /\(([^()]+)\)(?!.*\([^()]*\))/;
+    const match = baseName.match(lastParenRe);
+    if (match && match[1].toLowerCase().includes(food.baseUnit.toLowerCase())) {
+      return baseName.replace(lastParenRe, replacement);
+    }
+
+    return `${baseName} ${replacement}`;
+  }
+
+  function calcTotals(nodes) {
+    let kcal = 0;
+    let p = 0;
+    let c = 0;
+    let f = 0;
+    for (let i = 0; i < nodes.length; i += 1) {
+      const n = nodes[i];
+      if (!n.food) continue;
+      const r = n.qty / n.food.baseQty;
+      kcal += n.food.kcal * r;
+      p += n.food.p * r;
+      c += n.food.c * r;
+      f += n.food.f * r;
+    }
+    return { kcal, p, c, f };
+  }
+
+  function adjustGroup(groupNodes, targetDelta, metricPerUnitFn, weightFn) {
+    if (!groupNodes.length || Math.abs(targetDelta) < 0.01) return targetDelta;
+    let remaining = targetDelta;
+
+    for (let iter = 0; iter < 4; iter += 1) {
+      if (Math.abs(remaining) < 0.01) break;
+      const increasing = remaining > 0;
+      const active = groupNodes.filter((n) => {
+        const m = metricPerUnitFn(n);
+        if (m <= 0.0001) return false;
+        return increasing ? n.qty < n.cfg.max - 0.001 : n.qty > n.cfg.min + 0.001;
+      });
+      if (!active.length) break;
+
+      const weights = active.map((n) => Math.max(0.05, weightFn(n)) * Math.max(0.001, metricPerUnitFn(n) * n.food.baseQty));
+      const sumW = weights.reduce((s, w) => s + w, 0);
+      if (sumW <= 0) break;
+
+      let applied = 0;
+      for (let i = 0; i < active.length; i += 1) {
+        const n = active[i];
+        const share = remaining * (weights[i] / sumW);
+        const metricPerUnit = metricPerUnitFn(n);
+        const rawDeltaQty = share / metricPerUnit;
+        const nextQty = Math.min(n.cfg.max, Math.max(n.cfg.min, n.qty + rawDeltaQty));
+        const actualDeltaQty = nextQty - n.qty;
+        n.qty = nextQty;
+        applied += actualDeltaQty * metricPerUnit;
+      }
+      remaining -= applied;
+      if (Math.abs(applied) < 0.01) break;
+    }
+    return remaining;
+  }
+
+  function scaleDayMeals(day, target) {
+    const nodes = [];
+    day.meals.forEach((meal, mealIdx) => {
+      meal.items.forEach((item, itemIdx) => {
+        const food = FOOD_MAP[item.foodId];
+        nodes.push({
+          mealIdx,
+          itemIdx,
+          item,
+          food,
+          cfg: getLeverConfig(item, food),
+          qty: item.qty
+        });
+      });
+    });
+
+    const proteinCont = nodes.filter((n) => n.cfg.role === 'protein' && !n.cfg.discrete);
+    const proteinAll = nodes.filter((n) => n.cfg.role === 'protein');
+    const fatNodes = nodes.filter((n) => n.cfg.role === 'fat');
+    const carbCont = nodes.filter((n) => n.cfg.role === 'carb' && !n.cfg.discrete);
+    const carbAll = nodes.filter((n) => n.cfg.role === 'carb');
+    const dairyNodes = nodes.filter((n) => n.cfg.role === 'dairy');
+
+    const pMetric = (n) => n.food.p / n.food.baseQty;
+    const fMetric = (n) => n.food.f / n.food.baseQty;
+    const kMetric = (n) => n.food.kcal / n.food.baseQty;
+
+    for (let outer = 0; outer < 3; outer += 1) {
+      // 1. Protein pass (prefer lean/fatty weighting when fat deviates)
+      let tot = calcTotals(nodes);
+      const deltaP = target.p - tot.p;
+      const fatExcess = tot.f - target.f;
+      const pWeight = (n) => {
+        const ratio = n.food.p > 0 ? n.food.f / n.food.p : 0;
+        if (deltaP > 0 && fatExcess > 3) return 1 / (1 + ratio * 1.8);
+        if (deltaP < 0 && fatExcess > 3) return 1 + ratio * 1.5;
+        return 1;
+      };
+      const remP = adjustGroup(proteinCont, deltaP, pMetric, pWeight);
+      if (Math.abs(remP) > 4) {
+        adjustGroup(proteinAll, remP, pMetric, pWeight);
+      }
+
+      // 2. Fat pass
+      tot = calcTotals(nodes);
+      adjustGroup(fatNodes, target.f - tot.f, fMetric, () => 1);
+
+      // 3. Carb / Calorie pass
+      tot = calcTotals(nodes);
+      let remK = adjustGroup(carbCont, target.kcal - tot.kcal, kMetric, () => 1);
+      if (Math.abs(remK) > 90) {
+        remK = adjustGroup(carbAll, remK, kMetric, () => 1);
+      }
+      if (Math.abs(remK) > 40 && dairyNodes.length) {
+        adjustGroup(dairyNodes, remK, kMetric, () => 1);
+      }
+    }
+
+    // Round all adjustable nodes to practical culinary increments
+    for (let i = 0; i < nodes.length; i += 1) {
+      const n = nodes[i];
+      if (n.cfg.role === 'fixed') continue;
+      const rounded = Math.round(n.qty / n.cfg.step) * n.cfg.step;
+      n.qty = Math.min(n.cfg.max, Math.max(n.cfg.min, rounded));
+    }
+
+    // Discrete post-rounding polish: Protein (up to 6 steps)
+    for (let step = 0; step < 6; step += 1) {
+      const tot = calcTotals(nodes);
+      const errP = Math.abs(tot.p - target.p);
+      if (errP <= 1.5) break;
+      const dir = target.p > tot.p ? 1 : -1;
+      let bestNode = null;
+      let bestErr = errP;
+      for (const n of proteinCont) {
+        const next = n.qty + dir * n.cfg.step;
+        if (next < n.cfg.min || next > n.cfg.max) continue;
+        const candP = tot.p + dir * n.cfg.step * pMetric(n);
+        const candErr = Math.abs(candP - target.p);
+        if (candErr < bestErr - 0.05) {
+          bestErr = candErr;
+          bestNode = n;
+        }
+      }
+      if (!bestNode) break;
+      bestNode.qty += dir * bestNode.cfg.step;
+    }
+
+    // Discrete post-rounding polish: Fat (up to 6 steps)
+    for (let step = 0; step < 6; step += 1) {
+      const tot = calcTotals(nodes);
+      const errF = Math.abs(tot.f - target.f);
+      const errK = Math.abs(tot.kcal - target.kcal);
+      if (errF <= 1.5) break;
+      const dir = target.f > tot.f ? 1 : -1;
+      let bestNode = null;
+      let bestErr = errF;
+      for (const n of fatNodes) {
+        const next = n.qty + dir * n.cfg.step;
+        if (next < n.cfg.min || next > n.cfg.max) continue;
+        const candF = tot.f + dir * n.cfg.step * fMetric(n);
+        const candK = tot.kcal + dir * n.cfg.step * kMetric(n);
+        const candErrF = Math.abs(candF - target.f);
+        const candErrK = Math.abs(candK - target.kcal);
+        if (candErrF < bestErr - 0.05 && candErrK <= errK + 40) {
+          bestErr = candErrF;
+          bestNode = n;
+        }
+      }
+      if (!bestNode) break;
+      bestNode.qty += dir * bestNode.cfg.step;
+    }
+
+    // Discrete post-rounding polish: Carb / Calories (up to 12 steps)
+    for (let step = 0; step < 12; step += 1) {
+      const tot = calcTotals(nodes);
+      const errK = Math.abs(tot.kcal - target.kcal);
+      if (errK <= 10) break;
+      const dir = target.kcal > tot.kcal ? 1 : -1;
+      let bestNode = null;
+      let bestErr = errK;
+      for (const n of carbCont) {
+        const next = n.qty + dir * n.cfg.step;
+        if (next < n.cfg.min || next > n.cfg.max) continue;
+        const candK = tot.kcal + dir * n.cfg.step * kMetric(n);
+        const candErr = Math.abs(candK - target.kcal);
+        if (candErr < bestErr - 1) {
+          bestErr = candErr;
+          bestNode = n;
+        }
+      }
+      if (!bestNode) break;
+      bestNode.qty += dir * bestNode.cfg.step;
+    }
+
+    // Materialize scaled day
+    const nodeMap = new Map();
+    for (const n of nodes) nodeMap.set(`${n.mealIdx}:${n.itemIdx}`, n);
+
+    const meals = day.meals.map((meal, mealIdx) => ({
+      ...meal,
+      items: meal.items.map((item, itemIdx) => {
+        const n = nodeMap.get(`${mealIdx}:${itemIdx}`);
+        const newQty = n ? n.qty : item.qty;
+        const food = n?.food;
+        if (!food) return { ...item };
+        const r = newQty / food.baseQty;
+        return {
+          ...item,
+          qty: newQty,
+          baseQty: item.qty,
+          isScaled: newQty !== item.qty,
+          name: formatScaledItemName(item.name, item.qty, newQty, food),
+          kcal: +(food.kcal * r).toFixed(1),
+          p: +(food.p * r).toFixed(1),
+          c: +(food.c * r).toFixed(1),
+          f: +(food.f * r).toFixed(1)
+        };
+      })
+    }));
+
+    return { ...day, meals };
+  }
+
+  function scaleMealPlan(basePlan, target) {
+    const mealPlan = basePlan.map((day) => scaleDayMeals(day, target));
+    const actualAvg = mealPlan.reduce((acc, day) => {
+      const dt = day.meals.reduce((dm, meal) => {
+        const mt = meal.items.reduce((im, it) => ({
+          kcal: im.kcal + it.kcal,
+          p: im.p + it.p,
+          c: im.c + it.c,
+          f: im.f + it.f
+        }), { kcal: 0, p: 0, c: 0, f: 0 });
+        return { kcal: dm.kcal + mt.kcal, p: dm.p + mt.p, c: dm.c + mt.c, f: dm.f + mt.f };
+      }, { kcal: 0, p: 0, c: 0, f: 0 });
+      return {
+        kcal: acc.kcal + dt.kcal / 7,
+        p: acc.p + dt.p / 7,
+        c: acc.c + dt.c / 7,
+        f: acc.f + dt.f / 7
+      };
+    }, { kcal: 0, p: 0, c: 0, f: 0 });
+
+    const isConstrained =
+      Math.abs(actualAvg.kcal - target.kcal) > Math.max(60, target.kcal * 0.04) ||
+      Math.abs(actualAvg.p - target.p) > Math.max(8, target.p * 0.06);
+
+    return {
+      mealPlan,
+      actualAvg: {
+        kcal: +actualAvg.kcal.toFixed(1),
+        p: +actualAvg.p.toFixed(1),
+        c: +actualAvg.c.toFixed(1),
+        f: +actualAvg.f.toFixed(1)
+      },
+      isConstrained
+    };
+  }
+
+  return {
+    DEFAULT_TARGETS: TARGETS,
+    PRESETS,
+    validateMacroInput,
+    computeAutoMacroTargets,
+    scaleMealPlan,
+    formatScaledItemName
+  };
+})();
 
 const PANTRY_ITEMS = [
   { foodId: 'com_st25', name: 'Gạo trắng ST25 & Bánh tráng mè đen', detail: 'Gạo ST25 nấu cơm hộp, bánh tráng cuốn mè đen Phương Nguyên dùng 2–3 tuần', img: 'data:image/webp;base64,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' },
@@ -5304,6 +6099,7 @@ const MealFacade = (() => {
     checkedLifestyle: {},
     dismissedOnboarding: false,
     pantryExpanded: false,
+    customTargets: null,       // null => base TARGETS; else { kcal: number, p: number }
     darkMode: null             // null => follow OS preference
   };
 
@@ -5313,12 +6109,17 @@ const MealFacade = (() => {
         const saved = localStorage.getItem(STORAGE_KEY);
         if (saved) {
           const parsed = JSON.parse(saved);
+          const rawCustom = parsed.customTargets;
+          const validCustom = rawCustom && typeof rawCustom === 'object'
+            ? MacroEngine.validateMacroInput(rawCustom.kcal, rawCustom.p)
+            : null;
           state = {
             ...state,
             ...parsed,
             activeMenuId: MENU_PRESETS.some((m) => m.id === parsed.activeMenuId) ? parsed.activeMenuId : 'com_nha',
             activeDay: DAY_IDS.includes(parsed.activeDay) ? parsed.activeDay : todayId,
             shopDay: DAY_IDS.includes(parsed.shopDay) ? parsed.shopDay : todayId,
+            customTargets: validCustom && validCustom.ok ? { kcal: validCustom.kcal, p: validCustom.p } : null,
             editingCatalogId: null
           };
         } else {
@@ -5441,11 +6242,118 @@ const MealFacade = (() => {
     }
   };
 
-  /* --- Menu Subsystem (4 Non-Sequential Themed Presets) --- */
+  /* --- Menu Subsystem (4 Non-Sequential Themed Presets + Memoized Scaling) --- */
+  const effectivePresetCache = new Map();
+
   const Menu = {
     getPresets: () => MENU_PRESETS,
+    getActiveTargets() {
+      if (!state.customTargets) {
+        const pPct = Math.round(((TARGETS.p * 4) / TARGETS.kcal) * 100);
+        const fPct = Math.round(((TARGETS.f * 9) / TARGETS.kcal) * 100);
+        return {
+          ...TARGETS,
+          pPct,
+          fPct,
+          cPct: Math.max(0, 100 - pPct - fPct),
+          isCustom: false
+        };
+      }
+      const computed = MacroEngine.computeAutoMacroTargets(state.customTargets.kcal, state.customTargets.p);
+      if (!computed.valid) {
+        const pPct = Math.round(((TARGETS.p * 4) / TARGETS.kcal) * 100);
+        const fPct = Math.round(((TARGETS.f * 9) / TARGETS.kcal) * 100);
+        return { ...TARGETS, pPct, fPct, cPct: Math.max(0, 100 - pPct - fPct), isCustom: false };
+      }
+      return { ...computed, isCustom: true };
+    },
+    getEffectivePreset(presetId) {
+      const rawPreset = MENU_PRESETS.find((m) => m.id === presetId) || MENU_PRESETS[0];
+      const ct = state.customTargets;
+      const cacheKey = `${rawPreset.id}|${ct ? `${ct.kcal}_${ct.p}` : 'default'}`;
+      if (effectivePresetCache.has(cacheKey)) {
+        return effectivePresetCache.get(cacheKey);
+      }
+
+      let result;
+      if (!ct) {
+        result = {
+          ...rawPreset,
+          actualAvg: Nutrition.getWeeklyAverage(rawPreset.mealPlan),
+          isConstrained: false,
+          isCustomScaled: false
+        };
+      } else {
+        const targets = Menu.getActiveTargets();
+        const scaled = MacroEngine.scaleMealPlan(rawPreset.mealPlan, targets);
+        const shoppingItems = buildMenuShoppingItems(scaled.mealPlan);
+        result = {
+          ...rawPreset,
+          mealPlan: scaled.mealPlan,
+          shoppingItems,
+          actualAvg: scaled.actualAvg,
+          isConstrained: scaled.isConstrained,
+          isCustomScaled: true
+        };
+      }
+      effectivePresetCache.set(cacheKey, result);
+      return result;
+    },
     getActivePreset() {
-      return MENU_PRESETS.find((m) => m.id === state.activeMenuId) || MENU_PRESETS[0];
+      return Menu.getEffectivePreset(state.activeMenuId);
+    },
+    previewCustomTargets(rawKcal, rawP, presetId = state.activeMenuId) {
+      const computed = MacroEngine.computeAutoMacroTargets(rawKcal, rawP);
+      if (!computed.valid) {
+        return { ...computed, preset: null, previewAvg: null, isConstrained: false, weeklyTotal: 0, baseWeeklyTotal: 0 };
+      }
+      const rawPreset = MENU_PRESETS.find((m) => m.id === presetId) || MENU_PRESETS[0];
+      const isDefault = computed.kcal === TARGETS.kcal && computed.p === TARGETS.p;
+      const baseWeeklyTotal = rawPreset.shoppingItems
+        .map(Catalog.getEffectiveShopItem)
+        .reduce((s, it) => s + it.week.price, 0);
+
+      if (isDefault) {
+        return {
+          ...computed,
+          isDefault: true,
+          preset: rawPreset,
+          previewAvg: Nutrition.getWeeklyAverage(rawPreset.mealPlan),
+          isConstrained: false,
+          weeklyTotal: baseWeeklyTotal,
+          baseWeeklyTotal
+        };
+      }
+
+      const scaled = MacroEngine.scaleMealPlan(rawPreset.mealPlan, computed);
+      const shopItems = buildMenuShoppingItems(scaled.mealPlan).map(Catalog.getEffectiveShopItem);
+      const weeklyTotal = shopItems.reduce((s, it) => s + it.week.price, 0);
+      return {
+        ...computed,
+        isDefault: false,
+        preset: rawPreset,
+        previewAvg: scaled.actualAvg,
+        isConstrained: scaled.isConstrained,
+        weeklyTotal,
+        baseWeeklyTotal
+      };
+    },
+    setCustomTargets(rawKcal, rawP) {
+      const v = MacroEngine.validateMacroInput(rawKcal, rawP);
+      if (!v.ok) return v;
+      if (v.kcal === TARGETS.kcal && v.p === TARGETS.p) {
+        Store.patch({ customTargets: null });
+      } else {
+        Store.patch({ customTargets: { kcal: v.kcal, p: v.p } });
+      }
+      effectivePresetCache.clear();
+      haptic(12);
+      return { ok: true, kcal: v.kcal, p: v.p };
+    },
+    resetCustomTargets() {
+      Store.patch({ customTargets: null });
+      effectivePresetCache.clear();
+      haptic(10);
     },
     scopeKey(rawKey) {
       return state.activeMenuId === 'com_nha' ? rawKey : `${state.activeMenuId}__${rawKey}`;
@@ -5457,9 +6365,10 @@ const MealFacade = (() => {
       return key.startsWith(`${state.activeMenuId}__`);
     },
     getPresetStats(preset) {
-      const items = preset.shoppingItems.map(Catalog.getEffectiveShopItem);
+      const effective = Menu.getEffectivePreset(preset.id);
+      const items = effective.shoppingItems.map(Catalog.getEffectiveShopItem);
       const weeklyTotal = items.reduce((s, it) => s + it.week.price, 0);
-      const avg = Nutrition.getWeeklyAverage(preset.mealPlan);
+      const avg = effective.actualAvg || Nutrition.getWeeklyAverage(effective.mealPlan);
       return { weeklyTotal, itemCount: items.length, avgKcal: Math.round(avg.kcal), avgP: Math.round(avg.p) };
     },
     setActiveMenu(menuId) {
@@ -5747,6 +6656,10 @@ const MealFacade = (() => {
     getActivePreset: Menu.getActivePreset,
     getPresetStats: Menu.getPresetStats,
     setActiveMenu: Menu.setActiveMenu,
+    getActiveTargets: Menu.getActiveTargets,
+    previewCustomTargets: Menu.previewCustomTargets,
+    setCustomTargets: Menu.setCustomTargets,
+    resetCustomTargets: Menu.resetCustomTargets,
 
     getHeaderMeta() {
       const preset = Menu.getActivePreset();
@@ -6152,7 +7065,10 @@ function openMealSheet(dayId, mealIdx) {
 
   const rowsHtml = meal.items.map((it) => `
     <tr>
-      <td style="font-weight:500;color:var(--app-text);line-height:1.35">${escapeHtml(it.name)}</td>
+      <td style="font-weight:500;color:var(--app-text);line-height:1.35">
+        ${escapeHtml(it.name)}
+        ${it.isScaled ? '<span class="scaled-item-tag">đã chỉnh</span>' : ''}
+      </td>
       <td style="font-weight:700">${Math.round(it.kcal)}</td>
       <td style="font-weight:600;color:var(--tone-amber-ink)">${fmtNum(it.p)}</td>
       <td style="font-weight:600;color:var(--tone-sky-ink)">${fmtNum(it.c)}</td>
@@ -6778,6 +7694,7 @@ function openFilterSheet() {
 function renderToolsSheet() {
   const dark = MealFacade.isDark();
   const overrideCount = MealFacade.getOverrideCount();
+  const activeTargets = MealFacade.getActiveTargets();
   const bodyEl = document.getElementById('tools-dialog-body');
   if (!bodyEl) return;
 
@@ -6789,6 +7706,20 @@ function renderToolsSheet() {
       </div>
 
       <div class="tools-list">
+        <button id="btn-tools-macro-target" type="button" class="tools-row">
+          <span class="tools-row-lead">
+            <span class="tools-icon tools-icon--amber">${icon('sliders')}</span>
+            <span class="tools-text">
+              <span class="tools-title">Mục tiêu Calo &amp; Đạm</span>
+              <span class="tools-sub tabular-nums">${activeTargets.kcal.toLocaleString('vi-VN')} kcal · ${fmtNum(activeTargets.p)}g Đạm (C/F tự cân bằng)</span>
+            </span>
+          </span>
+          <span class="tools-row-end">
+            ${activeTargets.isCustom ? '<span class="badge badge--emerald">Tùy chỉnh</span>' : ''}
+            ${icon('chevron-right')}
+          </span>
+        </button>
+
         <button id="btn-tools-catalog" type="button" class="tools-row">
           <span class="tools-row-lead">
             <span class="tools-icon tools-icon--emerald">${icon('database')}</span>
@@ -6840,6 +7771,10 @@ function renderToolsSheet() {
   `;
 
   const toolsDialog = document.getElementById('tools-dialog');
+  document.getElementById('btn-tools-macro-target')?.addEventListener('click', async () => {
+    await closeTopLayer(toolsDialog);
+    openMacroTargetSheet();
+  });
   document.getElementById('btn-tools-catalog')?.addEventListener('click', async () => {
     await closeTopLayer(toolsDialog);
     openCatalogSheet();
@@ -6994,6 +7929,189 @@ function openMenuPickerSheet() {
 
   haptic(8);
   dialog?.showModal();
+}
+
+/* ==========================================================================
+   Bottom Sheet 10: Custom Calorie & Protein Target (Auto-Balanced Carb/Fat)
+   ========================================================================== */
+function renderMacroLivePreview(rawKcal, rawP) {
+  const previewEl = document.getElementById('macro-live-preview');
+  const saveBtn = document.getElementById('btn-macro-target-save');
+  if (!previewEl) return;
+
+  const preview = MealFacade.previewCustomTargets(rawKcal, rawP);
+  if (!preview.valid) {
+    if (saveBtn) saveBtn.disabled = true;
+    previewEl.innerHTML = `
+      <div class="macro-notice-banner macro-notice-banner--rose" role="alert">
+        <span class="macro-notice-icon">${icon('shield')}</span>
+        <span>${escapeHtml(preview.error)}</span>
+      </div>
+    `;
+    return;
+  }
+
+  if (saveBtn) saveBtn.disabled = false;
+  const deltaCost = preview.weeklyTotal - preview.baseWeeklyTotal;
+  const costDeltaText = Math.abs(deltaCost) < 1000
+    ? 'Tương đương mặc định'
+    : `${deltaCost > 0 ? '+' : '−'}${fmtVnd(Math.abs(deltaCost))}/tuần so với mặc định`;
+
+  const constrainedHtml = preview.isConstrained ? `
+    <div class="macro-notice-banner macro-notice-banner--amber" role="status">
+      <span class="macro-notice-icon">${icon('bulb')}</span>
+      <span>Thực đơn 3 bữa hiện tại có biên độ khẩu phần thực tế <strong>0.35×–2.5×</strong> nên chưa chạm sát hoàn toàn mục tiêu. Hệ thống sẽ áp dụng mức gần nhất có thể.</span>
+    </div>
+  ` : '';
+
+  previewEl.innerHTML = `
+    <div class="macro-preview-card">
+      <div class="macro-preview-head">
+        <span class="micro-label" style="color:var(--app-accent-ink)">Phân bổ tự động (Carb &amp; Fat)</span>
+        <span class="badge ${preview.isDefault ? 'badge--neutral' : 'badge--emerald'} tabular-nums">${preview.isDefault ? 'Mặc định' : `${preview.kcal.toLocaleString('vi-VN')} kcal`}</span>
+      </div>
+
+      <div class="macro-ratio-bar" role="img" aria-label="Tỷ lệ Đạm ${preview.pPct}%, Carb ${preview.cPct}%, Fat ${preview.fPct}%">
+        <span style="width:${preview.pPct}%;background:var(--tone-amber)"></span>
+        <span style="width:${preview.cPct}%;background:var(--tone-sky)"></span>
+        <span style="width:${preview.fPct}%;background:var(--tone-rose)"></span>
+      </div>
+
+      <div class="bento-grid-3">
+        <div class="macro-preview-tile macro-preview-tile--amber">
+          <span class="micro-label" style="color:var(--tone-amber-ink)">Đạm ưu tiên</span>
+          <strong class="tabular-nums">${preview.p}g</strong>
+          <span class="macro-preview-pct tabular-nums">${preview.pPct}% kcal</span>
+        </div>
+        <div class="macro-preview-tile macro-preview-tile--sky">
+          <span class="micro-label" style="color:var(--tone-sky-ink)">Carb tự cân</span>
+          <strong class="tabular-nums">${preview.c}g</strong>
+          <span class="macro-preview-pct tabular-nums">${preview.cPct}% kcal</span>
+        </div>
+        <div class="macro-preview-tile macro-preview-tile--rose">
+          <span class="micro-label" style="color:var(--tone-rose-ink)">Fat tự cân</span>
+          <strong class="tabular-nums">${preview.f}g</strong>
+          <span class="macro-preview-pct tabular-nums">${preview.fPct}% kcal</span>
+        </div>
+      </div>
+
+      <div class="macro-sim-summary">
+        <p class="macro-sim-title">Dự kiến trên bộ <strong>${escapeHtml(preview.preset.name)}</strong> (TB 7 ngày)</p>
+        <p class="macro-sim-vals tabular-nums">
+          <strong>${Math.round(preview.previewAvg.kcal).toLocaleString('vi-VN')} kcal</strong>
+          · <span style="color:var(--tone-amber-ink)">${fmtNum(preview.previewAvg.p)}g P</span>
+          · <span style="color:var(--tone-sky-ink)">${fmtNum(preview.previewAvg.c)}g C</span>
+          · <span style="color:var(--tone-rose-ink)">${fmtNum(preview.previewAvg.f)}g F</span>
+        </p>
+        <p class="macro-sim-cost tabular-nums">Đi chợ dự kiến: <strong>${fmtVnd(preview.weeklyTotal)}</strong> (${costDeltaText})</p>
+      </div>
+    </div>
+    ${constrainedHtml}
+  `;
+}
+
+function syncMacroPresetPills(bodyEl, kcal, p) {
+  bodyEl.querySelectorAll('[data-macro-preset]').forEach((btn) => {
+    const active = Number(btn.dataset.kcal) === Math.round(Number(kcal)) && Number(btn.dataset.p) === Math.round(Number(p));
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+}
+
+function openMacroTargetSheet() {
+  const activeTargets = MealFacade.getActiveTargets();
+  const bodyEl = document.getElementById('macro-target-body');
+  const dialog = document.getElementById('macro-target-dialog');
+  if (!bodyEl || !dialog) return;
+
+  const initKcal = activeTargets.kcal;
+  const initP = activeTargets.p;
+
+  bodyEl.innerHTML = `
+    <div class="sheet-form-wrap" style="gap:14px">
+      <div>
+        <h1 id="macro-target-title" class="sheet-title">Mục tiêu Calo &amp; Đạm</h1>
+        <p class="sheet-subtitle" style="margin-top:2px">Chỉ cần nhập <strong>Tổng Calo</strong> và <strong>Đạm</strong>. App tự cân bằng <strong>Fat (~29%, sàn 20%)</strong> &amp; <strong>Carb</strong>, co giãn 4 thực đơn và đồng bộ danh sách Đi chợ.</p>
+      </div>
+
+      <div>
+        <span class="micro-label" style="display:block;margin-bottom:8px">Gợi ý nhanh</span>
+        <div class="macro-preset-rail" role="group" aria-label="Gợi ý nhanh mục tiêu dinh dưỡng">
+          ${MacroEngine.PRESETS.map((pr) => `
+            <button type="button" data-macro-preset="${pr.id}" data-kcal="${pr.kcal}" data-p="${pr.p}" class="filter-pill macro-preset-pill ${(pr.kcal === initKcal && pr.p === initP) ? 'is-active' : ''}" aria-pressed="${pr.kcal === initKcal && pr.p === initP}">
+              <span>${escapeHtml(pr.label)}</span>
+              <span class="macro-preset-sub tabular-nums">${pr.kcal.toLocaleString('vi-VN')} / ${pr.p}g</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="bento-grid-2">
+        <div class="macro-input-card">
+          <label for="macro-kcal-input" class="micro-label">Tổng Calo / ngày</label>
+          <div class="macro-stepper-field">
+            <button type="button" class="macro-step-btn" data-macro-step="kcal:-50" aria-label="Giảm 50 kcal">−</button>
+            <input id="macro-kcal-input" type="number" inputmode="numeric" min="1000" max="4500" step="50" value="${initKcal}" />
+            <button type="button" class="macro-step-btn" data-macro-step="kcal:50" aria-label="Tăng 50 kcal">+</button>
+          </div>
+          <span class="macro-input-unit">kcal (1.000 – 4.500)</span>
+        </div>
+
+        <div class="macro-input-card">
+          <label for="macro-p-input" class="micro-label">Đạm ưu tiên / ngày</label>
+          <div class="macro-stepper-field">
+            <button type="button" class="macro-step-btn" data-macro-step="p:-5" aria-label="Giảm 5g đạm">−</button>
+            <input id="macro-p-input" type="number" inputmode="numeric" min="40" max="320" step="5" value="${initP}" />
+            <button type="button" class="macro-step-btn" data-macro-step="p:5" aria-label="Tăng 5g đạm">+</button>
+          </div>
+          <span class="macro-input-unit">gram (40 – 320g)</span>
+        </div>
+      </div>
+
+      <div id="macro-live-preview"></div>
+    </div>
+  `;
+
+  const kcalInput = document.getElementById('macro-kcal-input');
+  const pInput = document.getElementById('macro-p-input');
+  const updatePreview = () => {
+    const k = kcalInput?.value;
+    const p = pInput?.value;
+    syncMacroPresetPills(bodyEl, k, p);
+    renderMacroLivePreview(k, p);
+  };
+
+  kcalInput?.addEventListener('input', updatePreview);
+  pInput?.addEventListener('input', updatePreview);
+
+  bodyEl.querySelectorAll('[data-macro-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (kcalInput) kcalInput.value = btn.dataset.kcal;
+      if (pInput) pInput.value = btn.dataset.p;
+      haptic(6);
+      updatePreview();
+    });
+  });
+
+  bodyEl.querySelectorAll('[data-macro-step]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [field, deltaStr] = btn.dataset.macroStep.split(':');
+      const delta = Number(deltaStr);
+      const targetInput = field === 'kcal' ? kcalInput : pInput;
+      if (!targetInput) return;
+      const minVal = field === 'kcal' ? 1000 : 40;
+      const maxVal = field === 'kcal' ? 4500 : 320;
+      const cur = Number(targetInput.value) || (field === 'kcal' ? TARGETS.kcal : TARGETS.p);
+      targetInput.value = String(Math.min(maxVal, Math.max(minVal, Math.round(cur + delta))));
+      haptic(6);
+      updatePreview();
+    });
+  });
+
+  updatePreview();
+  haptic(8);
+  dialog.showModal();
+  wireAllPointerRails(dialog);
 }
 
 /* ==========================================================================
@@ -7295,8 +8413,20 @@ function renderShopTab() {
     </section>
   `;
 
+  const activeTargets = MealFacade.getActiveTargets();
+  const macroChipHtml = activeTargets.isCustom ? `
+    <button type="button" data-open-macro-target class="macro-target-chip stagger-in" style="--i:0" aria-label="Chỉnh mục tiêu Calo và Đạm">
+      <span class="macro-target-chip-lead">
+        ${icon('sliders')}
+        <span class="tabular-nums"><strong>${activeTargets.kcal.toLocaleString('vi-VN')} kcal</strong> · <strong>${fmtNum(activeTargets.p)}g Đạm</strong> <span class="macro-target-chip-muted">(C ${activeTargets.c}g · F ${activeTargets.f}g tự cân bằng)</span></span>
+      </span>
+      <span class="macro-target-chip-cta">Chỉnh</span>
+    </button>
+  ` : '';
+
   return `
     ${renderMenuThemeRail()}
+    ${macroChipHtml}
     ${onboardingHtml}
     ${heroCard}
     ${storeRail}
@@ -7549,11 +8679,12 @@ function setupSwipeableShopLists() {
 function buildMenuSummaryInner(day) {
   const state = MealFacade.getState();
   const vm = MealFacade.getMenuViewModel();
+  const activeTargets = MealFacade.getActiveTargets();
   const tot = vm.dayTotalsMap[day.id];
   const avg = vm.weeklyAvg;
-  const pctP = Math.min(100, Math.round((tot.p / TARGETS.p) * 100));
-  const pctC = Math.min(100, Math.round((tot.c / TARGETS.c) * 100));
-  const pctF = Math.min(100, Math.round((tot.f / TARGETS.f) * 100));
+  const pctP = Math.min(100, Math.round((tot.p / Math.max(1, activeTargets.p)) * 100));
+  const pctC = Math.min(100, Math.round((tot.c / Math.max(1, activeTargets.c)) * 100));
+  const pctF = Math.min(100, Math.round((tot.f / Math.max(1, activeTargets.f)) * 100));
 
   const weekRows = vm.mealPlan.map((d) => {
     const t = vm.dayTotalsMap[d.id];
@@ -7568,18 +8699,33 @@ function buildMenuSummaryInner(day) {
     `;
   }).join('');
 
+  const constrainedBanner = vm.preset.isConstrained ? `
+    <div class="macro-notice-banner macro-notice-banner--amber" role="status">
+      <span class="macro-notice-icon">${icon('bulb')}</span>
+      <span class="tabular-nums">
+        Mục tiêu vượt biên độ khẩu phần tự nhiên (0.35×–2.5×) của thực đơn 3 bữa. TB tuần đạt gần nhất: <strong>${Math.round(avg.kcal).toLocaleString('vi-VN')} kcal · ${fmtNum(avg.p)}g P</strong>.
+      </span>
+    </div>
+  ` : '';
+
   return `
     <div class="macro-hero-top">
       <div>
-        <span class="micro-label">${escapeHtml(day.label)}</span>
+        <span class="micro-label">${escapeHtml(day.label)}${activeTargets.isCustom ? ' · Tùy chỉnh' : ''}</span>
         <div style="display:flex;align-items:baseline;gap:6px;margin-top:3px">
-          <span class="display-num">${Math.round(tot.kcal)}</span>
-          <span style="font-size:13px;font-weight:600;color:var(--app-muted)">kcal</span>
+          <span class="display-num">${Math.round(tot.kcal).toLocaleString('vi-VN')}</span>
+          <span class="tabular-nums" style="font-size:13px;font-weight:600;color:var(--app-muted)">/${activeTargets.kcal.toLocaleString('vi-VN')} kcal</span>
         </div>
       </div>
-      <button id="btn-toggle-week" type="button" class="filter-pill" style="height:34px;min-block-size:34px;font-size:12px;padding:0 12px;background:var(--app-surface-subtle);border-color:transparent">
-        ${state.showWeekTable ? 'Ẩn bảng' : 'Bảng 7 ngày'}
-      </button>
+      <div class="macro-hero-actions">
+        <button id="btn-open-macro-target" type="button" class="filter-pill ${activeTargets.isCustom ? 'is-active' : ''}" style="height:34px;min-block-size:34px;font-size:12px;padding:0 11px;gap:5px">
+          ${icon('sliders')}
+          <span>Chỉnh mục tiêu</span>
+        </button>
+        <button id="btn-toggle-week" type="button" class="filter-pill" style="height:34px;min-block-size:34px;font-size:12px;padding:0 11px;background:var(--app-surface-subtle);border-color:transparent">
+          ${state.showWeekTable ? 'Ẩn bảng' : 'Bảng 7 ngày'}
+        </button>
+      </div>
     </div>
 
     <div class="bento-grid-3">
@@ -7589,7 +8735,7 @@ function buildMenuSummaryInner(day) {
           <span class="macro-mini-val tabular-nums">${fmtNum(tot.p)}g</span>
         </div>
         <div class="macro-mini-track"><div class="macro-mini-fill" style="width:${pctP}%;background:var(--tone-amber)"></div></div>
-        <span class="macro-mini-target tabular-nums">/${fmtNum(TARGETS.p)}g</span>
+        <span class="macro-mini-target tabular-nums">/${fmtNum(activeTargets.p)}g</span>
       </div>
       <div class="macro-mini">
         <div class="macro-mini-top">
@@ -7597,7 +8743,7 @@ function buildMenuSummaryInner(day) {
           <span class="macro-mini-val tabular-nums">${fmtNum(tot.c)}g</span>
         </div>
         <div class="macro-mini-track"><div class="macro-mini-fill" style="width:${pctC}%;background:var(--tone-sky)"></div></div>
-        <span class="macro-mini-target tabular-nums">/${fmtNum(TARGETS.c)}g</span>
+        <span class="macro-mini-target tabular-nums">/${fmtNum(activeTargets.c)}g${activeTargets.isCustom ? ' · tự cân' : ''}</span>
       </div>
       <div class="macro-mini">
         <div class="macro-mini-top">
@@ -7605,9 +8751,11 @@ function buildMenuSummaryInner(day) {
           <span class="macro-mini-val tabular-nums">${fmtNum(tot.f)}g</span>
         </div>
         <div class="macro-mini-track"><div class="macro-mini-fill" style="width:${pctF}%;background:var(--tone-rose)"></div></div>
-        <span class="macro-mini-target tabular-nums">/${fmtNum(TARGETS.f)}g</span>
+        <span class="macro-mini-target tabular-nums">/${fmtNum(activeTargets.f)}g${activeTargets.isCustom ? ' · tự cân' : ''}</span>
       </div>
     </div>
+
+    ${constrainedBanner}
 
     ${state.showWeekTable ? `
       <div class="table-scroll" style="margin-top:12px">
@@ -8108,6 +9256,10 @@ function bindMenuSummaryToggle() {
       bindMenuSummaryToggle();
     };
   }
+  const targetBtn = document.getElementById('btn-open-macro-target');
+  if (targetBtn) {
+    targetBtn.onclick = () => openMacroTargetSheet();
+  }
 }
 
 function bindDynamicEvents() {
@@ -8125,6 +9277,10 @@ function bindDynamicEvents() {
 
   document.querySelectorAll('[data-open-menu-picker]').forEach((btn) => {
     btn.addEventListener('click', openMenuPickerSheet);
+  });
+
+  document.querySelectorAll('[data-open-macro-target]').forEach((btn) => {
+    btn.addEventListener('click', openMacroTargetSheet);
   });
 
   if (state.activeTab === 'shop') {
@@ -8364,8 +9520,9 @@ const filterDialog = document.getElementById('filter-dialog');
 const toolsDialog = document.getElementById('tools-dialog');
 const articleDialog = document.getElementById('article-dialog');
 const menuPickerDialog = document.getElementById('menu-picker-dialog');
+const macroTargetDialog = document.getElementById('macro-target-dialog');
 
-[mealDialog, itemDialog, editQtyDialog, catalogDialog, resetDialog, filterDialog, toolsDialog, articleDialog, menuPickerDialog].forEach(wireBottomSheet);
+[mealDialog, itemDialog, editQtyDialog, catalogDialog, resetDialog, filterDialog, toolsDialog, articleDialog, menuPickerDialog, macroTargetDialog].forEach(wireBottomSheet);
 
 document.getElementById('btn-meal-dialog-close')?.addEventListener('click', () => closeTopLayer(mealDialog));
 document.getElementById('btn-item-dialog-close')?.addEventListener('click', () => closeTopLayer(itemDialog));
@@ -8374,6 +9531,31 @@ document.getElementById('btn-catalog-dialog-close')?.addEventListener('click', (
 document.getElementById('btn-tools-close')?.addEventListener('click', () => closeTopLayer(toolsDialog));
 document.getElementById('btn-article-close')?.addEventListener('click', () => closeTopLayer(articleDialog));
 document.getElementById('btn-menu-picker-close')?.addEventListener('click', () => closeTopLayer(menuPickerDialog));
+document.getElementById('btn-macro-target-close')?.addEventListener('click', () => closeTopLayer(macroTargetDialog));
+
+document.getElementById('btn-macro-target-save')?.addEventListener('click', async () => {
+  const kVal = document.getElementById('macro-kcal-input')?.value;
+  const pVal = document.getElementById('macro-p-input')?.value;
+  const res = MealFacade.setCustomTargets(kVal, pVal);
+  if (!res.ok) {
+    renderMacroLivePreview(kVal, pVal);
+    showToast(res.error);
+    return;
+  }
+  await closeTopLayer(macroTargetDialog);
+  render();
+  const active = MealFacade.getActiveTargets();
+  showToast(active.isCustom
+    ? `Đã áp dụng: ${active.kcal.toLocaleString('vi-VN')} kcal · ${active.p}g P (C ${active.c}g · F ${active.f}g)`
+    : 'Đã đưa mục tiêu về mức mặc định');
+});
+
+document.getElementById('btn-macro-target-reset')?.addEventListener('click', async () => {
+  MealFacade.resetCustomTargets();
+  await closeTopLayer(macroTargetDialog);
+  render();
+  showToast(`Đã về mặc định (${TARGETS.kcal.toLocaleString('vi-VN')} kcal · ${TARGETS.p}g P)`);
+});
 
 document.getElementById('btn-filter-apply')?.addEventListener('click', () => closeTopLayer(filterDialog));
 document.getElementById('btn-filter-reset')?.addEventListener('click', () => {

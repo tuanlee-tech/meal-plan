@@ -147,6 +147,7 @@ const MealFacade = (() => {
     checkedLifestyle: {},
     dismissedOnboarding: false,
     pantryExpanded: false,
+    customTargets: null,       // null => base TARGETS; else { kcal: number, p: number }
     darkMode: null             // null => follow OS preference
   };
 
@@ -156,12 +157,17 @@ const MealFacade = (() => {
         const saved = localStorage.getItem(STORAGE_KEY);
         if (saved) {
           const parsed = JSON.parse(saved);
+          const rawCustom = parsed.customTargets;
+          const validCustom = rawCustom && typeof rawCustom === 'object'
+            ? MacroEngine.validateMacroInput(rawCustom.kcal, rawCustom.p)
+            : null;
           state = {
             ...state,
             ...parsed,
             activeMenuId: MENU_PRESETS.some((m) => m.id === parsed.activeMenuId) ? parsed.activeMenuId : 'com_nha',
             activeDay: DAY_IDS.includes(parsed.activeDay) ? parsed.activeDay : todayId,
             shopDay: DAY_IDS.includes(parsed.shopDay) ? parsed.shopDay : todayId,
+            customTargets: validCustom && validCustom.ok ? { kcal: validCustom.kcal, p: validCustom.p } : null,
             editingCatalogId: null
           };
         } else {
@@ -284,11 +290,118 @@ const MealFacade = (() => {
     }
   };
 
-  /* --- Menu Subsystem (4 Non-Sequential Themed Presets) --- */
+  /* --- Menu Subsystem (4 Non-Sequential Themed Presets + Memoized Scaling) --- */
+  const effectivePresetCache = new Map();
+
   const Menu = {
     getPresets: () => MENU_PRESETS,
+    getActiveTargets() {
+      if (!state.customTargets) {
+        const pPct = Math.round(((TARGETS.p * 4) / TARGETS.kcal) * 100);
+        const fPct = Math.round(((TARGETS.f * 9) / TARGETS.kcal) * 100);
+        return {
+          ...TARGETS,
+          pPct,
+          fPct,
+          cPct: Math.max(0, 100 - pPct - fPct),
+          isCustom: false
+        };
+      }
+      const computed = MacroEngine.computeAutoMacroTargets(state.customTargets.kcal, state.customTargets.p);
+      if (!computed.valid) {
+        const pPct = Math.round(((TARGETS.p * 4) / TARGETS.kcal) * 100);
+        const fPct = Math.round(((TARGETS.f * 9) / TARGETS.kcal) * 100);
+        return { ...TARGETS, pPct, fPct, cPct: Math.max(0, 100 - pPct - fPct), isCustom: false };
+      }
+      return { ...computed, isCustom: true };
+    },
+    getEffectivePreset(presetId) {
+      const rawPreset = MENU_PRESETS.find((m) => m.id === presetId) || MENU_PRESETS[0];
+      const ct = state.customTargets;
+      const cacheKey = `${rawPreset.id}|${ct ? `${ct.kcal}_${ct.p}` : 'default'}`;
+      if (effectivePresetCache.has(cacheKey)) {
+        return effectivePresetCache.get(cacheKey);
+      }
+
+      let result;
+      if (!ct) {
+        result = {
+          ...rawPreset,
+          actualAvg: Nutrition.getWeeklyAverage(rawPreset.mealPlan),
+          isConstrained: false,
+          isCustomScaled: false
+        };
+      } else {
+        const targets = Menu.getActiveTargets();
+        const scaled = MacroEngine.scaleMealPlan(rawPreset.mealPlan, targets);
+        const shoppingItems = buildMenuShoppingItems(scaled.mealPlan);
+        result = {
+          ...rawPreset,
+          mealPlan: scaled.mealPlan,
+          shoppingItems,
+          actualAvg: scaled.actualAvg,
+          isConstrained: scaled.isConstrained,
+          isCustomScaled: true
+        };
+      }
+      effectivePresetCache.set(cacheKey, result);
+      return result;
+    },
     getActivePreset() {
-      return MENU_PRESETS.find((m) => m.id === state.activeMenuId) || MENU_PRESETS[0];
+      return Menu.getEffectivePreset(state.activeMenuId);
+    },
+    previewCustomTargets(rawKcal, rawP, presetId = state.activeMenuId) {
+      const computed = MacroEngine.computeAutoMacroTargets(rawKcal, rawP);
+      if (!computed.valid) {
+        return { ...computed, preset: null, previewAvg: null, isConstrained: false, weeklyTotal: 0, baseWeeklyTotal: 0 };
+      }
+      const rawPreset = MENU_PRESETS.find((m) => m.id === presetId) || MENU_PRESETS[0];
+      const isDefault = computed.kcal === TARGETS.kcal && computed.p === TARGETS.p;
+      const baseWeeklyTotal = rawPreset.shoppingItems
+        .map(Catalog.getEffectiveShopItem)
+        .reduce((s, it) => s + it.week.price, 0);
+
+      if (isDefault) {
+        return {
+          ...computed,
+          isDefault: true,
+          preset: rawPreset,
+          previewAvg: Nutrition.getWeeklyAverage(rawPreset.mealPlan),
+          isConstrained: false,
+          weeklyTotal: baseWeeklyTotal,
+          baseWeeklyTotal
+        };
+      }
+
+      const scaled = MacroEngine.scaleMealPlan(rawPreset.mealPlan, computed);
+      const shopItems = buildMenuShoppingItems(scaled.mealPlan).map(Catalog.getEffectiveShopItem);
+      const weeklyTotal = shopItems.reduce((s, it) => s + it.week.price, 0);
+      return {
+        ...computed,
+        isDefault: false,
+        preset: rawPreset,
+        previewAvg: scaled.actualAvg,
+        isConstrained: scaled.isConstrained,
+        weeklyTotal,
+        baseWeeklyTotal
+      };
+    },
+    setCustomTargets(rawKcal, rawP) {
+      const v = MacroEngine.validateMacroInput(rawKcal, rawP);
+      if (!v.ok) return v;
+      if (v.kcal === TARGETS.kcal && v.p === TARGETS.p) {
+        Store.patch({ customTargets: null });
+      } else {
+        Store.patch({ customTargets: { kcal: v.kcal, p: v.p } });
+      }
+      effectivePresetCache.clear();
+      haptic(12);
+      return { ok: true, kcal: v.kcal, p: v.p };
+    },
+    resetCustomTargets() {
+      Store.patch({ customTargets: null });
+      effectivePresetCache.clear();
+      haptic(10);
     },
     scopeKey(rawKey) {
       return state.activeMenuId === 'com_nha' ? rawKey : `${state.activeMenuId}__${rawKey}`;
@@ -300,9 +413,10 @@ const MealFacade = (() => {
       return key.startsWith(`${state.activeMenuId}__`);
     },
     getPresetStats(preset) {
-      const items = preset.shoppingItems.map(Catalog.getEffectiveShopItem);
+      const effective = Menu.getEffectivePreset(preset.id);
+      const items = effective.shoppingItems.map(Catalog.getEffectiveShopItem);
       const weeklyTotal = items.reduce((s, it) => s + it.week.price, 0);
-      const avg = Nutrition.getWeeklyAverage(preset.mealPlan);
+      const avg = effective.actualAvg || Nutrition.getWeeklyAverage(effective.mealPlan);
       return { weeklyTotal, itemCount: items.length, avgKcal: Math.round(avg.kcal), avgP: Math.round(avg.p) };
     },
     setActiveMenu(menuId) {
@@ -590,6 +704,10 @@ const MealFacade = (() => {
     getActivePreset: Menu.getActivePreset,
     getPresetStats: Menu.getPresetStats,
     setActiveMenu: Menu.setActiveMenu,
+    getActiveTargets: Menu.getActiveTargets,
+    previewCustomTargets: Menu.previewCustomTargets,
+    setCustomTargets: Menu.setCustomTargets,
+    resetCustomTargets: Menu.resetCustomTargets,
 
     getHeaderMeta() {
       const preset = Menu.getActivePreset();
@@ -995,7 +1113,10 @@ function openMealSheet(dayId, mealIdx) {
 
   const rowsHtml = meal.items.map((it) => `
     <tr>
-      <td style="font-weight:500;color:var(--app-text);line-height:1.35">${escapeHtml(it.name)}</td>
+      <td style="font-weight:500;color:var(--app-text);line-height:1.35">
+        ${escapeHtml(it.name)}
+        ${it.isScaled ? '<span class="scaled-item-tag">đã chỉnh</span>' : ''}
+      </td>
       <td style="font-weight:700">${Math.round(it.kcal)}</td>
       <td style="font-weight:600;color:var(--tone-amber-ink)">${fmtNum(it.p)}</td>
       <td style="font-weight:600;color:var(--tone-sky-ink)">${fmtNum(it.c)}</td>
@@ -1621,6 +1742,7 @@ function openFilterSheet() {
 function renderToolsSheet() {
   const dark = MealFacade.isDark();
   const overrideCount = MealFacade.getOverrideCount();
+  const activeTargets = MealFacade.getActiveTargets();
   const bodyEl = document.getElementById('tools-dialog-body');
   if (!bodyEl) return;
 
@@ -1632,6 +1754,20 @@ function renderToolsSheet() {
       </div>
 
       <div class="tools-list">
+        <button id="btn-tools-macro-target" type="button" class="tools-row">
+          <span class="tools-row-lead">
+            <span class="tools-icon tools-icon--amber">${icon('sliders')}</span>
+            <span class="tools-text">
+              <span class="tools-title">Mục tiêu Calo &amp; Đạm</span>
+              <span class="tools-sub tabular-nums">${activeTargets.kcal.toLocaleString('vi-VN')} kcal · ${fmtNum(activeTargets.p)}g Đạm (C/F tự cân bằng)</span>
+            </span>
+          </span>
+          <span class="tools-row-end">
+            ${activeTargets.isCustom ? '<span class="badge badge--emerald">Tùy chỉnh</span>' : ''}
+            ${icon('chevron-right')}
+          </span>
+        </button>
+
         <button id="btn-tools-catalog" type="button" class="tools-row">
           <span class="tools-row-lead">
             <span class="tools-icon tools-icon--emerald">${icon('database')}</span>
@@ -1683,6 +1819,10 @@ function renderToolsSheet() {
   `;
 
   const toolsDialog = document.getElementById('tools-dialog');
+  document.getElementById('btn-tools-macro-target')?.addEventListener('click', async () => {
+    await closeTopLayer(toolsDialog);
+    openMacroTargetSheet();
+  });
   document.getElementById('btn-tools-catalog')?.addEventListener('click', async () => {
     await closeTopLayer(toolsDialog);
     openCatalogSheet();
@@ -1837,6 +1977,189 @@ function openMenuPickerSheet() {
 
   haptic(8);
   dialog?.showModal();
+}
+
+/* ==========================================================================
+   Bottom Sheet 10: Custom Calorie & Protein Target (Auto-Balanced Carb/Fat)
+   ========================================================================== */
+function renderMacroLivePreview(rawKcal, rawP) {
+  const previewEl = document.getElementById('macro-live-preview');
+  const saveBtn = document.getElementById('btn-macro-target-save');
+  if (!previewEl) return;
+
+  const preview = MealFacade.previewCustomTargets(rawKcal, rawP);
+  if (!preview.valid) {
+    if (saveBtn) saveBtn.disabled = true;
+    previewEl.innerHTML = `
+      <div class="macro-notice-banner macro-notice-banner--rose" role="alert">
+        <span class="macro-notice-icon">${icon('shield')}</span>
+        <span>${escapeHtml(preview.error)}</span>
+      </div>
+    `;
+    return;
+  }
+
+  if (saveBtn) saveBtn.disabled = false;
+  const deltaCost = preview.weeklyTotal - preview.baseWeeklyTotal;
+  const costDeltaText = Math.abs(deltaCost) < 1000
+    ? 'Tương đương mặc định'
+    : `${deltaCost > 0 ? '+' : '−'}${fmtVnd(Math.abs(deltaCost))}/tuần so với mặc định`;
+
+  const constrainedHtml = preview.isConstrained ? `
+    <div class="macro-notice-banner macro-notice-banner--amber" role="status">
+      <span class="macro-notice-icon">${icon('bulb')}</span>
+      <span>Thực đơn 3 bữa hiện tại có biên độ khẩu phần thực tế <strong>0.35×–2.5×</strong> nên chưa chạm sát hoàn toàn mục tiêu. Hệ thống sẽ áp dụng mức gần nhất có thể.</span>
+    </div>
+  ` : '';
+
+  previewEl.innerHTML = `
+    <div class="macro-preview-card">
+      <div class="macro-preview-head">
+        <span class="micro-label" style="color:var(--app-accent-ink)">Phân bổ tự động (Carb &amp; Fat)</span>
+        <span class="badge ${preview.isDefault ? 'badge--neutral' : 'badge--emerald'} tabular-nums">${preview.isDefault ? 'Mặc định' : `${preview.kcal.toLocaleString('vi-VN')} kcal`}</span>
+      </div>
+
+      <div class="macro-ratio-bar" role="img" aria-label="Tỷ lệ Đạm ${preview.pPct}%, Carb ${preview.cPct}%, Fat ${preview.fPct}%">
+        <span style="width:${preview.pPct}%;background:var(--tone-amber)"></span>
+        <span style="width:${preview.cPct}%;background:var(--tone-sky)"></span>
+        <span style="width:${preview.fPct}%;background:var(--tone-rose)"></span>
+      </div>
+
+      <div class="bento-grid-3">
+        <div class="macro-preview-tile macro-preview-tile--amber">
+          <span class="micro-label" style="color:var(--tone-amber-ink)">Đạm ưu tiên</span>
+          <strong class="tabular-nums">${preview.p}g</strong>
+          <span class="macro-preview-pct tabular-nums">${preview.pPct}% kcal</span>
+        </div>
+        <div class="macro-preview-tile macro-preview-tile--sky">
+          <span class="micro-label" style="color:var(--tone-sky-ink)">Carb tự cân</span>
+          <strong class="tabular-nums">${preview.c}g</strong>
+          <span class="macro-preview-pct tabular-nums">${preview.cPct}% kcal</span>
+        </div>
+        <div class="macro-preview-tile macro-preview-tile--rose">
+          <span class="micro-label" style="color:var(--tone-rose-ink)">Fat tự cân</span>
+          <strong class="tabular-nums">${preview.f}g</strong>
+          <span class="macro-preview-pct tabular-nums">${preview.fPct}% kcal</span>
+        </div>
+      </div>
+
+      <div class="macro-sim-summary">
+        <p class="macro-sim-title">Dự kiến trên bộ <strong>${escapeHtml(preview.preset.name)}</strong> (TB 7 ngày)</p>
+        <p class="macro-sim-vals tabular-nums">
+          <strong>${Math.round(preview.previewAvg.kcal).toLocaleString('vi-VN')} kcal</strong>
+          · <span style="color:var(--tone-amber-ink)">${fmtNum(preview.previewAvg.p)}g P</span>
+          · <span style="color:var(--tone-sky-ink)">${fmtNum(preview.previewAvg.c)}g C</span>
+          · <span style="color:var(--tone-rose-ink)">${fmtNum(preview.previewAvg.f)}g F</span>
+        </p>
+        <p class="macro-sim-cost tabular-nums">Đi chợ dự kiến: <strong>${fmtVnd(preview.weeklyTotal)}</strong> (${costDeltaText})</p>
+      </div>
+    </div>
+    ${constrainedHtml}
+  `;
+}
+
+function syncMacroPresetPills(bodyEl, kcal, p) {
+  bodyEl.querySelectorAll('[data-macro-preset]').forEach((btn) => {
+    const active = Number(btn.dataset.kcal) === Math.round(Number(kcal)) && Number(btn.dataset.p) === Math.round(Number(p));
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+}
+
+function openMacroTargetSheet() {
+  const activeTargets = MealFacade.getActiveTargets();
+  const bodyEl = document.getElementById('macro-target-body');
+  const dialog = document.getElementById('macro-target-dialog');
+  if (!bodyEl || !dialog) return;
+
+  const initKcal = activeTargets.kcal;
+  const initP = activeTargets.p;
+
+  bodyEl.innerHTML = `
+    <div class="sheet-form-wrap" style="gap:14px">
+      <div>
+        <h1 id="macro-target-title" class="sheet-title">Mục tiêu Calo &amp; Đạm</h1>
+        <p class="sheet-subtitle" style="margin-top:2px">Chỉ cần nhập <strong>Tổng Calo</strong> và <strong>Đạm</strong>. App tự cân bằng <strong>Fat (~29%, sàn 20%)</strong> &amp; <strong>Carb</strong>, co giãn 4 thực đơn và đồng bộ danh sách Đi chợ.</p>
+      </div>
+
+      <div>
+        <span class="micro-label" style="display:block;margin-bottom:8px">Gợi ý nhanh</span>
+        <div class="macro-preset-rail" role="group" aria-label="Gợi ý nhanh mục tiêu dinh dưỡng">
+          ${MacroEngine.PRESETS.map((pr) => `
+            <button type="button" data-macro-preset="${pr.id}" data-kcal="${pr.kcal}" data-p="${pr.p}" class="filter-pill macro-preset-pill ${(pr.kcal === initKcal && pr.p === initP) ? 'is-active' : ''}" aria-pressed="${pr.kcal === initKcal && pr.p === initP}">
+              <span>${escapeHtml(pr.label)}</span>
+              <span class="macro-preset-sub tabular-nums">${pr.kcal.toLocaleString('vi-VN')} / ${pr.p}g</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="bento-grid-2">
+        <div class="macro-input-card">
+          <label for="macro-kcal-input" class="micro-label">Tổng Calo / ngày</label>
+          <div class="macro-stepper-field">
+            <button type="button" class="macro-step-btn" data-macro-step="kcal:-50" aria-label="Giảm 50 kcal">−</button>
+            <input id="macro-kcal-input" type="number" inputmode="numeric" min="1000" max="4500" step="50" value="${initKcal}" />
+            <button type="button" class="macro-step-btn" data-macro-step="kcal:50" aria-label="Tăng 50 kcal">+</button>
+          </div>
+          <span class="macro-input-unit">kcal (1.000 – 4.500)</span>
+        </div>
+
+        <div class="macro-input-card">
+          <label for="macro-p-input" class="micro-label">Đạm ưu tiên / ngày</label>
+          <div class="macro-stepper-field">
+            <button type="button" class="macro-step-btn" data-macro-step="p:-5" aria-label="Giảm 5g đạm">−</button>
+            <input id="macro-p-input" type="number" inputmode="numeric" min="40" max="320" step="5" value="${initP}" />
+            <button type="button" class="macro-step-btn" data-macro-step="p:5" aria-label="Tăng 5g đạm">+</button>
+          </div>
+          <span class="macro-input-unit">gram (40 – 320g)</span>
+        </div>
+      </div>
+
+      <div id="macro-live-preview"></div>
+    </div>
+  `;
+
+  const kcalInput = document.getElementById('macro-kcal-input');
+  const pInput = document.getElementById('macro-p-input');
+  const updatePreview = () => {
+    const k = kcalInput?.value;
+    const p = pInput?.value;
+    syncMacroPresetPills(bodyEl, k, p);
+    renderMacroLivePreview(k, p);
+  };
+
+  kcalInput?.addEventListener('input', updatePreview);
+  pInput?.addEventListener('input', updatePreview);
+
+  bodyEl.querySelectorAll('[data-macro-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (kcalInput) kcalInput.value = btn.dataset.kcal;
+      if (pInput) pInput.value = btn.dataset.p;
+      haptic(6);
+      updatePreview();
+    });
+  });
+
+  bodyEl.querySelectorAll('[data-macro-step]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [field, deltaStr] = btn.dataset.macroStep.split(':');
+      const delta = Number(deltaStr);
+      const targetInput = field === 'kcal' ? kcalInput : pInput;
+      if (!targetInput) return;
+      const minVal = field === 'kcal' ? 1000 : 40;
+      const maxVal = field === 'kcal' ? 4500 : 320;
+      const cur = Number(targetInput.value) || (field === 'kcal' ? TARGETS.kcal : TARGETS.p);
+      targetInput.value = String(Math.min(maxVal, Math.max(minVal, Math.round(cur + delta))));
+      haptic(6);
+      updatePreview();
+    });
+  });
+
+  updatePreview();
+  haptic(8);
+  dialog.showModal();
+  wireAllPointerRails(dialog);
 }
 
 /* ==========================================================================
@@ -2138,8 +2461,20 @@ function renderShopTab() {
     </section>
   `;
 
+  const activeTargets = MealFacade.getActiveTargets();
+  const macroChipHtml = activeTargets.isCustom ? `
+    <button type="button" data-open-macro-target class="macro-target-chip stagger-in" style="--i:0" aria-label="Chỉnh mục tiêu Calo và Đạm">
+      <span class="macro-target-chip-lead">
+        ${icon('sliders')}
+        <span class="tabular-nums"><strong>${activeTargets.kcal.toLocaleString('vi-VN')} kcal</strong> · <strong>${fmtNum(activeTargets.p)}g Đạm</strong> <span class="macro-target-chip-muted">(C ${activeTargets.c}g · F ${activeTargets.f}g tự cân bằng)</span></span>
+      </span>
+      <span class="macro-target-chip-cta">Chỉnh</span>
+    </button>
+  ` : '';
+
   return `
     ${renderMenuThemeRail()}
+    ${macroChipHtml}
     ${onboardingHtml}
     ${heroCard}
     ${storeRail}
@@ -2392,11 +2727,12 @@ function setupSwipeableShopLists() {
 function buildMenuSummaryInner(day) {
   const state = MealFacade.getState();
   const vm = MealFacade.getMenuViewModel();
+  const activeTargets = MealFacade.getActiveTargets();
   const tot = vm.dayTotalsMap[day.id];
   const avg = vm.weeklyAvg;
-  const pctP = Math.min(100, Math.round((tot.p / TARGETS.p) * 100));
-  const pctC = Math.min(100, Math.round((tot.c / TARGETS.c) * 100));
-  const pctF = Math.min(100, Math.round((tot.f / TARGETS.f) * 100));
+  const pctP = Math.min(100, Math.round((tot.p / Math.max(1, activeTargets.p)) * 100));
+  const pctC = Math.min(100, Math.round((tot.c / Math.max(1, activeTargets.c)) * 100));
+  const pctF = Math.min(100, Math.round((tot.f / Math.max(1, activeTargets.f)) * 100));
 
   const weekRows = vm.mealPlan.map((d) => {
     const t = vm.dayTotalsMap[d.id];
@@ -2411,18 +2747,33 @@ function buildMenuSummaryInner(day) {
     `;
   }).join('');
 
+  const constrainedBanner = vm.preset.isConstrained ? `
+    <div class="macro-notice-banner macro-notice-banner--amber" role="status">
+      <span class="macro-notice-icon">${icon('bulb')}</span>
+      <span class="tabular-nums">
+        Mục tiêu vượt biên độ khẩu phần tự nhiên (0.35×–2.5×) của thực đơn 3 bữa. TB tuần đạt gần nhất: <strong>${Math.round(avg.kcal).toLocaleString('vi-VN')} kcal · ${fmtNum(avg.p)}g P</strong>.
+      </span>
+    </div>
+  ` : '';
+
   return `
     <div class="macro-hero-top">
       <div>
-        <span class="micro-label">${escapeHtml(day.label)}</span>
+        <span class="micro-label">${escapeHtml(day.label)}${activeTargets.isCustom ? ' · Tùy chỉnh' : ''}</span>
         <div style="display:flex;align-items:baseline;gap:6px;margin-top:3px">
-          <span class="display-num">${Math.round(tot.kcal)}</span>
-          <span style="font-size:13px;font-weight:600;color:var(--app-muted)">kcal</span>
+          <span class="display-num">${Math.round(tot.kcal).toLocaleString('vi-VN')}</span>
+          <span class="tabular-nums" style="font-size:13px;font-weight:600;color:var(--app-muted)">/${activeTargets.kcal.toLocaleString('vi-VN')} kcal</span>
         </div>
       </div>
-      <button id="btn-toggle-week" type="button" class="filter-pill" style="height:34px;min-block-size:34px;font-size:12px;padding:0 12px;background:var(--app-surface-subtle);border-color:transparent">
-        ${state.showWeekTable ? 'Ẩn bảng' : 'Bảng 7 ngày'}
-      </button>
+      <div class="macro-hero-actions">
+        <button id="btn-open-macro-target" type="button" class="filter-pill ${activeTargets.isCustom ? 'is-active' : ''}" style="height:34px;min-block-size:34px;font-size:12px;padding:0 11px;gap:5px">
+          ${icon('sliders')}
+          <span>Chỉnh mục tiêu</span>
+        </button>
+        <button id="btn-toggle-week" type="button" class="filter-pill" style="height:34px;min-block-size:34px;font-size:12px;padding:0 11px;background:var(--app-surface-subtle);border-color:transparent">
+          ${state.showWeekTable ? 'Ẩn bảng' : 'Bảng 7 ngày'}
+        </button>
+      </div>
     </div>
 
     <div class="bento-grid-3">
@@ -2432,7 +2783,7 @@ function buildMenuSummaryInner(day) {
           <span class="macro-mini-val tabular-nums">${fmtNum(tot.p)}g</span>
         </div>
         <div class="macro-mini-track"><div class="macro-mini-fill" style="width:${pctP}%;background:var(--tone-amber)"></div></div>
-        <span class="macro-mini-target tabular-nums">/${fmtNum(TARGETS.p)}g</span>
+        <span class="macro-mini-target tabular-nums">/${fmtNum(activeTargets.p)}g</span>
       </div>
       <div class="macro-mini">
         <div class="macro-mini-top">
@@ -2440,7 +2791,7 @@ function buildMenuSummaryInner(day) {
           <span class="macro-mini-val tabular-nums">${fmtNum(tot.c)}g</span>
         </div>
         <div class="macro-mini-track"><div class="macro-mini-fill" style="width:${pctC}%;background:var(--tone-sky)"></div></div>
-        <span class="macro-mini-target tabular-nums">/${fmtNum(TARGETS.c)}g</span>
+        <span class="macro-mini-target tabular-nums">/${fmtNum(activeTargets.c)}g${activeTargets.isCustom ? ' · tự cân' : ''}</span>
       </div>
       <div class="macro-mini">
         <div class="macro-mini-top">
@@ -2448,9 +2799,11 @@ function buildMenuSummaryInner(day) {
           <span class="macro-mini-val tabular-nums">${fmtNum(tot.f)}g</span>
         </div>
         <div class="macro-mini-track"><div class="macro-mini-fill" style="width:${pctF}%;background:var(--tone-rose)"></div></div>
-        <span class="macro-mini-target tabular-nums">/${fmtNum(TARGETS.f)}g</span>
+        <span class="macro-mini-target tabular-nums">/${fmtNum(activeTargets.f)}g${activeTargets.isCustom ? ' · tự cân' : ''}</span>
       </div>
     </div>
+
+    ${constrainedBanner}
 
     ${state.showWeekTable ? `
       <div class="table-scroll" style="margin-top:12px">
@@ -2951,6 +3304,10 @@ function bindMenuSummaryToggle() {
       bindMenuSummaryToggle();
     };
   }
+  const targetBtn = document.getElementById('btn-open-macro-target');
+  if (targetBtn) {
+    targetBtn.onclick = () => openMacroTargetSheet();
+  }
 }
 
 function bindDynamicEvents() {
@@ -2968,6 +3325,10 @@ function bindDynamicEvents() {
 
   document.querySelectorAll('[data-open-menu-picker]').forEach((btn) => {
     btn.addEventListener('click', openMenuPickerSheet);
+  });
+
+  document.querySelectorAll('[data-open-macro-target]').forEach((btn) => {
+    btn.addEventListener('click', openMacroTargetSheet);
   });
 
   if (state.activeTab === 'shop') {
@@ -3207,8 +3568,9 @@ const filterDialog = document.getElementById('filter-dialog');
 const toolsDialog = document.getElementById('tools-dialog');
 const articleDialog = document.getElementById('article-dialog');
 const menuPickerDialog = document.getElementById('menu-picker-dialog');
+const macroTargetDialog = document.getElementById('macro-target-dialog');
 
-[mealDialog, itemDialog, editQtyDialog, catalogDialog, resetDialog, filterDialog, toolsDialog, articleDialog, menuPickerDialog].forEach(wireBottomSheet);
+[mealDialog, itemDialog, editQtyDialog, catalogDialog, resetDialog, filterDialog, toolsDialog, articleDialog, menuPickerDialog, macroTargetDialog].forEach(wireBottomSheet);
 
 document.getElementById('btn-meal-dialog-close')?.addEventListener('click', () => closeTopLayer(mealDialog));
 document.getElementById('btn-item-dialog-close')?.addEventListener('click', () => closeTopLayer(itemDialog));
@@ -3217,6 +3579,31 @@ document.getElementById('btn-catalog-dialog-close')?.addEventListener('click', (
 document.getElementById('btn-tools-close')?.addEventListener('click', () => closeTopLayer(toolsDialog));
 document.getElementById('btn-article-close')?.addEventListener('click', () => closeTopLayer(articleDialog));
 document.getElementById('btn-menu-picker-close')?.addEventListener('click', () => closeTopLayer(menuPickerDialog));
+document.getElementById('btn-macro-target-close')?.addEventListener('click', () => closeTopLayer(macroTargetDialog));
+
+document.getElementById('btn-macro-target-save')?.addEventListener('click', async () => {
+  const kVal = document.getElementById('macro-kcal-input')?.value;
+  const pVal = document.getElementById('macro-p-input')?.value;
+  const res = MealFacade.setCustomTargets(kVal, pVal);
+  if (!res.ok) {
+    renderMacroLivePreview(kVal, pVal);
+    showToast(res.error);
+    return;
+  }
+  await closeTopLayer(macroTargetDialog);
+  render();
+  const active = MealFacade.getActiveTargets();
+  showToast(active.isCustom
+    ? `Đã áp dụng: ${active.kcal.toLocaleString('vi-VN')} kcal · ${active.p}g P (C ${active.c}g · F ${active.f}g)`
+    : 'Đã đưa mục tiêu về mức mặc định');
+});
+
+document.getElementById('btn-macro-target-reset')?.addEventListener('click', async () => {
+  MealFacade.resetCustomTargets();
+  await closeTopLayer(macroTargetDialog);
+  render();
+  showToast(`Đã về mặc định (${TARGETS.kcal.toLocaleString('vi-VN')} kcal · ${TARGETS.p}g P)`);
+});
 
 document.getElementById('btn-filter-apply')?.addEventListener('click', () => closeTopLayer(filterDialog));
 document.getElementById('btn-filter-reset')?.addEventListener('click', () => {

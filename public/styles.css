@@ -3239,3 +3239,296 @@ dialog.bottom-sheet[open]:where(:not([data-closing])) {
   -webkit-user-drag: none;
   user-select: none;
 }
+
+/* ==========================================================================
+   Custom Calorie & Protein Target (Auto-Balanced Carb/Fat)
+   ========================================================================== */
+.macro-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.macro-target-chip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--app-accent-border, var(--app-border));
+  background: var(--app-accent-soft);
+  color: var(--app-accent-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.macro-target-chip:active {
+  transform: scale(0.99);
+}
+
+.macro-target-chip-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  line-height: 1.35;
+}
+
+.macro-target-chip-lead .svg-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.macro-target-chip-muted {
+  opacity: 0.85;
+  font-weight: 500;
+}
+
+.macro-target-chip-cta {
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tools-icon--amber {
+  background: var(--tone-amber-soft);
+  color: var(--tone-amber-ink);
+}
+
+.scaled-item-tag {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  vertical-align: middle;
+  background: var(--app-accent-soft);
+  color: var(--app-accent-ink);
+}
+
+.macro-notice-banner {
+  margin-top: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  border: 1px solid transparent;
+}
+
+.macro-notice-banner--amber {
+  background: var(--tone-amber-soft);
+  color: var(--tone-amber-ink);
+  border-color: color-mix(in srgb, var(--tone-amber) 32%, transparent);
+}
+
+.macro-notice-banner--rose {
+  background: var(--tone-rose-soft);
+  color: var(--tone-rose-ink);
+  border-color: color-mix(in srgb, var(--tone-rose) 32%, transparent);
+}
+
+.macro-notice-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.macro-notice-icon .svg-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.macro-preset-rail {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.macro-preset-pill {
+  height: auto;
+  min-block-size: 46px;
+  padding: 8px 12px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  border-radius: 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.macro-preset-sub {
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.78;
+}
+
+.macro-input-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--app-surface-subtle);
+  border: 1px solid var(--app-border);
+}
+
+.macro-stepper-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.macro-stepper-field input {
+  width: 100%;
+  min-inline-size: 0;
+  height: 44px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  background: var(--app-surface);
+  color: var(--app-text);
+  font-size: 18px;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+}
+
+.macro-stepper-field input::-webkit-outer-spin-button,
+.macro-stepper-field input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.macro-stepper-field input:focus {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 1px;
+  border-color: var(--app-accent);
+}
+
+.macro-step-btn {
+  width: 44px;
+  min-inline-size: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface);
+  color: var(--app-text);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.macro-step-btn:active {
+  transform: scale(0.95);
+  background: var(--app-surface-subtle);
+}
+
+.macro-input-unit {
+  font-size: 11px;
+  color: var(--app-muted);
+}
+
+.macro-preview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+}
+
+.macro-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.macro-ratio-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  gap: 2px;
+  background: var(--app-surface-subtle);
+}
+
+.macro-ratio-bar > span {
+  display: block;
+  height: 100%;
+  transition: width 0.2s ease;
+}
+
+.macro-preview-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 8px;
+  border-radius: 14px;
+  text-align: center;
+}
+
+.macro-preview-tile strong {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--app-text);
+}
+
+.macro-preview-pct {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--app-muted);
+}
+
+.macro-preview-tile--amber { background: var(--tone-amber-soft); }
+.macro-preview-tile--sky { background: var(--tone-sky-soft); }
+.macro-preview-tile--rose { background: var(--tone-rose-soft); }
+
+.macro-sim-summary {
+  padding-top: 10px;
+  border-top: 1px solid var(--app-border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.macro-sim-title {
+  font-size: 12px;
+  color: var(--app-muted);
+}
+
+.macro-sim-vals {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--app-text);
+}
+
+.macro-sim-cost {
+  font-size: 12px;
+  color: var(--app-muted);
+}
+
+#btn-macro-target-save:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}

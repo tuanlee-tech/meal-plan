@@ -248,7 +248,7 @@
         </span>
         <div>
           <h1 id="reset-dialog-title" class="sheet-title">Bắt đầu tuần mới?</h1>
-          <p class="sheet-subtitle">Bỏ chọn toàn bộ danh sách đi chợ, số lượng đã mua thực tế và các bước sơ chế. Giá bạn chỉnh trong Kho thực phẩm vẫn được giữ nguyên.</p>
+          <p class="sheet-subtitle">Bỏ chọn toàn bộ danh sách đi chợ, số lượng đã mua thực tế và các bước sơ chế. Mục tiêu dinh dưỡng và giá bạn chỉnh trong Kho thực phẩm vẫn được giữ nguyên.</p>
         </div>
       </div>
       <div class="reset-sheet-actions">
@@ -294,6 +294,19 @@
     <div id="menu-picker-body" class="sheet-scroll"></div>
     <div class="sheet-footer">
       <button id="btn-menu-picker-close" type="button" class="app-btn-secondary" autofocus>Đóng</button>
+    </div>
+  </dialog>
+
+  <!-- Native <dialog> Bottom Sheet 10: Custom Calorie & Protein Target -->
+  <dialog id="macro-target-dialog" class="bottom-sheet bottom-sheet--tall" closedby="any" aria-labelledby="macro-target-title">
+    <div class="sheet-grabber" aria-hidden="true"><span class="sheet-grabber-bar"></span></div>
+    <div id="macro-target-body" class="sheet-scroll"></div>
+    <div class="sheet-footer sheet-footer--stack">
+      <button id="btn-macro-target-save" type="button" class="app-btn-accent">Áp dụng mục tiêu</button>
+      <div class="reset-sheet-actions">
+        <button id="btn-macro-target-reset" type="button" class="app-btn-secondary">Về mặc định</button>
+        <button id="btn-macro-target-close" type="button" class="app-btn-secondary">Đóng</button>
+      </div>
     </div>
   </dialog>
 

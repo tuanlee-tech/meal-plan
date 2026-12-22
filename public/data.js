@@ -271,6 +271,495 @@ function buildMenuShoppingItems(mealPlan) {
   return items;
 }
 
+/* ==========================================================================
+   MacroEngine — Mục tiêu Calo & Đạm ưu tiên, tự cân bằng Carb/Fat theo nhóm
+   ========================================================================== */
+const MacroEngine = (() => {
+  const MIN_KCAL = 1000;
+  const MAX_KCAL = 4500;
+  const MIN_P = 40;
+  const MAX_P = 320;
+  const MAX_PROTEIN_SHARE = 0.70;
+  const FAT_IDEAL_SHARE = 0.29;
+  const FAT_FLOOR_SHARE = 0.20;
+  const FAT_REM_CAP = 0.45;
+
+  const FAT_LEVER_IDS = new Set(['dau_oliu', 'dau_me', 'hat_bi', 'mayo', 'me_trang', 'me_den']);
+  const CARB_LEVER_IDS = new Set([
+    'com_st25', 'bun_tuoi', 'banh_da', 'mi_udon',
+    'banh_bao_khong', 'khoai_lang', 'khoai_tay', 'banh_trang'
+  ]);
+
+  const PRESETS = [
+    { id: 'cut', label: 'Giảm mỡ', kcal: 1500, p: 130 },
+    { id: 'default', label: 'Mặc định', kcal: TARGETS.kcal, p: TARGETS.p },
+    { id: 'recomp', label: 'Tăng cơ nhẹ', kcal: 2000, p: 155 },
+    { id: 'bulk', label: 'Tăng cân sạch', kcal: 2400, p: 175 }
+  ];
+
+  function validateMacroInput(rawKcal, rawP) {
+    const kcal = Math.round(Number(rawKcal));
+    const p = Math.round(Number(rawP));
+    if (!Number.isFinite(kcal) || kcal < MIN_KCAL || kcal > MAX_KCAL) {
+      return {
+        ok: false,
+        kcal: Number.isFinite(kcal) ? kcal : TARGETS.kcal,
+        p: Number.isFinite(p) ? p : TARGETS.p,
+        maxP: Math.floor((Math.min(MAX_KCAL, Math.max(MIN_KCAL, kcal || TARGETS.kcal)) * MAX_PROTEIN_SHARE) / 4),
+        error: `Tổng Calo phải nằm trong khoảng ${MIN_KCAL.toLocaleString('vi-VN')} – ${MAX_KCAL.toLocaleString('vi-VN')} kcal/ngày.`
+      };
+    }
+    const maxP = Math.min(MAX_P, Math.floor((kcal * MAX_PROTEIN_SHARE) / 4));
+    if (!Number.isFinite(p) || p < MIN_P || p > MAX_P) {
+      return {
+        ok: false,
+        kcal,
+        p: Number.isFinite(p) ? p : TARGETS.p,
+        maxP,
+        error: `Lượng Đạm phải nằm trong khoảng ${MIN_P} – ${MAX_P}g/ngày.`
+      };
+    }
+    if (p * 4 > kcal * MAX_PROTEIN_SHARE) {
+      return {
+        ok: false,
+        kcal,
+        p,
+        maxP,
+        error: `Đạm vượt quá 70% tổng Calo (cần chừa tối thiểu 20% Fat & 10% Carb). Mức Đạm tối đa cho ${kcal.toLocaleString('vi-VN')} kcal là ${maxP}g.`
+      };
+    }
+    return { ok: true, kcal, p, maxP };
+  }
+
+  function computeAutoMacroTargets(rawKcal, rawP) {
+    const v = validateMacroInput(rawKcal, rawP);
+    if (!v.ok) {
+      return { valid: false, error: v.error, kcal: v.kcal, p: v.p, maxP: v.maxP };
+    }
+    const { kcal, p, maxP } = v;
+    const remKcal = kcal - p * 4;
+    const fatFloorKcal = kcal * FAT_FLOOR_SHARE;
+    const fatIdealKcal = kcal * FAT_IDEAL_SHARE;
+    const fatKcal = Math.max(fatFloorKcal, Math.min(fatIdealKcal, remKcal * FAT_REM_CAP));
+    const f = Math.max(15, Math.round(fatKcal / 9));
+    const c = Math.max(0, Math.round((kcal - p * 4 - f * 9) / 4));
+    const pPct = Math.round(((p * 4) / kcal) * 100);
+    const fPct = Math.round(((f * 9) / kcal) * 100);
+    const cPct = Math.max(0, 100 - pPct - fPct);
+    return { valid: true, kcal, p, c, f, pPct, cPct, fPct, maxP };
+  }
+
+  function getLeverConfig(item, food) {
+    const qty = item.qty;
+    if (!food) return { role: 'fixed', step: 1, min: qty, max: qty, discrete: true };
+
+    if (food.cat === 'Đạm & Trứng') {
+      if (food.id === 'trung') {
+        return { role: 'protein', step: 1, min: 1, max: Math.max(4, Math.round(qty * 2.5)), discrete: true };
+      }
+      return {
+        role: 'protein',
+        step: 5,
+        min: Math.max(20, Math.round((qty * 0.35) / 5) * 5),
+        max: Math.max(qty, Math.round((qty * 2.5) / 5) * 5),
+        discrete: false
+      };
+    }
+
+    if (FAT_LEVER_IDS.has(food.id)) {
+      if (food.id === 'dau_oliu' || food.id === 'dau_me') {
+        return {
+          role: 'fat',
+          step: 1,
+          min: Math.min(qty, Math.max(2, Math.round(qty * 0.35))),
+          max: Math.max(18, Math.round(qty * 2.5)),
+          discrete: false
+        };
+      }
+      if (food.id === 'me_trang' || food.id === 'me_den') {
+        return {
+          role: 'fat',
+          step: 1,
+          min: Math.max(1, Math.round(qty * 0.35)),
+          max: Math.max(qty, Math.round(qty * 2.5)),
+          discrete: false
+        };
+      }
+      if (food.id === 'mayo') {
+        return {
+          role: 'fat',
+          step: 2,
+          min: Math.max(2, Math.round((qty * 0.35) / 2) * 2),
+          max: Math.max(qty, Math.round((qty * 2.5) / 2) * 2),
+          discrete: false
+        };
+      }
+      return {
+        role: 'fat',
+        step: 5,
+        min: Math.max(10, Math.round((qty * 0.35) / 5) * 5),
+        max: Math.max(qty, Math.round((qty * 2.5) / 5) * 5),
+        discrete: false
+      };
+    }
+
+    if (CARB_LEVER_IDS.has(food.id) || (food.id === 'bot_bap' && qty >= 20)) {
+      if (food.id === 'banh_bao_khong') {
+        return { role: 'carb', step: 1, min: 1, max: Math.max(3, Math.round(qty * 2.5)), discrete: true };
+      }
+      return {
+        role: 'carb',
+        step: 5,
+        min: Math.max(15, Math.round((qty * 0.35) / 5) * 5),
+        max: Math.max(qty, Math.round((qty * 2.5) / 5) * 5),
+        discrete: false
+      };
+    }
+
+    if (food.cat === 'Sữa & Đồ uống') {
+      if (food.id === 'sua_chua') {
+        return {
+          role: 'dairy',
+          step: 50,
+          min: 100,
+          max: Math.max(300, Math.round((qty * 2.0) / 50) * 50),
+          discrete: false
+        };
+      }
+      return {
+        role: 'dairy',
+        step: 10,
+        min: Math.max(50, Math.round((qty * 0.5) / 10) * 10),
+        max: Math.max(qty, Math.round((qty * 2.0) / 10) * 10),
+        discrete: false
+      };
+    }
+
+    return { role: 'fixed', step: 1, min: qty, max: qty, discrete: true };
+  }
+
+  function escapeRegExp(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function formatScaledItemName(baseName, baseQty, newQty, food) {
+    if (newQty === baseQty || !food) return baseName;
+
+    if (food.buyRatio && food.buyRatio > 1.01) {
+      const shellQty = Math.round(newQty * food.buyRatio);
+      const re = /\(\d+g\s*thịt\s*~\s*\d+g\s*cả vỏ\)/i;
+      if (re.test(baseName)) {
+        return baseName.replace(re, `(${newQty}g thịt ~ ${shellQty}g cả vỏ)`);
+      }
+    }
+
+    if (food.id === 'com_st25') {
+      const re = /\(\d+g\s*chín\)/i;
+      if (re.test(baseName)) {
+        return baseName.replace(re, `(${newQty}g chín)`);
+      }
+    }
+
+    if (food.id === 'sua_chua') {
+      const label = newQty % 100 === 0 ? `(${newQty / 100} hộp ${newQty}g)` : `(${newQty}g)`;
+      if (/\([^)]*g\)/i.test(baseName)) {
+        return baseName.replace(/\([^)]*g\)/i, label);
+      }
+    }
+
+    if (food.id === 'mi_udon') {
+      const label = newQty === 200 ? '(1 gói 200g)' : `(${newQty}g)`;
+      if (/\([^)]*g\)/i.test(baseName)) {
+        return baseName.replace(/\([^)]*g\)/i, label);
+      }
+    }
+
+    if (food.id === 'sua_tuoi') {
+      const label = newQty === 220 ? '(1 bịch 220ml)' : `(${newQty}ml)`;
+      if (/\([^)]*ml\)/i.test(baseName)) {
+        return baseName.replace(/\([^)]*ml\)/i, label);
+      }
+    }
+
+    const sp = food.baseUnit === 'g' || food.baseUnit === 'ml' ? '' : ' ';
+    const replacement = `(${newQty}${sp}${food.baseUnit})`;
+    const unitEsc = escapeRegExp(food.baseUnit);
+    const exactQtyRe = new RegExp(`\\([^)]*\\b${escapeRegExp(String(baseQty))}\\s*${unitEsc}[^)]*\\)`, 'i');
+    if (exactQtyRe.test(baseName)) {
+      return baseName.replace(exactQtyRe, replacement);
+    }
+
+    const lastParenRe = /\(([^()]+)\)(?!.*\([^()]*\))/;
+    const match = baseName.match(lastParenRe);
+    if (match && match[1].toLowerCase().includes(food.baseUnit.toLowerCase())) {
+      return baseName.replace(lastParenRe, replacement);
+    }
+
+    return `${baseName} ${replacement}`;
+  }
+
+  function calcTotals(nodes) {
+    let kcal = 0;
+    let p = 0;
+    let c = 0;
+    let f = 0;
+    for (let i = 0; i < nodes.length; i += 1) {
+      const n = nodes[i];
+      if (!n.food) continue;
+      const r = n.qty / n.food.baseQty;
+      kcal += n.food.kcal * r;
+      p += n.food.p * r;
+      c += n.food.c * r;
+      f += n.food.f * r;
+    }
+    return { kcal, p, c, f };
+  }
+
+  function adjustGroup(groupNodes, targetDelta, metricPerUnitFn, weightFn) {
+    if (!groupNodes.length || Math.abs(targetDelta) < 0.01) return targetDelta;
+    let remaining = targetDelta;
+
+    for (let iter = 0; iter < 4; iter += 1) {
+      if (Math.abs(remaining) < 0.01) break;
+      const increasing = remaining > 0;
+      const active = groupNodes.filter((n) => {
+        const m = metricPerUnitFn(n);
+        if (m <= 0.0001) return false;
+        return increasing ? n.qty < n.cfg.max - 0.001 : n.qty > n.cfg.min + 0.001;
+      });
+      if (!active.length) break;
+
+      const weights = active.map((n) => Math.max(0.05, weightFn(n)) * Math.max(0.001, metricPerUnitFn(n) * n.food.baseQty));
+      const sumW = weights.reduce((s, w) => s + w, 0);
+      if (sumW <= 0) break;
+
+      let applied = 0;
+      for (let i = 0; i < active.length; i += 1) {
+        const n = active[i];
+        const share = remaining * (weights[i] / sumW);
+        const metricPerUnit = metricPerUnitFn(n);
+        const rawDeltaQty = share / metricPerUnit;
+        const nextQty = Math.min(n.cfg.max, Math.max(n.cfg.min, n.qty + rawDeltaQty));
+        const actualDeltaQty = nextQty - n.qty;
+        n.qty = nextQty;
+        applied += actualDeltaQty * metricPerUnit;
+      }
+      remaining -= applied;
+      if (Math.abs(applied) < 0.01) break;
+    }
+    return remaining;
+  }
+
+  function scaleDayMeals(day, target) {
+    const nodes = [];
+    day.meals.forEach((meal, mealIdx) => {
+      meal.items.forEach((item, itemIdx) => {
+        const food = FOOD_MAP[item.foodId];
+        nodes.push({
+          mealIdx,
+          itemIdx,
+          item,
+          food,
+          cfg: getLeverConfig(item, food),
+          qty: item.qty
+        });
+      });
+    });
+
+    const proteinCont = nodes.filter((n) => n.cfg.role === 'protein' && !n.cfg.discrete);
+    const proteinAll = nodes.filter((n) => n.cfg.role === 'protein');
+    const fatNodes = nodes.filter((n) => n.cfg.role === 'fat');
+    const carbCont = nodes.filter((n) => n.cfg.role === 'carb' && !n.cfg.discrete);
+    const carbAll = nodes.filter((n) => n.cfg.role === 'carb');
+    const dairyNodes = nodes.filter((n) => n.cfg.role === 'dairy');
+
+    const pMetric = (n) => n.food.p / n.food.baseQty;
+    const fMetric = (n) => n.food.f / n.food.baseQty;
+    const kMetric = (n) => n.food.kcal / n.food.baseQty;
+
+    for (let outer = 0; outer < 3; outer += 1) {
+      // 1. Protein pass (prefer lean/fatty weighting when fat deviates)
+      let tot = calcTotals(nodes);
+      const deltaP = target.p - tot.p;
+      const fatExcess = tot.f - target.f;
+      const pWeight = (n) => {
+        const ratio = n.food.p > 0 ? n.food.f / n.food.p : 0;
+        if (deltaP > 0 && fatExcess > 3) return 1 / (1 + ratio * 1.8);
+        if (deltaP < 0 && fatExcess > 3) return 1 + ratio * 1.5;
+        return 1;
+      };
+      const remP = adjustGroup(proteinCont, deltaP, pMetric, pWeight);
+      if (Math.abs(remP) > 4) {
+        adjustGroup(proteinAll, remP, pMetric, pWeight);
+      }
+
+      // 2. Fat pass
+      tot = calcTotals(nodes);
+      adjustGroup(fatNodes, target.f - tot.f, fMetric, () => 1);
+
+      // 3. Carb / Calorie pass
+      tot = calcTotals(nodes);
+      let remK = adjustGroup(carbCont, target.kcal - tot.kcal, kMetric, () => 1);
+      if (Math.abs(remK) > 90) {
+        remK = adjustGroup(carbAll, remK, kMetric, () => 1);
+      }
+      if (Math.abs(remK) > 40 && dairyNodes.length) {
+        adjustGroup(dairyNodes, remK, kMetric, () => 1);
+      }
+    }
+
+    // Round all adjustable nodes to practical culinary increments
+    for (let i = 0; i < nodes.length; i += 1) {
+      const n = nodes[i];
+      if (n.cfg.role === 'fixed') continue;
+      const rounded = Math.round(n.qty / n.cfg.step) * n.cfg.step;
+      n.qty = Math.min(n.cfg.max, Math.max(n.cfg.min, rounded));
+    }
+
+    // Discrete post-rounding polish: Protein (up to 6 steps)
+    for (let step = 0; step < 6; step += 1) {
+      const tot = calcTotals(nodes);
+      const errP = Math.abs(tot.p - target.p);
+      if (errP <= 1.5) break;
+      const dir = target.p > tot.p ? 1 : -1;
+      let bestNode = null;
+      let bestErr = errP;
+      for (const n of proteinCont) {
+        const next = n.qty + dir * n.cfg.step;
+        if (next < n.cfg.min || next > n.cfg.max) continue;
+        const candP = tot.p + dir * n.cfg.step * pMetric(n);
+        const candErr = Math.abs(candP - target.p);
+        if (candErr < bestErr - 0.05) {
+          bestErr = candErr;
+          bestNode = n;
+        }
+      }
+      if (!bestNode) break;
+      bestNode.qty += dir * bestNode.cfg.step;
+    }
+
+    // Discrete post-rounding polish: Fat (up to 6 steps)
+    for (let step = 0; step < 6; step += 1) {
+      const tot = calcTotals(nodes);
+      const errF = Math.abs(tot.f - target.f);
+      const errK = Math.abs(tot.kcal - target.kcal);
+      if (errF <= 1.5) break;
+      const dir = target.f > tot.f ? 1 : -1;
+      let bestNode = null;
+      let bestErr = errF;
+      for (const n of fatNodes) {
+        const next = n.qty + dir * n.cfg.step;
+        if (next < n.cfg.min || next > n.cfg.max) continue;
+        const candF = tot.f + dir * n.cfg.step * fMetric(n);
+        const candK = tot.kcal + dir * n.cfg.step * kMetric(n);
+        const candErrF = Math.abs(candF - target.f);
+        const candErrK = Math.abs(candK - target.kcal);
+        if (candErrF < bestErr - 0.05 && candErrK <= errK + 40) {
+          bestErr = candErrF;
+          bestNode = n;
+        }
+      }
+      if (!bestNode) break;
+      bestNode.qty += dir * bestNode.cfg.step;
+    }
+
+    // Discrete post-rounding polish: Carb / Calories (up to 12 steps)
+    for (let step = 0; step < 12; step += 1) {
+      const tot = calcTotals(nodes);
+      const errK = Math.abs(tot.kcal - target.kcal);
+      if (errK <= 10) break;
+      const dir = target.kcal > tot.kcal ? 1 : -1;
+      let bestNode = null;
+      let bestErr = errK;
+      for (const n of carbCont) {
+        const next = n.qty + dir * n.cfg.step;
+        if (next < n.cfg.min || next > n.cfg.max) continue;
+        const candK = tot.kcal + dir * n.cfg.step * kMetric(n);
+        const candErr = Math.abs(candK - target.kcal);
+        if (candErr < bestErr - 1) {
+          bestErr = candErr;
+          bestNode = n;
+        }
+      }
+      if (!bestNode) break;
+      bestNode.qty += dir * bestNode.cfg.step;
+    }
+
+    // Materialize scaled day
+    const nodeMap = new Map();
+    for (const n of nodes) nodeMap.set(`${n.mealIdx}:${n.itemIdx}`, n);
+
+    const meals = day.meals.map((meal, mealIdx) => ({
+      ...meal,
+      items: meal.items.map((item, itemIdx) => {
+        const n = nodeMap.get(`${mealIdx}:${itemIdx}`);
+        const newQty = n ? n.qty : item.qty;
+        const food = n?.food;
+        if (!food) return { ...item };
+        const r = newQty / food.baseQty;
+        return {
+          ...item,
+          qty: newQty,
+          baseQty: item.qty,
+          isScaled: newQty !== item.qty,
+          name: formatScaledItemName(item.name, item.qty, newQty, food),
+          kcal: +(food.kcal * r).toFixed(1),
+          p: +(food.p * r).toFixed(1),
+          c: +(food.c * r).toFixed(1),
+          f: +(food.f * r).toFixed(1)
+        };
+      })
+    }));
+
+    return { ...day, meals };
+  }
+
+  function scaleMealPlan(basePlan, target) {
+    const mealPlan = basePlan.map((day) => scaleDayMeals(day, target));
+    const actualAvg = mealPlan.reduce((acc, day) => {
+      const dt = day.meals.reduce((dm, meal) => {
+        const mt = meal.items.reduce((im, it) => ({
+          kcal: im.kcal + it.kcal,
+          p: im.p + it.p,
+          c: im.c + it.c,
+          f: im.f + it.f
+        }), { kcal: 0, p: 0, c: 0, f: 0 });
+        return { kcal: dm.kcal + mt.kcal, p: dm.p + mt.p, c: dm.c + mt.c, f: dm.f + mt.f };
+      }, { kcal: 0, p: 0, c: 0, f: 0 });
+      return {
+        kcal: acc.kcal + dt.kcal / 7,
+        p: acc.p + dt.p / 7,
+        c: acc.c + dt.c / 7,
+        f: acc.f + dt.f / 7
+      };
+    }, { kcal: 0, p: 0, c: 0, f: 0 });
+
+    const isConstrained =
+      Math.abs(actualAvg.kcal - target.kcal) > Math.max(60, target.kcal * 0.04) ||
+      Math.abs(actualAvg.p - target.p) > Math.max(8, target.p * 0.06);
+
+    return {
+      mealPlan,
+      actualAvg: {
+        kcal: +actualAvg.kcal.toFixed(1),
+        p: +actualAvg.p.toFixed(1),
+        c: +actualAvg.c.toFixed(1),
+        f: +actualAvg.f.toFixed(1)
+      },
+      isConstrained
+    };
+  }
+
+  return {
+    DEFAULT_TARGETS: TARGETS,
+    PRESETS,
+    validateMacroInput,
+    computeAutoMacroTargets,
+    scaleMealPlan,
+    formatScaledItemName
+  };
+})();
+
 const PANTRY_ITEMS = [
   { foodId: 'com_st25', name: 'Gạo trắng ST25 & Bánh tráng mè đen', detail: 'Gạo ST25 nấu cơm hộp, bánh tráng cuốn mè đen Phương Nguyên dùng 2–3 tuần', img: './assets/images/items/shop_pantry_staples.webp' },
   { foodId: 'dau_hao', name: 'Bộ sốt & dầu Việt cơ bản', detail: 'Dầu oliu, dầu mè, dầu hào Maggi, nước tương Nhị Ca, tương ớt, mayonnaise, mắm chua ngọt', img: './assets/images/items/shop_pantry_staples.webp' },
