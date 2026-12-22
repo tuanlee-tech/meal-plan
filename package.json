@@ -1,0 +1,17 @@
+{
+  "name": "meal-plan-vn",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Dinh dưỡng 7 Ngày — Multi-user Vietnamese Meal Plan & Shopping List PWA",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "test:e2e": "node tests/e2e-smoke.test.mjs",
+    "verify": "python3 scripts/verify_macros.py",
+    "build": "python3 scripts/build_pages.py && python3 scripts/build_single_file.py",
+    "db:migrate:local": "wrangler d1 migrations apply meal-plan-db --local",
+    "dev": "wrangler pages dev public"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}

@@ -34,6 +34,16 @@ const IMAGE_PRECACHE_URLS = [
   '../assets/images/meal_43_udon_tom_rau_cu.webp'
 ];
 
+async function toCleanResponse(res) {
+  if (!res || !res.redirected) return res;
+  const body = await res.clone().arrayBuffer();
+  return new Response(body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers: new Headers(res.headers)
+  });
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const assetsCache = await caches.open(ASSETS_CACHE);
@@ -41,9 +51,12 @@ self.addEventListener('install', (event) => {
     await assetsCache.addAll(
       SHELL_PRECACHE_URLS.map((url) => new Request(url, { cache: 'reload' }))
     );
-    const indexRes = await assetsCache.match('./index.html');
-    if (indexRes) {
-      await pagesCache.put('./index.html', indexRes.clone());
+    const rawIndex = await assetsCache.match('./index.html');
+    if (rawIndex) {
+      const cleanIndex = await toCleanResponse(rawIndex);
+      await assetsCache.put('./index.html', cleanIndex.clone());
+      await pagesCache.put('./index.html', cleanIndex.clone());
+      await pagesCache.put('./', cleanIndex);
     }
     await Promise.allSettled(
       IMAGE_PRECACHE_URLS.map((url) =>
@@ -86,7 +99,11 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // 0. Build version check: never cache
+  // 0. Never cache API responses or build version checks
+  if (url.pathname.startsWith('/api/')) {
+    return;
+  }
+
   if (url.pathname.endsWith('/version.json')) {
     event.respondWith(
       fetch(request.url, { cache: 'no-store', credentials: 'same-origin' })
@@ -98,14 +115,23 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate' || request.destination === 'document') {
     event.respondWith(
       fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' })
-        .then((res) => {
+        .then(async (res) => {
           if (res && res.status === 200) {
-            const copy = res.clone();
-            caches.open(PAGES_CACHE).then((c) => c.put('./index.html', copy));
+            const clean = await toCleanResponse(res);
+            const copy = clean.clone();
+            caches.open(PAGES_CACHE).then((c) => {
+              c.put('./index.html', copy);
+              c.put('./', clean.clone());
+            });
+            return clean;
           }
           return res;
         })
-        .catch(async () => (await caches.match('./index.html')) || (await caches.match(request)))
+        .catch(async () =>
+          (await caches.match('./', { ignoreSearch: true })) ||
+          (await caches.match('./index.html', { ignoreSearch: true })) ||
+          (await caches.match(request))
+        )
     );
     return;
   }

@@ -49,11 +49,18 @@
   <script>
     (function () {
       try {
+        var cloudRaw = localStorage.getItem('meal_plan_cloud_cache_v1');
+        var cloud = cloudRaw ? JSON.parse(cloudRaw) : null;
+        var cloudDark = cloud && cloud.workspace && cloud.workspace.state && typeof cloud.workspace.state.darkMode === 'boolean'
+          ? cloud.workspace.state.darkMode
+          : null;
         var raw = localStorage.getItem('meal_plan_vn_v7') || localStorage.getItem('meal_plan_vn_v6');
         var saved = raw ? JSON.parse(raw) : null;
-        var dark = saved && typeof saved.darkMode === 'boolean'
-          ? saved.darkMode
-          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var dark = cloudDark !== null
+          ? cloudDark
+          : (saved && typeof saved.darkMode === 'boolean'
+            ? saved.darkMode
+            : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches));
         document.documentElement.classList.toggle('dark', !!dark);
         var meta = document.getElementById('meta-theme-color');
         if (meta) meta.setAttribute('content', dark ? '#0a0c0f' : '#f7f6f2');
@@ -3645,6 +3652,228 @@ dialog.bottom-sheet[open]:where(:not([data-closing]))::backdrop {
   cursor: not-allowed;
 }
 
+/* ==========================================================================
+   Phase 2: Guest Read-Only Mode, Auth Sheet & Cloud Sync Indicators
+   ========================================================================== */
+.topbar-account-btn {
+  position: relative;
+  height: 36px;
+  min-inline-size: 36px;
+  min-block-size: 36px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  color: var(--app-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: var(--app-shadow-sm);
+  flex: none;
+  cursor: pointer;
+}
+
+.topbar-account-btn .svg-icon {
+  width: 17px;
+  height: 17px;
+}
+
+.topbar-account-btn.is-guest {
+  background: var(--app-accent-soft);
+  border-color: var(--app-accent-ring);
+  color: var(--app-accent-ink);
+}
+
+.sync-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: 1.5px solid var(--app-surface);
+  background: var(--app-accent);
+}
+
+.sync-dot--syncing {
+  background: var(--tone-amber);
+}
+
+.sync-dot--offline {
+  background: var(--tone-amber);
+}
+
+.sync-dot--error {
+  background: var(--tone-rose);
+}
+
+.workspace-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: 16px;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface);
+  font-size: 12.5px;
+  line-height: 1.38;
+  box-shadow: var(--app-shadow-sm);
+}
+
+.workspace-banner-lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  flex: 1;
+}
+
+.workspace-banner-lead .svg-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.workspace-banner-cta {
+  height: 32px;
+  min-block-size: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex: none;
+  background: var(--app-cta-bg);
+  color: var(--app-cta-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.workspace-banner--guest {
+  background: var(--app-accent-soft);
+  border-color: var(--app-accent-ring);
+  color: var(--app-accent-ink);
+}
+
+.workspace-banner--offline {
+  background: var(--tone-amber-soft);
+  border-color: color-mix(in srgb, var(--tone-amber) 34%, transparent);
+  color: var(--tone-amber-ink);
+}
+
+.workspace-banner--error {
+  background: var(--tone-rose-soft);
+  border-color: color-mix(in srgb, var(--tone-rose) 34%, transparent);
+  color: var(--tone-rose-ink);
+}
+
+.auth-reason-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 13px;
+  border-radius: 16px;
+  background: var(--app-accent-soft);
+  border: 1px solid var(--app-accent-ring);
+  color: var(--app-accent-ink);
+  font-size: 13px;
+  line-height: 1.42;
+}
+
+.auth-reason-card .svg-icon {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin-top: 1px;
+}
+
+.auth-reason-card--error {
+  background: var(--tone-rose-soft);
+  border-color: color-mix(in srgb, var(--tone-rose) 34%, transparent);
+  color: var(--tone-rose-ink);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.auth-submit-btn {
+  margin-top: 2px;
+  height: 46px;
+  min-block-size: 46px;
+}
+
+.auth-submit-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.auth-note {
+  font-size: 12px;
+  color: var(--app-muted);
+  line-height: 1.45;
+  text-align: center;
+}
+
+.account-summary-card {
+  padding: 13px;
+  border-radius: 18px;
+  background: var(--app-surface-subtle);
+  border: 1px solid var(--app-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.account-summary-lead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-inline-size: 0;
+}
+
+.account-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--app-accent-soft);
+  color: var(--app-accent-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+  flex: none;
+}
+
+.account-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--app-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.account-email {
+  font-size: 12px;
+  color: var(--app-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+
 </style>
 </head>
 <body>
@@ -3740,6 +3969,21 @@ dialog.bottom-sheet[open]:where(:not([data-closing]))::backdrop {
     <symbol id="ico-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
       <path d="m12 2 10 5-10 5L2 7l10-5Z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/>
     </symbol>
+    <symbol id="ico-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>
+    </symbol>
+    <symbol id="ico-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M17.5 19H7a4 4 0 0 1-.8-7.9A5.5 5.5 0 0 1 16.8 9a4.5 4.5 0 0 1 .7 10Z"/>
+    </symbol>
+    <symbol id="ico-cloud-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m2 2 20 20"/><path d="M5.78 5.78A5.5 5.5 0 0 0 6.2 11.1 4 4 0 0 0 7 19h10.5"/><path d="M21 16.2A4.5 4.5 0 0 0 16.8 9a5.5 5.5 0 0 0-7.14-3.77"/>
+    </symbol>
+    <symbol id="ico-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4.5" y="11" width="15" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>
+    </symbol>
+    <symbol id="ico-logout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>
+    </symbol>
   </svg>
 
   <div id="phone-shell" class="phone-shell">
@@ -3752,6 +3996,10 @@ dialog.bottom-sheet[open]:where(:not([data-closing]))::backdrop {
         </div>
         <div class="topbar-actions">
           <div id="topbar-ctx-slot" class="topbar-ctx-slot"></div>
+          <button id="btn-auth-open" type="button" class="topbar-account-btn" aria-label="Tài khoản và đồng bộ" hidden>
+            <svg class="svg-icon" aria-hidden="true"><use href="#ico-user"></use></svg>
+            <span id="auth-sync-dot" class="sync-dot" hidden></span>
+          </button>
           <button id="btn-tools-open" type="button" class="app-icon-btn" aria-label="Công cụ và cài đặt">
             <svg class="svg-icon" aria-hidden="true"><use href="#ico-more"></use></svg>
           </button>
@@ -3914,6 +4162,15 @@ dialog.bottom-sheet[open]:where(:not([data-closing]))::backdrop {
         <button id="btn-macro-target-reset" type="button" class="app-btn-secondary">Về mặc định</button>
         <button id="btn-macro-target-close" type="button" class="app-btn-secondary">Đóng</button>
       </div>
+    </div>
+  </dialog>
+
+  <!-- Native <dialog> Bottom Sheet 11: Sign In / Create Personal Workspace -->
+  <dialog id="auth-dialog" class="bottom-sheet bottom-sheet--tall" closedby="any" aria-labelledby="auth-dialog-title">
+    <div class="sheet-grabber" aria-hidden="true"><span class="sheet-grabber-bar"></span></div>
+    <div id="auth-dialog-body" class="sheet-scroll"></div>
+    <div class="sheet-footer">
+      <button id="btn-auth-close" type="button" class="app-btn-secondary">Tiếp tục xem</button>
     </div>
   </dialog>
 
@@ -6185,6 +6442,71 @@ function createLocalStorageWorkspaceRepository(options = {}) {
   };
 }
 
+const PERSISTED_WORKSPACE_STATE_KEYS = Object.freeze([
+  'activeTab',
+  'activeMenuId',
+  'shopMode',
+  'shopDay',
+  'showInStock',
+  'storeFilter',
+  'shopFilter',
+  'hideChecked',
+  'checkedShop',
+  'purchasedOverrides',
+  'catalogOverrides',
+  'activeDay',
+  'showWeekTable',
+  'checkedPrep',
+  'dismissedOnboarding',
+  'pantryExpanded',
+  'customTargets',
+  'darkMode'
+]);
+
+function extractPersistedWorkspaceState(state) {
+  const src = state && typeof state === 'object' ? state : {};
+  const out = {};
+  for (const key of PERSISTED_WORKSPACE_STATE_KEYS) {
+    if (src[key] !== undefined) {
+      out[key] = JSON.parse(JSON.stringify(src[key]));
+    }
+  }
+  return out;
+}
+
+function createCloudCacheStorage(options = {}) {
+  const storageKey = options.storageKey || 'meal_plan_cloud_cache_v1';
+  const storage = options.storage !== undefined
+    ? options.storage
+    : (typeof globalThis !== 'undefined' && globalThis.localStorage ? globalThis.localStorage : null);
+
+  return {
+    load() {
+      if (!storage) return null;
+      try {
+        const raw = storage.getItem(storageKey);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed : null;
+      } catch (e) {
+        return null;
+      }
+    },
+    save(payload) {
+      if (!storage) return;
+      try {
+        storage.setItem(storageKey, JSON.stringify(payload));
+      } catch (e) {}
+    },
+    clear() {
+      if (!storage) return;
+      try {
+        storage.removeItem(storageKey);
+      } catch (e) {}
+    }
+  };
+}
+
 function createInMemoryWorkspaceRepository(initialState = null) {
   let snapshot = initialState ? JSON.parse(JSON.stringify(initialState)) : null;
   return {
@@ -6233,7 +6555,7 @@ const createMealFacade = (() => {
       typeof buildMenuShoppingItems === 'undefined'
     ) ? resolveNodeFallback() : null;
 
-    const template = config.template || (typeof SYSTEM_TEMPLATE !== 'undefined' ? SYSTEM_TEMPLATE : nodeData?.SYSTEM_TEMPLATE);
+    let template = config.template || (typeof SYSTEM_TEMPLATE !== 'undefined' ? SYSTEM_TEMPLATE : nodeData?.SYSTEM_TEMPLATE);
     if (!template) {
       throw new Error('createMealFacade requires a System Template.');
     }
@@ -6243,38 +6565,64 @@ const createMealFacade = (() => {
     const macroEngine = config.macroEngine || (typeof MacroEngine !== 'undefined' ? MacroEngine : nodeData?.MacroEngine);
     const buildShoppingItemsFn = config.buildShoppingItems || (typeof buildMenuShoppingItems !== 'undefined' ? buildMenuShoppingItems : nodeData?.buildMenuShoppingItems);
     const isSystemDarkFn = typeof config.isSystemDark === 'function' ? config.isSystemDark : () => false;
-
-    const defaultTargets = template.defaultTargets || { kcal: 1750, p: 145, c: 165, f: 60 };
-    const macroTargetPresets = template.macroTargetPresets || (macroEngine?.PRESETS || []);
-    const days = Array.isArray(template.days) ? template.days : [];
-    const dayIds = days.map((d) => d.id);
-    const dayLabelMap = Object.fromEntries(days.map((d) => [d.id, d.label]));
-    const dayPeriods = days.map((d) => ({ id: d.id, label: d.short || d.id, fullLabel: `Ngày ${d.short || d.id}`, days: [d.id] }));
-    const foodCategories = Array.isArray(template.foodCategories) ? template.foodCategories : [];
-    const mealImages = template.media?.mealImages || {};
-    const foodItems = Array.isArray(template.foodItems) ? template.foodItems : [];
-    const foodMap = Object.fromEntries(foodItems.map((f) => [f.id, f]));
-    const nonPantryCategories = new Set(foodItems.filter((f) => !f.isPantry).map((f) => f.cat));
-    const shoppingCategories = nonPantryCategories.size > 0
-      ? foodCategories.filter((c) => nonPantryCategories.has(c))
-      : foodCategories;
-
-    const stores = [...(template.stores || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-    const storeMetaMap = {
-      all: DEFAULT_ALL_STORE,
-      ...Object.fromEntries(stores.map((s) => [s.id, s])),
-      pantry: DEFAULT_PANTRY_STORE
-    };
-    const shoppingTrips = [...(template.shoppingTrips || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-    const kitchenTimerPresets = [...(template.kitchenTimerPresets || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-    const menuPlans = Array.isArray(template.menuPlans) ? template.menuPlans : [];
-    const defaultMenuId = menuPlans[0]?.id || 'default';
-    const defaultTripId = shoppingTrips[0]?.id || 'week';
     const articles = Array.isArray(nutritionGuide.articles) ? nutritionGuide.articles : [];
 
-    const todayId = config.todayDayId && dayIds.includes(config.todayDayId)
-      ? config.todayDayId
-      : resolveTodayDayId(dayIds);
+    let mode = config.mode || 'local';
+    let workspaceMeta = config.meta ? { ...config.meta } : null;
+
+    let defaultTargets;
+    let macroTargetPresets;
+    let days;
+    let dayIds;
+    let dayLabelMap;
+    let dayPeriods;
+    let foodCategories;
+    let mealImages;
+    let foodItems;
+    let foodMap;
+    let shoppingCategories;
+    let stores;
+    let storeMetaMap;
+    let shoppingTrips;
+    let kitchenTimerPresets;
+    let menuPlans;
+    let defaultMenuId;
+    let defaultTripId;
+    let todayId;
+
+    function bindTemplate(nextTemplate) {
+      template = nextTemplate;
+      defaultTargets = template.defaultTargets || { kcal: 1750, p: 145, c: 165, f: 60 };
+      macroTargetPresets = template.macroTargetPresets || (macroEngine?.PRESETS || []);
+      days = Array.isArray(template.days) ? template.days : [];
+      dayIds = days.map((d) => d.id);
+      dayLabelMap = Object.fromEntries(days.map((d) => [d.id, d.label]));
+      dayPeriods = days.map((d) => ({ id: d.id, label: d.short || d.id, fullLabel: `Ngày ${d.short || d.id}`, days: [d.id] }));
+      foodCategories = Array.isArray(template.foodCategories) ? template.foodCategories : [];
+      mealImages = template.media?.mealImages || {};
+      foodItems = Array.isArray(template.foodItems) ? template.foodItems : [];
+      foodMap = Object.fromEntries(foodItems.map((f) => [f.id, f]));
+      const nonPantryCategories = new Set(foodItems.filter((f) => !f.isPantry).map((f) => f.cat));
+      shoppingCategories = nonPantryCategories.size > 0
+        ? foodCategories.filter((c) => nonPantryCategories.has(c))
+        : foodCategories;
+
+      stores = [...(template.stores || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+      storeMetaMap = {
+        all: DEFAULT_ALL_STORE,
+        ...Object.fromEntries(stores.map((s) => [s.id, s])),
+        pantry: DEFAULT_PANTRY_STORE
+      };
+      shoppingTrips = [...(template.shoppingTrips || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+      kitchenTimerPresets = [...(template.kitchenTimerPresets || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+      menuPlans = Array.isArray(template.menuPlans) ? template.menuPlans : [];
+      defaultMenuId = menuPlans[0]?.id || 'default';
+      defaultTripId = shoppingTrips[0]?.id || 'week';
+      todayId = config.todayDayId && dayIds.includes(config.todayDayId)
+        ? config.todayDayId
+        : resolveTodayDayId(dayIds);
+    }
+    bindTemplate(template);
 
     const getStoreMeta = (storeId) => storeMetaMap[storeId] || DEFAULT_PANTRY_STORE;
     const isLooseWeightStore = (storeId) => !!getStoreMeta(storeId).isLooseWeight;
@@ -6319,7 +6667,7 @@ const createMealFacade = (() => {
     };
 
     /* --- State & Repository Subsystem --- */
-    let state = {
+    const makeDefaultState = () => ({
       activeTab: 'shop',
       activeMenuId: defaultMenuId,
       shopMode: defaultTripId,
@@ -6345,44 +6693,53 @@ const createMealFacade = (() => {
       pantryExpanded: false,
       customTargets: null,
       darkMode: null
-    };
+    });
 
-    const isValidShopMode = (mode) => (
-      mode === 'week' ||
-      mode === 'day' ||
-      shoppingTrips.some((t) => t.id === mode)
+    let state = makeDefaultState();
+
+    const isValidShopMode = (modeValue) => (
+      modeValue === 'week' ||
+      modeValue === 'day' ||
+      shoppingTrips.some((t) => t.id === modeValue)
     );
+
+    function normalizeState(parsed, baseState = makeDefaultState()) {
+      const next = { ...baseState };
+      if (parsed && typeof parsed === 'object') {
+        const rawCustom = parsed.customTargets;
+        const validCustom = rawCustom && typeof rawCustom === 'object' && macroEngine
+          ? macroEngine.validateMacroInput(rawCustom.kcal, rawCustom.p)
+          : null;
+        return {
+          ...next,
+          ...parsed,
+          activeTab: VALID_TABS.has(parsed.activeTab) ? parsed.activeTab : next.activeTab,
+          activeMenuId: menuPlans.some((m) => m.id === parsed.activeMenuId) ? parsed.activeMenuId : defaultMenuId,
+          shopMode: isValidShopMode(parsed.shopMode) ? parsed.shopMode : defaultTripId,
+          activeDay: dayIds.includes(parsed.activeDay) ? parsed.activeDay : todayId,
+          shopDay: dayIds.includes(parsed.shopDay) ? parsed.shopDay : todayId,
+          checkedShop: parsed.checkedShop && typeof parsed.checkedShop === 'object' ? { ...parsed.checkedShop } : {},
+          purchasedOverrides: parsed.purchasedOverrides && typeof parsed.purchasedOverrides === 'object' ? JSON.parse(JSON.stringify(parsed.purchasedOverrides)) : {},
+          catalogOverrides: parsed.catalogOverrides && typeof parsed.catalogOverrides === 'object' ? JSON.parse(JSON.stringify(parsed.catalogOverrides)) : {},
+          checkedPrep: parsed.checkedPrep && typeof parsed.checkedPrep === 'object' ? { ...parsed.checkedPrep } : {},
+          customTargets: validCustom && validCustom.ok ? { kcal: validCustom.kcal, p: validCustom.p } : null,
+          editingCatalogId: null
+        };
+      }
+      return next;
+    }
 
     const Store = {
       init() {
         const parsed = repository.load();
-        if (parsed && typeof parsed === 'object') {
-          const rawCustom = parsed.customTargets;
-          const validCustom = rawCustom && typeof rawCustom === 'object' && macroEngine
-            ? macroEngine.validateMacroInput(rawCustom.kcal, rawCustom.p)
-            : null;
-          state = {
-            ...state,
-            ...parsed,
-            activeTab: VALID_TABS.has(parsed.activeTab) ? parsed.activeTab : state.activeTab,
-            activeMenuId: menuPlans.some((m) => m.id === parsed.activeMenuId) ? parsed.activeMenuId : defaultMenuId,
-            shopMode: isValidShopMode(parsed.shopMode) ? parsed.shopMode : defaultTripId,
-            activeDay: dayIds.includes(parsed.activeDay) ? parsed.activeDay : todayId,
-            shopDay: dayIds.includes(parsed.shopDay) ? parsed.shopDay : todayId,
-            checkedShop: parsed.checkedShop && typeof parsed.checkedShop === 'object' ? parsed.checkedShop : {},
-            purchasedOverrides: parsed.purchasedOverrides && typeof parsed.purchasedOverrides === 'object' ? parsed.purchasedOverrides : {},
-            catalogOverrides: parsed.catalogOverrides && typeof parsed.catalogOverrides === 'object' ? parsed.catalogOverrides : {},
-            checkedPrep: parsed.checkedPrep && typeof parsed.checkedPrep === 'object' ? parsed.checkedPrep : {},
-            customTargets: validCustom && validCustom.ok ? { kcal: validCustom.kcal, p: validCustom.p } : null,
-            editingCatalogId: null
-          };
-        }
+        state = normalizeState(parsed, makeDefaultState());
         if (config.initialTab && VALID_TABS.has(config.initialTab)) {
           state.activeTab = config.initialTab;
         }
       },
       get: () => state,
       save() {
+        if (mode === 'guest') return;
         repository.save({ ...state, editingCatalogId: null });
       },
       patch(partial) {
@@ -6877,6 +7234,25 @@ const createMealFacade = (() => {
     /* --- Public Facade API --- */
     return {
       getState: Store.get,
+      getMode: () => mode,
+      isReadOnly: () => mode === 'guest',
+      getWorkspaceMeta: () => (workspaceMeta ? { ...workspaceMeta } : null),
+      exportPersistedState: () => extractPersistedWorkspaceState(state),
+      restoreState(snapshot) {
+        state = normalizeState(snapshot, makeDefaultState());
+        effectivePresetCache.clear();
+      },
+      hydrateWorkspace({ template: nextTemplate, state: nextState, meta = null, mode: nextMode } = {}) {
+        if (nextTemplate) {
+          bindTemplate(nextTemplate);
+        }
+        if (nextMode) {
+          mode = nextMode;
+        }
+        workspaceMeta = meta ? { ...meta } : null;
+        state = normalizeState(nextState || null, makeDefaultState());
+        effectivePresetCache.clear();
+      },
       getTodayDayId: Nutrition.getTodayDayId,
       getTemplateVersion: () => template.version,
       getDays: () => days,
@@ -7203,6 +7579,9 @@ if (typeof module !== 'undefined' && module.exports) {
     fmtQty,
     formatPackQty,
     fmtMarketQty,
+    PERSISTED_WORKSPACE_STATE_KEYS,
+    extractPersistedWorkspaceState,
+    createCloudCacheStorage,
     createLocalStorageWorkspaceRepository,
     createInMemoryWorkspaceRepository,
     createMealFacade
@@ -7250,17 +7629,275 @@ function announceLive(msg) {
 }
 
 /* ==========================================================================
-   MealFacade & Theme Initialization (WorkspaceRepository-backed)
+   MealFacade, Cloud Session & Offline Cache Initialization
    ========================================================================== */
+const isCloudApp = location.protocol.startsWith('http');
+const cloudCache = createCloudCacheStorage();
+const cachedCloudSession = isCloudApp ? cloudCache.load() : null;
+const hasCachedWorkspace = Boolean(
+  cachedCloudSession &&
+  cachedCloudSession.user &&
+  cachedCloudSession.workspace &&
+  cachedCloudSession.workspace.data
+);
+
+const cloudState = {
+  enabled: isCloudApp,
+  user: hasCachedWorkspace ? cachedCloudSession.user : null,
+  syncStatus: !isCloudApp
+    ? 'local'
+    : (navigator.onLine === false
+      ? 'offline'
+      : (hasCachedWorkspace ? 'checking' : 'guest')),
+  lastError: '',
+  updatedAt: hasCachedWorkspace ? (cachedCloudSession.workspace.updatedAt || null) : null,
+  lastSyncedState: hasCachedWorkspace ? (cachedCloudSession.workspace.state || null) : null,
+  syncInFlight: false,
+  syncQueued: false,
+  authMode: 'login',
+  authPromptReason: '',
+  authError: ''
+};
+
 const darkQuery = window.matchMedia?.('(prefers-color-scheme: dark)');
 const initialHashTab = (location.hash || '').replace('#', '');
 const MealFacade = createMealFacade({
-  template: SYSTEM_TEMPLATE,
+  template: hasCachedWorkspace ? cachedCloudSession.workspace.data : SYSTEM_TEMPLATE,
   nutritionGuide: NUTRITION_GUIDE,
-  repository: createLocalStorageWorkspaceRepository(),
+  repository: isCloudApp ? createInMemoryWorkspaceRepository(hasCachedWorkspace ? cachedCloudSession.workspace.state : null) : createLocalStorageWorkspaceRepository(),
+  mode: !isCloudApp ? 'local' : (hasCachedWorkspace ? 'authenticated' : 'guest'),
+  meta: hasCachedWorkspace
+    ? {
+        id: cachedCloudSession.workspace.id,
+        templateVersion: cachedCloudSession.workspace.templateVersion,
+        updatedAt: cachedCloudSession.workspace.updatedAt
+      }
+    : null,
   initialTab: initialHashTab,
   isSystemDark: () => darkQuery?.matches ?? false
 });
+
+function isGuestMode() {
+  return cloudState.enabled && MealFacade.getMode() === 'guest';
+}
+
+function isOfflineReadOnly() {
+  return cloudState.enabled && MealFacade.getMode() === 'authenticated' && (navigator.onLine === false || cloudState.syncStatus === 'offline');
+}
+
+function persistCloudCache() {
+  if (!cloudState.enabled || !cloudState.user || MealFacade.getMode() !== 'authenticated') return;
+  const meta = MealFacade.getWorkspaceMeta();
+  if (!meta) return;
+  const currentState = MealFacade.exportPersistedState();
+  cloudCache.save({
+    user: cloudState.user,
+    workspace: {
+      id: meta.id,
+      templateVersion: meta.templateVersion,
+      updatedAt: cloudState.updatedAt || meta.updatedAt,
+      state: currentState,
+      data: cachedCloudSession?.workspace?.id === meta.id && !cloudState.activeWorkspaceData
+        ? cachedCloudSession.workspace.data
+        : cloudState.activeWorkspaceData
+    }
+  });
+}
+
+function hydrateAuthenticatedWorkspace(user, workspace, isNew = false) {
+  cloudState.user = user;
+  cloudState.activeWorkspaceData = workspace.data;
+  cloudState.updatedAt = workspace.updatedAt || null;
+  cloudState.lastError = '';
+  const currentTab = MealFacade.getState().activeTab;
+  const nextState = { ...(workspace.state || {}), activeTab: currentTab };
+  MealFacade.hydrateWorkspace({
+    template: workspace.data,
+    state: nextState,
+    meta: {
+      id: workspace.id,
+      templateVersion: workspace.templateVersion,
+      updatedAt: workspace.updatedAt
+    },
+    mode: 'authenticated'
+  });
+  cloudState.lastSyncedState = MealFacade.exportPersistedState();
+  cloudState.syncStatus = navigator.onLine === false ? 'offline' : 'synced';
+  persistCloudCache();
+  if (isNew) {
+    showToast(`Đã tạo Personal Workspace riêng (mẫu v${workspace.templateVersion})`);
+  }
+}
+
+function switchToGuestMode(reason = '') {
+  const prevTab = MealFacade.getState().activeTab;
+  const prevMenu = MealFacade.getState().activeMenuId;
+  cloudState.user = null;
+  cloudState.activeWorkspaceData = null;
+  cloudState.updatedAt = null;
+  cloudState.lastSyncedState = null;
+  cloudState.lastError = '';
+  cloudState.syncStatus = navigator.onLine === false ? 'offline' : 'guest';
+  cloudCache.clear();
+  MealFacade.hydrateWorkspace({
+    template: SYSTEM_TEMPLATE,
+    state: { activeTab: prevTab, activeMenuId: prevMenu },
+    meta: null,
+    mode: 'guest'
+  });
+  if (reason) {
+    openAuthSheet(reason, 'login');
+  }
+}
+
+async function apiRequest(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  if (options.body !== undefined && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  const res = await fetch(path, {
+    ...options,
+    headers,
+    credentials: 'same-origin'
+  });
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {}
+  return { ok: res.ok, status: res.status, data };
+}
+
+async function queueCloudStateSync() {
+  if (!cloudState.enabled || MealFacade.getMode() !== 'authenticated') return;
+  if (navigator.onLine === false) {
+    if (cloudState.lastSyncedState) {
+      MealFacade.restoreState(cloudState.lastSyncedState);
+    }
+    cloudState.syncStatus = 'offline';
+    render();
+    showToast('Đang ngoại tuyến (chỉ đọc) — Không thể lưu thay đổi lúc này.');
+    return;
+  }
+
+  if (cloudState.syncInFlight) {
+    cloudState.syncQueued = true;
+    return;
+  }
+
+  cloudState.syncInFlight = true;
+  cloudState.syncStatus = 'syncing';
+  cloudState.lastError = '';
+  renderHeader();
+
+  try {
+    do {
+      cloudState.syncQueued = false;
+      const payload = MealFacade.exportPersistedState();
+      const res = await apiRequest('/api/workspace/state', {
+        method: 'PUT',
+        body: JSON.stringify({ state: payload })
+      });
+
+      if (res.status === 401) {
+        switchToGuestMode('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục lưu thay đổi.');
+        render();
+        return;
+      }
+
+      if (!res.ok || !res.data?.workspace) {
+        throw new Error(res.data?.error || 'Không thể đồng bộ lên đám mây.');
+      }
+
+      const ws = res.data.workspace;
+      cloudState.lastSyncedState = ws.state;
+      cloudState.updatedAt = ws.updatedAt || cloudState.updatedAt;
+      cloudState.syncStatus = 'synced';
+      cloudState.lastError = '';
+      persistCloudCache();
+    } while (cloudState.syncQueued);
+  } catch (err) {
+    if (cloudState.lastSyncedState) {
+      MealFacade.restoreState(cloudState.lastSyncedState);
+    }
+    cloudState.syncStatus = navigator.onLine === false ? 'offline' : 'error';
+    cloudState.lastError = err?.message || 'Lỗi đồng bộ dữ liệu.';
+    render();
+    showToast(
+      cloudState.syncStatus === 'offline'
+        ? 'Mất kết nối — thay đổi chưa được lưu, đang hiển thị bản lưu gần nhất.'
+        : 'Chưa lưu được lên đám mây. Đã hoàn tác về trạng thái đã đồng bộ.'
+    );
+    return;
+  } finally {
+    cloudState.syncInFlight = false;
+    renderHeader();
+  }
+}
+
+async function guardWrite(actionLabel, mutatorFn, opts = {}) {
+  if (isGuestMode()) {
+    if (opts.activeDialog?.open) {
+      await closeTopLayer(opts.activeDialog);
+    }
+    openAuthSheet(`Đăng nhập để ${actionLabel} và lưu vào Personal Workspace của riêng bạn.`, 'login');
+    return false;
+  }
+  if (isOfflineReadOnly()) {
+    cloudState.syncStatus = 'offline';
+    render();
+    showToast('Đang ngoại tuyến (chỉ đọc) — Không thể lưu thay đổi lúc này.');
+    return false;
+  }
+  const result = mutatorFn();
+  if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+    queueCloudStateSync();
+  }
+  return result !== undefined ? result : true;
+}
+
+async function bootstrapCloudSession() {
+  if (!cloudState.enabled) return;
+  if (navigator.onLine === false) {
+    cloudState.syncStatus = 'offline';
+    render();
+    return;
+  }
+
+  try {
+    const me = await apiRequest('/api/auth/me');
+    if (!me.ok) {
+      throw new Error('auth check failed');
+    }
+    if (!me.data?.authenticated) {
+      if (hasCachedWorkspace || MealFacade.getMode() === 'authenticated') {
+        switchToGuestMode();
+      } else {
+        cloudState.syncStatus = 'guest';
+      }
+      render();
+      return;
+    }
+
+    const wsRes = await apiRequest('/api/workspace');
+    if (!wsRes.ok || !wsRes.data?.workspace) {
+      throw new Error('workspace load failed');
+    }
+    hydrateAuthenticatedWorkspace(me.data.user, wsRes.data.workspace, false);
+    render();
+  } catch (err) {
+    if (MealFacade.getMode() === 'authenticated') {
+      cloudState.syncStatus = 'offline';
+      cloudState.lastError = 'Chưa kết nối được máy chủ. Đang hiển thị bản lưu cục bộ.';
+    } else {
+      cloudState.syncStatus = navigator.onLine === false ? 'offline' : 'guest';
+    }
+    render();
+  }
+}
+
+if (hasCachedWorkspace) {
+  cloudState.activeWorkspaceData = cachedCloudSession.workspace.data;
+}
 
 function applyTheme() {
   const dark = MealFacade.isDark();
@@ -7559,7 +8196,8 @@ function openItemSheet(itemId, isInStock = false) {
     actionBtn.textContent = checked ? 'Bỏ đánh dấu đã mua' : 'Đánh dấu đã bỏ giỏ';
     actionBtn.className = checked ? 'app-btn-primary' : 'app-btn-accent';
     actionBtn.onclick = async () => {
-      const next = MealFacade.toggleShopItem(checkKey);
+      const next = await guardWrite('đánh dấu món đã mua', () => MealFacade.toggleShopItem(checkKey), { activeDialog: dialog });
+      if (next === false) return;
       haptic(12);
       announceLive(`${base.name}: ${next ? 'đã bỏ giỏ' : 'đã bỏ chọn'}`);
       await closeTopLayer(dialog);
@@ -7569,6 +8207,15 @@ function openItemSheet(itemId, isInStock = false) {
     editBtn.hidden = false;
     editBtn.textContent = 'Sửa số lượng thực mua';
     editBtn.onclick = async () => {
+      if (isGuestMode()) {
+        await closeTopLayer(dialog);
+        openAuthSheet('Đăng nhập để sửa số lượng và giá thực mua trong Personal Workspace.', 'login');
+        return;
+      }
+      if (isOfflineReadOnly()) {
+        showToast('Đang ngoại tuyến (chỉ đọc) — Không thể lưu thay đổi lúc này.');
+        return;
+      }
       await closeTopLayer(dialog);
       openEditQtySheet(scopedItem);
     };
@@ -7813,7 +8460,16 @@ function renderCatalogSheet() {
   });
 
   bodyEl.querySelectorAll('[data-catalog-edit]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
+      if (isGuestMode()) {
+        await closeTopLayer(document.getElementById('catalog-dialog'));
+        openAuthSheet('Đăng nhập để chỉnh giá và quy cách trong Kho thực phẩm của bạn.', 'login');
+        return;
+      }
+      if (isOfflineReadOnly()) {
+        showToast('Đang ngoại tuyến (chỉ đọc) — Không thể lưu thay đổi lúc này.');
+        return;
+      }
       const id = btn.dataset.catalogEdit;
       MealFacade.setEditingCatalogId(state.editingCatalogId === id ? null : id);
       haptic(6);
@@ -7829,7 +8485,7 @@ function renderCatalogSheet() {
   });
 
   bodyEl.querySelectorAll('[data-catalog-save]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const id = btn.dataset.catalogSave;
       const base = MealFacade.getFoodById(id);
       if (!base) return;
@@ -7838,7 +8494,12 @@ function renderCatalogSheet() {
       const packLabel = (document.getElementById(`cat-label-${id}`)?.value || '').trim() || base.packLabel;
       const store = document.getElementById(`cat-store-${id}`)?.value || base.store;
 
-      MealFacade.saveCatalogOverride(id, { packPrice, packSize, packLabel, store });
+      const ok = await guardWrite(
+        'lưu giá thực phẩm',
+        () => MealFacade.saveCatalogOverride(id, { packPrice, packSize, packLabel, store }),
+        { activeDialog: document.getElementById('catalog-dialog') }
+      );
+      if (ok === false) return;
       haptic(12);
       renderCatalogSheet();
       render();
@@ -7847,9 +8508,14 @@ function renderCatalogSheet() {
   });
 
   bodyEl.querySelectorAll('[data-catalog-restore]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const id = btn.dataset.catalogRestore;
-      MealFacade.resetCatalogOverride(id);
+      const ok = await guardWrite(
+        'khôi phục giá mặc định',
+        () => MealFacade.resetCatalogOverride(id),
+        { activeDialog: document.getElementById('catalog-dialog') }
+      );
+      if (ok === false) return;
       haptic(10);
       renderCatalogSheet();
       render();
@@ -7857,8 +8523,13 @@ function renderCatalogSheet() {
     });
   });
 
-  document.getElementById('btn-catalog-reset-all')?.addEventListener('click', () => {
-    MealFacade.resetAllCatalogOverrides();
+  document.getElementById('btn-catalog-reset-all')?.addEventListener('click', async () => {
+    const ok = await guardWrite(
+      'khôi phục toàn bộ giá mặc định',
+      () => MealFacade.resetAllCatalogOverrides(),
+      { activeDialog: document.getElementById('catalog-dialog') }
+    );
+    if (ok === false) return;
     haptic(12);
     renderCatalogSheet();
     render();
@@ -8034,14 +8705,46 @@ function renderToolsSheet() {
   const dark = MealFacade.isDark();
   const overrideCount = MealFacade.getOverrideCount();
   const activeTargets = MealFacade.getActiveTargets();
+  const meta = MealFacade.getWorkspaceMeta();
   const bodyEl = document.getElementById('tools-dialog-body');
   if (!bodyEl) return;
+
+  const accountSectionHtml = cloudState.enabled ? (
+    cloudState.user ? `
+      <div class="account-summary-card">
+        <div class="account-summary-lead">
+          <span class="account-avatar">${escapeHtml((cloudState.user.displayName || cloudState.user.email || 'U').slice(0, 1).toUpperCase())}</span>
+          <div style="min-inline-size:0">
+            <p class="account-name">${escapeHtml(cloudState.user.displayName || cloudState.user.email)}</p>
+            <p class="account-email">${escapeHtml(cloudState.user.email)}${meta?.templateVersion ? ` · Mẫu v${escapeHtml(meta.templateVersion)}` : ''}</p>
+          </div>
+        </div>
+        <button id="btn-tools-logout" type="button" class="filter-pill" style="height:34px;min-block-size:34px;font-size:12px;padding:0 10px;color:var(--tone-rose-ink);gap:4px">
+          ${icon('logout')}
+          <span>Đăng xuất</span>
+        </button>
+      </div>
+    ` : `
+      <button id="btn-tools-auth-open" type="button" class="tools-row">
+        <span class="tools-row-lead">
+          <span class="tools-icon tools-icon--emerald">${icon('user')}</span>
+          <span class="tools-text">
+            <span class="tools-title">Đăng nhập / Tạo Personal Workspace</span>
+            <span class="tools-sub">Lưu thay đổi lên đám mây &amp; đồng bộ nhiều thiết bị</span>
+          </span>
+        </span>
+        <span class="badge badge--emerald">Chỉ đọc</span>
+      </button>
+    `
+  ) : '';
 
   bodyEl.innerHTML = `
     <div class="sheet-form-wrap" style="gap:12px">
       <div>
         <h1 id="tools-dialog-title" class="sheet-title">Tiện ích &amp; Cài đặt</h1>
       </div>
+
+      ${accountSectionHtml}
 
       <div class="tools-list">
         <button id="btn-tools-macro-target" type="button" class="tools-row">
@@ -8109,6 +8812,17 @@ function renderToolsSheet() {
   `;
 
   const toolsDialog = document.getElementById('tools-dialog');
+  document.getElementById('btn-tools-auth-open')?.addEventListener('click', async () => {
+    await closeTopLayer(toolsDialog);
+    openAuthSheet('Tạo tài khoản hoặc đăng nhập để sở hữu Personal Workspace riêng.', 'login');
+  });
+  document.getElementById('btn-tools-logout')?.addEventListener('click', async () => {
+    await apiRequest('/api/auth/logout', { method: 'POST', body: '{}' }).catch(() => {});
+    await closeTopLayer(toolsDialog);
+    switchToGuestMode();
+    render();
+    showToast('Đã đăng xuất. Đang xem System Template ở chế độ chỉ đọc.');
+  });
   document.getElementById('btn-tools-macro-target')?.addEventListener('click', async () => {
     await closeTopLayer(toolsDialog);
     openMacroTargetSheet();
@@ -8119,6 +8833,9 @@ function renderToolsSheet() {
   });
   document.getElementById('btn-tools-theme')?.addEventListener('click', () => {
     const nextDark = MealFacade.toggleTheme();
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated' && navigator.onLine !== false) {
+      queueCloudStateSync();
+    }
     applyTheme();
     haptic(8);
     renderToolsSheet();
@@ -8127,10 +8844,22 @@ function renderToolsSheet() {
   document.getElementById('btn-tools-onboarding')?.addEventListener('click', async () => {
     await closeTopLayer(toolsDialog);
     MealFacade.showOnboarding();
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated' && navigator.onLine !== false) {
+      queueCloudStateSync();
+    }
     render();
     document.getElementById('scroll-viewport')?.scrollTo({ top: 0, behavior: reduceMotion() ? 'instant' : 'smooth' });
   });
   document.getElementById('btn-tools-reset')?.addEventListener('click', async () => {
+    if (isGuestMode()) {
+      await closeTopLayer(toolsDialog);
+      openAuthSheet('Đăng nhập để đặt lại danh sách trong Personal Workspace của bạn.', 'login');
+      return;
+    }
+    if (isOfflineReadOnly()) {
+      showToast('Đang ngoại tuyến (chỉ đọc) — Không thể lưu thay đổi lúc này.');
+      return;
+    }
     await closeTopLayer(toolsDialog);
     haptic(10);
     document.getElementById('reset-dialog')?.showModal();
@@ -8259,6 +8988,9 @@ function openMenuPickerSheet() {
     btn.addEventListener('click', async () => {
       const id = btn.dataset.pickMenu;
       MealFacade.setActiveMenu(id);
+      if (cloudState.enabled && MealFacade.getMode() === 'authenticated' && navigator.onLine !== false) {
+        queueCloudStateSync();
+      }
       await closeTopLayer(dialog);
       render();
       const chosen = MealFacade.getActivePreset();
@@ -8454,6 +9186,180 @@ function openMacroTargetSheet() {
 }
 
 /* ==========================================================================
+   Bottom Sheet 11: Sign In / Create Account & Personal Workspace Fork
+   ========================================================================== */
+function renderAuthSheet() {
+  const bodyEl = document.getElementById('auth-dialog-body');
+  if (!bodyEl) return;
+  const isRegister = cloudState.authMode === 'register';
+
+  const reasonHtml = cloudState.authPromptReason ? `
+    <div class="auth-reason-card" role="status">
+      ${icon('lock')}
+      <span>${escapeHtml(cloudState.authPromptReason)}</span>
+    </div>
+  ` : '';
+
+  const errorHtml = cloudState.authError ? `
+    <div class="auth-reason-card auth-reason-card--error" role="alert">
+      ${icon('shield')}
+      <span>${escapeHtml(cloudState.authError)}</span>
+    </div>
+  ` : '';
+
+  bodyEl.innerHTML = `
+    <div class="sheet-form-wrap" style="gap:14px">
+      <div>
+        <h1 id="auth-dialog-title" class="sheet-title">${isRegister ? 'Tạo Personal Workspace' : 'Đăng nhập'}</h1>
+        <p style="font-size:12.5px;color:var(--app-muted);margin-top:3px">
+          ${isRegister
+            ? 'Tài khoản mới tự động sao chép System Template thành không gian riêng trên đám mây.'
+            : 'Đăng nhập để đồng bộ Personal Workspace của bạn giữa mọi thiết bị.'}
+        </p>
+      </div>
+
+      ${reasonHtml}
+      ${errorHtml}
+
+      <div class="segmented segmented--2" role="group" aria-label="Chọn chế độ tài khoản">
+        <button type="button" class="seg-btn ${!isRegister ? 'is-active' : ''}" data-auth-mode="login">Đăng nhập</button>
+        <button type="button" class="seg-btn ${isRegister ? 'is-active' : ''}" data-auth-mode="register">Tạo tài khoản</button>
+      </div>
+
+      <form id="auth-form" class="auth-form" novalidate>
+        ${isRegister ? `
+          <div class="form-field">
+            <label class="form-label" for="auth-name-input">Tên hiển thị (tuỳ chọn)</label>
+            <input id="auth-name-input" class="form-input form-input--text" type="text" autocomplete="name" placeholder="Ví dụ: Tuấn" maxlength="60" />
+          </div>
+        ` : ''}
+        <div class="form-field">
+          <label class="form-label" for="auth-email-input">Email</label>
+          <input id="auth-email-input" class="form-input form-input--text" type="email" autocomplete="email" inputmode="email" placeholder="ban@example.com" required />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="auth-password-input">Mật khẩu</label>
+          <input id="auth-password-input" class="form-input form-input--text" type="password" autocomplete="${isRegister ? 'new-password' : 'current-password'}" placeholder="${isRegister ? 'Tối thiểu 8 ký tự' : 'Nhập mật khẩu'}" required minlength="8" />
+        </div>
+        <button id="btn-auth-submit" type="submit" class="app-btn-accent auth-submit-btn">
+          ${isRegister ? 'Tạo tài khoản &amp; Bắt đầu' : 'Đăng nhập'}
+        </button>
+      </form>
+
+      <p class="auth-note">
+        ${isRegister
+          ? 'Mỗi tài khoản sở hữu 1 Personal Workspace tách biệt hoàn toàn với người dùng khác.'
+          : 'Chưa đăng nhập vẫn có thể xem toàn bộ 4 bộ thực đơn, Đi chợ, Sơ chế và Cẩm nang.'}
+      </p>
+    </div>
+  `;
+
+  bodyEl.querySelectorAll('[data-auth-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      cloudState.authMode = btn.dataset.authMode === 'register' ? 'register' : 'login';
+      cloudState.authError = '';
+      renderAuthSheet();
+    });
+  });
+
+  const form = document.getElementById('auth-form');
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = (document.getElementById('auth-email-input')?.value || '').trim();
+    const password = document.getElementById('auth-password-input')?.value || '';
+    const displayName = (document.getElementById('auth-name-input')?.value || '').trim();
+
+    if (!email || !password) {
+      cloudState.authError = 'Vui lòng nhập đầy đủ email và mật khẩu.';
+      renderAuthSheet();
+      return;
+    }
+    if (isRegister && password.length < 8) {
+      cloudState.authError = 'Mật khẩu cần tối thiểu 8 ký tự.';
+      renderAuthSheet();
+      return;
+    }
+
+    const submitBtn = document.getElementById('btn-auth-submit');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = isRegister ? 'Đang tạo Personal Workspace...' : 'Đang đăng nhập...';
+    }
+
+    try {
+      const endpoint = isRegister ? '/api/auth/register' : '/api/auth/login';
+      const payload = isRegister ? { email, password, displayName } : { email, password };
+      const res = await apiRequest(endpoint, { method: 'POST', body: JSON.stringify(payload) });
+
+      if (!res.ok || !res.data?.workspace) {
+        cloudState.authError = res.data?.error || 'Không thể xác thực lúc này.';
+        renderAuthSheet();
+        return;
+      }
+
+      hydrateAuthenticatedWorkspace(res.data.user, res.data.workspace, !!res.data.isNewWorkspace);
+      cloudState.authPromptReason = '';
+      cloudState.authError = '';
+      await closeTopLayer(document.getElementById('auth-dialog'));
+      render();
+      if (!res.data.isNewWorkspace) {
+        showToast(`Xin chào, ${res.data.user.displayName}! Đã đồng bộ Personal Workspace.`);
+      }
+    } catch {
+      cloudState.authError = 'Không thể kết nối máy chủ. Vui lòng thử lại khi có mạng.';
+      renderAuthSheet();
+    }
+  });
+}
+
+function openAuthSheet(reason = '', defaultMode = 'login') {
+  cloudState.authPromptReason = reason;
+  cloudState.authMode = defaultMode;
+  cloudState.authError = '';
+  renderAuthSheet();
+  haptic(8);
+  document.getElementById('auth-dialog')?.showModal();
+}
+
+function renderWorkspaceBanner() {
+  if (!cloudState.enabled) return '';
+  if (isGuestMode()) {
+    return `
+      <div class="workspace-banner workspace-banner--guest" role="status" data-workspace-banner="guest">
+        <span class="workspace-banner-lead">
+          ${icon('lock')}
+          <span>Đang xem <strong>System Template</strong> (chỉ đọc)</span>
+        </span>
+        <button id="btn-banner-signin" type="button" class="workspace-banner-cta">Đăng nhập</button>
+      </div>
+    `;
+  }
+  if (cloudState.syncStatus === 'offline') {
+    return `
+      <div class="workspace-banner workspace-banner--offline" role="status" data-workspace-banner="offline">
+        <span class="workspace-banner-lead">
+          ${icon('cloud-off')}
+          <span><strong>Ngoại tuyến (chỉ đọc)</strong> — đang dùng bản lưu PWA gần nhất</span>
+        </span>
+        <button id="btn-banner-retry-sync" type="button" class="workspace-banner-cta">Thử lại</button>
+      </div>
+    `;
+  }
+  if (cloudState.syncStatus === 'error') {
+    return `
+      <div class="workspace-banner workspace-banner--error" role="status" data-workspace-banner="error">
+        <span class="workspace-banner-lead">
+          ${icon('cloud-off')}
+          <span>Chưa đồng bộ được lên đám mây</span>
+        </span>
+        <button id="btn-banner-retry-sync" type="button" class="workspace-banner-cta">Thử lại</button>
+      </div>
+    `;
+  }
+  return '';
+}
+
+/* ==========================================================================
    Header & Concentric Sliding Bottom Dock
    ========================================================================== */
 function updateNavActive() {
@@ -8517,6 +9423,21 @@ function renderHeader() {
 
   applyTheme();
   updateNavActive();
+
+  const authBtn = document.getElementById('btn-auth-open');
+  const syncDot = document.getElementById('auth-sync-dot');
+  if (authBtn) {
+    authBtn.hidden = !cloudState.enabled;
+    if (cloudState.enabled) {
+      const guest = isGuestMode();
+      authBtn.classList.toggle('is-guest', guest);
+      authBtn.setAttribute('aria-label', guest ? 'Đăng nhập để tạo Personal Workspace' : `Tài khoản ${cloudState.user?.displayName || ''}`);
+      if (syncDot) {
+        syncDot.hidden = guest;
+        syncDot.className = `sync-dot sync-dot--${cloudState.syncStatus}`;
+      }
+    }
+  }
 }
 
 /* ==========================================================================
@@ -8839,6 +9760,7 @@ function setupSwipeableShopLists() {
 
     let armed = false;
     let locked = false;
+    const mountedAt = performance.now();
     const activateThreshold = 0.78;
     const commitThreshold = 0.3;
 
@@ -8854,13 +9776,16 @@ function setupSwipeableShopLists() {
         delete track.dataset.animating;
         return;
       }
-      if (!armed || locked) return;
+      if (!armed || locked || (performance.now() - mountedAt) < 450) return;
 
       const direction = (entry.boundingClientRect.x - entry.rootBounds.x) > 0 ? 'left' : 'right';
       row.dataset.swipeDirection = direction;
       row.classList.toggle('is-activating', ratio < activateThreshold);
 
       if (ratio < commitThreshold) {
+        if (Math.abs(track.scrollLeft - track.clientWidth) < track.clientWidth * 0.45) {
+          return;
+        }
         locked = true;
         track.dataset.animating = '1';
         commitRowSwipe(row, track, card, direction, entry);
@@ -8964,10 +9889,23 @@ function setupSwipeableShopLists() {
   async function commitRowSwipe(row, track, card, direction, entry) {
     const key = row.dataset.checkKey;
     const name = row.dataset.itemName || '';
+    if (isGuestMode() || isOfflineReadOnly()) {
+      track.scrollTo({ left: track.clientWidth, behavior: reduceMotion() ? 'instant' : 'smooth' });
+      if (isGuestMode()) {
+        openAuthSheet('Đăng nhập để đánh dấu món đã mua vào Personal Workspace.', 'login');
+      } else {
+        showToast('Đang ngoại tuyến (chỉ đọc) — Không thể lưu thay đổi lúc này.');
+      }
+      setTimeout(() => {
+        delete track.dataset.animating;
+      }, 280);
+      return;
+    }
     const willBeChecked = !state.checkedShop[key];
 
     if (state.hideChecked && willBeChecked) {
       MealFacade.toggleShopItem(key);
+      if (cloudState.enabled && MealFacade.getMode() === 'authenticated') queueCloudStateSync();
       haptic(12);
       announceLive(`${name || 'Món'}: đã bỏ giỏ`);
       viewportObs.unobserve(row);
@@ -8995,6 +9933,7 @@ function setupSwipeableShopLists() {
     }
 
     const nowChecked = MealFacade.toggleShopItem(key);
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') queueCloudStateSync();
     haptic(12);
     announceLive(`${name || 'Món'}: ${nowChecked ? 'đã bỏ giỏ' : 'đã bỏ chọn'}`);
     showToast(`${nowChecked ? 'Đã bỏ giỏ' : 'Đã hoàn tác'}: ${name}`);
@@ -9587,10 +10526,11 @@ function render() {
   renderHeader();
   const state = MealFacade.getState();
   const main = document.getElementById('main-content');
-  if (state.activeTab === 'shop') main.innerHTML = renderShopTab();
-  else if (state.activeTab === 'menu') main.innerHTML = renderMenuTab();
-  else if (state.activeTab === 'prep') main.innerHTML = renderPrepTab();
-  else main.innerHTML = renderGuideTab();
+  const banner = renderWorkspaceBanner();
+  if (state.activeTab === 'shop') main.innerHTML = banner + renderShopTab();
+  else if (state.activeTab === 'menu') main.innerHTML = banner + renderMenuTab();
+  else if (state.activeTab === 'prep') main.innerHTML = banner + renderPrepTab();
+  else main.innerHTML = banner + renderGuideTab();
 
   bindDynamicEvents();
   wireAllPointerRails(main);
@@ -9616,11 +10556,21 @@ function bindMenuSummaryToggle() {
 function bindDynamicEvents() {
   const state = MealFacade.getState();
 
+  document.getElementById('btn-banner-signin')?.addEventListener('click', () => {
+    openAuthSheet('Đăng nhập hoặc tạo tài khoản để lưu tùy chỉnh vào Personal Workspace riêng.', 'login');
+  });
+  document.getElementById('btn-banner-retry-sync')?.addEventListener('click', () => {
+    bootstrapCloudSession();
+  });
+
   document.querySelectorAll('[data-select-menu]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.selectMenu;
       if (state.activeMenuId === id) return;
       MealFacade.setActiveMenu(id);
+      if (cloudState.enabled && MealFacade.getMode() === 'authenticated' && navigator.onLine !== false) {
+        queueCloudStateSync();
+      }
       render();
       showToast(`Đã chuyển sang bộ: ${MealFacade.getActivePreset().fullName}`);
     });
@@ -9639,6 +10589,9 @@ function bindDynamicEvents() {
 
     document.getElementById('btn-dismiss-onboarding')?.addEventListener('click', () => {
       MealFacade.dismissOnboarding();
+      if (cloudState.enabled && MealFacade.getMode() === 'authenticated' && navigator.onLine !== false) {
+        queueCloudStateSync();
+      }
       render();
     });
 
@@ -9693,11 +10646,12 @@ function bindDynamicEvents() {
     });
 
     document.querySelectorAll('[data-toggle-key]').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
+      btn.addEventListener('click', async (e) => {
         e.stopPropagation();
         const row = btn.closest('.shop-row');
         const name = row?.dataset.itemName || '';
-        const next = MealFacade.toggleShopItem(btn.dataset.toggleKey);
+        const next = await guardWrite('đánh dấu món đã mua', () => MealFacade.toggleShopItem(btn.dataset.toggleKey));
+        if (next === false) return;
         haptic(12);
         announceLive(`${name || 'Món'}: ${next ? 'đã bỏ giỏ' : 'đã bỏ chọn'}`);
         render();
@@ -9762,8 +10716,9 @@ function bindDynamicEvents() {
     });
   } else if (state.activeTab === 'prep') {
     document.querySelectorAll('[data-prep-id]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        MealFacade.togglePrepStep(btn.dataset.prepId);
+      btn.addEventListener('click', async () => {
+        const ok = await guardWrite('đánh dấu bước sơ chế', () => MealFacade.togglePrepStep(btn.dataset.prepId));
+        if (ok === false) return;
         render();
       });
     });
@@ -9861,6 +10816,13 @@ document.querySelectorAll('.app-dock-btn').forEach((btn) => {
 });
 
 document.getElementById('btn-tools-open')?.addEventListener('click', openToolsSheet);
+document.getElementById('btn-auth-open')?.addEventListener('click', () => {
+  if (cloudState.user) {
+    openToolsSheet();
+  } else {
+    openAuthSheet('Đăng nhập hoặc tạo tài khoản để lưu thay đổi vào Personal Workspace riêng.', 'login');
+  }
+});
 document.addEventListener('dragstart', (e) => {
   if (e.target?.tagName === 'IMG') e.preventDefault();
 });
@@ -9875,8 +10837,9 @@ const toolsDialog = document.getElementById('tools-dialog');
 const articleDialog = document.getElementById('article-dialog');
 const menuPickerDialog = document.getElementById('menu-picker-dialog');
 const macroTargetDialog = document.getElementById('macro-target-dialog');
+const authDialog = document.getElementById('auth-dialog');
 
-[mealDialog, itemDialog, editQtyDialog, catalogDialog, resetDialog, filterDialog, toolsDialog, articleDialog, menuPickerDialog, macroTargetDialog].forEach(wireBottomSheet);
+[mealDialog, itemDialog, editQtyDialog, catalogDialog, resetDialog, filterDialog, toolsDialog, articleDialog, menuPickerDialog, macroTargetDialog, authDialog].forEach(wireBottomSheet);
 
 document.getElementById('btn-meal-dialog-close')?.addEventListener('click', () => closeTopLayer(mealDialog));
 document.getElementById('btn-item-dialog-close')?.addEventListener('click', () => closeTopLayer(itemDialog));
@@ -9886,11 +10849,17 @@ document.getElementById('btn-tools-close')?.addEventListener('click', () => clos
 document.getElementById('btn-article-close')?.addEventListener('click', () => closeTopLayer(articleDialog));
 document.getElementById('btn-menu-picker-close')?.addEventListener('click', () => closeTopLayer(menuPickerDialog));
 document.getElementById('btn-macro-target-close')?.addEventListener('click', () => closeTopLayer(macroTargetDialog));
+document.getElementById('btn-auth-close')?.addEventListener('click', () => closeTopLayer(authDialog));
 
 document.getElementById('btn-macro-target-save')?.addEventListener('click', async () => {
   const kVal = document.getElementById('macro-kcal-input')?.value;
   const pVal = document.getElementById('macro-p-input')?.value;
-  const res = MealFacade.setCustomTargets(kVal, pVal);
+  const res = await guardWrite(
+    'lưu mục tiêu Calo & Đạm',
+    () => MealFacade.setCustomTargets(kVal, pVal),
+    { activeDialog: macroTargetDialog }
+  );
+  if (res === false) return;
   if (!res.ok) {
     renderMacroLivePreview(kVal, pVal);
     showToast(res.error);
@@ -9906,7 +10875,12 @@ document.getElementById('btn-macro-target-save')?.addEventListener('click', asyn
 
 document.getElementById('btn-macro-target-reset')?.addEventListener('click', async () => {
   const defaults = MealFacade.getDefaultTargets();
-  MealFacade.resetCustomTargets();
+  const ok = await guardWrite(
+    'đưa mục tiêu về mặc định',
+    () => MealFacade.resetCustomTargets(),
+    { activeDialog: macroTargetDialog }
+  );
+  if (ok === false) return;
   await closeTopLayer(macroTargetDialog);
   render();
   showToast(`Đã về mặc định (${defaults.kcal.toLocaleString('vi-VN')} kcal · ${defaults.p}g P)`);
@@ -9928,7 +10902,12 @@ document.getElementById('btn-edit-qty-save')?.addEventListener('click', async ()
   const priceStr = (document.getElementById('edit-price-input')?.value || '').trim();
   const customPrice = priceStr === '' ? null : Math.max(0, Math.round(Number(priceStr) || 0));
 
-  MealFacade.savePurchaseOverride(currentEditTarget.checkKey, qty, customPrice);
+  const ok = await guardWrite(
+    'lưu số lượng thực mua',
+    () => MealFacade.savePurchaseOverride(currentEditTarget.checkKey, qty, customPrice),
+    { activeDialog: editQtyDialog }
+  );
+  if (ok === false) return;
   const savedName = currentEditTarget.name;
   const savedUnit = currentEditTarget.packUnit;
   await closeTopLayer(editQtyDialog);
@@ -9938,7 +10917,12 @@ document.getElementById('btn-edit-qty-save')?.addEventListener('click', async ()
 
 document.getElementById('btn-edit-qty-reset')?.addEventListener('click', async () => {
   if (!currentEditTarget) return;
-  MealFacade.resetPurchaseOverride(currentEditTarget.checkKey);
+  const ok = await guardWrite(
+    'đưa số lượng về mức quy định',
+    () => MealFacade.resetPurchaseOverride(currentEditTarget.checkKey),
+    { activeDialog: editQtyDialog }
+  );
+  if (ok === false) return;
   await closeTopLayer(editQtyDialog);
   render();
   showToast('Đã đưa số lượng về mức quy định');
@@ -9946,7 +10930,12 @@ document.getElementById('btn-edit-qty-reset')?.addEventListener('click', async (
 
 document.getElementById('btn-reset-cancel')?.addEventListener('click', () => closeTopLayer(resetDialog));
 document.getElementById('btn-reset-confirm')?.addEventListener('click', async () => {
-  MealFacade.resetWeek();
+  const ok = await guardWrite(
+    'đặt lại danh sách cho tuần mới',
+    () => MealFacade.resetWeek(),
+    { activeDialog: resetDialog }
+  );
+  if (ok === false) return;
   await closeTopLayer(resetDialog);
   render();
   showToast('Đã đặt lại danh sách cho tuần mới');
@@ -10071,7 +11060,21 @@ document.getElementById('btn-reset-confirm')?.addEventListener('click', async ()
   window.addEventListener('online', () => checkForAppUpdate(false));
 })();
 
+window.addEventListener('offline', () => {
+  if (!cloudState.enabled) return;
+  cloudState.syncStatus = 'offline';
+  render();
+});
+
+window.addEventListener('online', () => {
+  if (!cloudState.enabled) return;
+  bootstrapCloudSession();
+});
+
 render();
+if (cloudState.enabled) {
+  bootstrapCloudSession();
+}
 
   </script>
 </body>

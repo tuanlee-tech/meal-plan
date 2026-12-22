@@ -54,6 +54,8 @@ HEADERS_CONTENT = """/
   Cache-Control: no-cache, must-revalidate
 /data.js
   Cache-Control: no-cache, must-revalidate
+/api/*
+  Cache-Control: no-store
 /assets/og-share.jpg
   Cache-Control: public, max-age=3600
 /assets/*

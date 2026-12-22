@@ -28,7 +28,7 @@
   <meta name="twitter:image" content="https://meal-plan-3up.pages.dev/assets/og-share.jpg" />
   <meta name="twitter:image:alt" content="Dinh dưỡng 7 Ngày — 4 bộ thực đơn thuần Việt, đi chợ gọn nhẹ và hướng dẫn sơ chế nhanh" />
   <meta name="theme-color" id="meta-theme-color" content="#f7f6f2" />
-  <meta name="app-build" content="4e7fc157eb" />
+  <meta name="app-build" content="ea5eeed4e2" />
   <meta name="color-scheme" content="light dark" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -49,11 +49,18 @@
   <script>
     (function () {
       try {
+        var cloudRaw = localStorage.getItem('meal_plan_cloud_cache_v1');
+        var cloud = cloudRaw ? JSON.parse(cloudRaw) : null;
+        var cloudDark = cloud && cloud.workspace && cloud.workspace.state && typeof cloud.workspace.state.darkMode === 'boolean'
+          ? cloud.workspace.state.darkMode
+          : null;
         var raw = localStorage.getItem('meal_plan_vn_v7') || localStorage.getItem('meal_plan_vn_v6');
         var saved = raw ? JSON.parse(raw) : null;
-        var dark = saved && typeof saved.darkMode === 'boolean'
-          ? saved.darkMode
-          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var dark = cloudDark !== null
+          ? cloudDark
+          : (saved && typeof saved.darkMode === 'boolean'
+            ? saved.darkMode
+            : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches));
         document.documentElement.classList.toggle('dark', !!dark);
         var meta = document.getElementById('meta-theme-color');
         if (meta) meta.setAttribute('content', dark ? '#0a0c0f' : '#f7f6f2');
@@ -61,7 +68,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="./styles.css?v=4e7fc157eb" />
+  <link rel="stylesheet" href="./styles.css?v=ea5eeed4e2" />
 </head>
 <body>
   <!-- Crisp 1.8px Stroke Inline SVG Symbol Sprite -->
@@ -156,6 +163,21 @@
     <symbol id="ico-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
       <path d="m12 2 10 5-10 5L2 7l10-5Z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/>
     </symbol>
+    <symbol id="ico-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>
+    </symbol>
+    <symbol id="ico-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M17.5 19H7a4 4 0 0 1-.8-7.9A5.5 5.5 0 0 1 16.8 9a4.5 4.5 0 0 1 .7 10Z"/>
+    </symbol>
+    <symbol id="ico-cloud-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m2 2 20 20"/><path d="M5.78 5.78A5.5 5.5 0 0 0 6.2 11.1 4 4 0 0 0 7 19h10.5"/><path d="M21 16.2A4.5 4.5 0 0 0 16.8 9a5.5 5.5 0 0 0-7.14-3.77"/>
+    </symbol>
+    <symbol id="ico-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4.5" y="11" width="15" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>
+    </symbol>
+    <symbol id="ico-logout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>
+    </symbol>
   </svg>
 
   <div id="phone-shell" class="phone-shell">
@@ -168,6 +190,10 @@
         </div>
         <div class="topbar-actions">
           <div id="topbar-ctx-slot" class="topbar-ctx-slot"></div>
+          <button id="btn-auth-open" type="button" class="topbar-account-btn" aria-label="Tài khoản và đồng bộ" hidden>
+            <svg class="svg-icon" aria-hidden="true"><use href="#ico-user"></use></svg>
+            <span id="auth-sync-dot" class="sync-dot" hidden></span>
+          </button>
           <button id="btn-tools-open" type="button" class="app-icon-btn" aria-label="Công cụ và cài đặt">
             <svg class="svg-icon" aria-hidden="true"><use href="#ico-more"></use></svg>
           </button>
@@ -333,8 +359,17 @@
     </div>
   </dialog>
 
-  <script defer src="./data.js?v=4e7fc157eb"></script>
-  <script defer src="./domain.js?v=4e7fc157eb"></script>
-  <script defer src="./app.js?v=4e7fc157eb"></script>
+  <!-- Native <dialog> Bottom Sheet 11: Sign In / Create Personal Workspace -->
+  <dialog id="auth-dialog" class="bottom-sheet bottom-sheet--tall" closedby="any" aria-labelledby="auth-dialog-title">
+    <div class="sheet-grabber" aria-hidden="true"><span class="sheet-grabber-bar"></span></div>
+    <div id="auth-dialog-body" class="sheet-scroll"></div>
+    <div class="sheet-footer">
+      <button id="btn-auth-close" type="button" class="app-btn-secondary">Tiếp tục xem</button>
+    </div>
+  </dialog>
+
+  <script defer src="./data.js?v=ea5eeed4e2"></script>
+  <script defer src="./domain.js?v=ea5eeed4e2"></script>
+  <script defer src="./app.js?v=ea5eeed4e2"></script>
 </body>
 </html>

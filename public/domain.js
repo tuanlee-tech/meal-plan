@@ -69,6 +69,71 @@ function createLocalStorageWorkspaceRepository(options = {}) {
   };
 }
 
+const PERSISTED_WORKSPACE_STATE_KEYS = Object.freeze([
+  'activeTab',
+  'activeMenuId',
+  'shopMode',
+  'shopDay',
+  'showInStock',
+  'storeFilter',
+  'shopFilter',
+  'hideChecked',
+  'checkedShop',
+  'purchasedOverrides',
+  'catalogOverrides',
+  'activeDay',
+  'showWeekTable',
+  'checkedPrep',
+  'dismissedOnboarding',
+  'pantryExpanded',
+  'customTargets',
+  'darkMode'
+]);
+
+function extractPersistedWorkspaceState(state) {
+  const src = state && typeof state === 'object' ? state : {};
+  const out = {};
+  for (const key of PERSISTED_WORKSPACE_STATE_KEYS) {
+    if (src[key] !== undefined) {
+      out[key] = JSON.parse(JSON.stringify(src[key]));
+    }
+  }
+  return out;
+}
+
+function createCloudCacheStorage(options = {}) {
+  const storageKey = options.storageKey || 'meal_plan_cloud_cache_v1';
+  const storage = options.storage !== undefined
+    ? options.storage
+    : (typeof globalThis !== 'undefined' && globalThis.localStorage ? globalThis.localStorage : null);
+
+  return {
+    load() {
+      if (!storage) return null;
+      try {
+        const raw = storage.getItem(storageKey);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed : null;
+      } catch (e) {
+        return null;
+      }
+    },
+    save(payload) {
+      if (!storage) return;
+      try {
+        storage.setItem(storageKey, JSON.stringify(payload));
+      } catch (e) {}
+    },
+    clear() {
+      if (!storage) return;
+      try {
+        storage.removeItem(storageKey);
+      } catch (e) {}
+    }
+  };
+}
+
 function createInMemoryWorkspaceRepository(initialState = null) {
   let snapshot = initialState ? JSON.parse(JSON.stringify(initialState)) : null;
   return {
@@ -117,7 +182,7 @@ const createMealFacade = (() => {
       typeof buildMenuShoppingItems === 'undefined'
     ) ? resolveNodeFallback() : null;
 
-    const template = config.template || (typeof SYSTEM_TEMPLATE !== 'undefined' ? SYSTEM_TEMPLATE : nodeData?.SYSTEM_TEMPLATE);
+    let template = config.template || (typeof SYSTEM_TEMPLATE !== 'undefined' ? SYSTEM_TEMPLATE : nodeData?.SYSTEM_TEMPLATE);
     if (!template) {
       throw new Error('createMealFacade requires a System Template.');
     }
@@ -127,38 +192,64 @@ const createMealFacade = (() => {
     const macroEngine = config.macroEngine || (typeof MacroEngine !== 'undefined' ? MacroEngine : nodeData?.MacroEngine);
     const buildShoppingItemsFn = config.buildShoppingItems || (typeof buildMenuShoppingItems !== 'undefined' ? buildMenuShoppingItems : nodeData?.buildMenuShoppingItems);
     const isSystemDarkFn = typeof config.isSystemDark === 'function' ? config.isSystemDark : () => false;
-
-    const defaultTargets = template.defaultTargets || { kcal: 1750, p: 145, c: 165, f: 60 };
-    const macroTargetPresets = template.macroTargetPresets || (macroEngine?.PRESETS || []);
-    const days = Array.isArray(template.days) ? template.days : [];
-    const dayIds = days.map((d) => d.id);
-    const dayLabelMap = Object.fromEntries(days.map((d) => [d.id, d.label]));
-    const dayPeriods = days.map((d) => ({ id: d.id, label: d.short || d.id, fullLabel: `Ngày ${d.short || d.id}`, days: [d.id] }));
-    const foodCategories = Array.isArray(template.foodCategories) ? template.foodCategories : [];
-    const mealImages = template.media?.mealImages || {};
-    const foodItems = Array.isArray(template.foodItems) ? template.foodItems : [];
-    const foodMap = Object.fromEntries(foodItems.map((f) => [f.id, f]));
-    const nonPantryCategories = new Set(foodItems.filter((f) => !f.isPantry).map((f) => f.cat));
-    const shoppingCategories = nonPantryCategories.size > 0
-      ? foodCategories.filter((c) => nonPantryCategories.has(c))
-      : foodCategories;
-
-    const stores = [...(template.stores || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-    const storeMetaMap = {
-      all: DEFAULT_ALL_STORE,
-      ...Object.fromEntries(stores.map((s) => [s.id, s])),
-      pantry: DEFAULT_PANTRY_STORE
-    };
-    const shoppingTrips = [...(template.shoppingTrips || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-    const kitchenTimerPresets = [...(template.kitchenTimerPresets || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-    const menuPlans = Array.isArray(template.menuPlans) ? template.menuPlans : [];
-    const defaultMenuId = menuPlans[0]?.id || 'default';
-    const defaultTripId = shoppingTrips[0]?.id || 'week';
     const articles = Array.isArray(nutritionGuide.articles) ? nutritionGuide.articles : [];
 
-    const todayId = config.todayDayId && dayIds.includes(config.todayDayId)
-      ? config.todayDayId
-      : resolveTodayDayId(dayIds);
+    let mode = config.mode || 'local';
+    let workspaceMeta = config.meta ? { ...config.meta } : null;
+
+    let defaultTargets;
+    let macroTargetPresets;
+    let days;
+    let dayIds;
+    let dayLabelMap;
+    let dayPeriods;
+    let foodCategories;
+    let mealImages;
+    let foodItems;
+    let foodMap;
+    let shoppingCategories;
+    let stores;
+    let storeMetaMap;
+    let shoppingTrips;
+    let kitchenTimerPresets;
+    let menuPlans;
+    let defaultMenuId;
+    let defaultTripId;
+    let todayId;
+
+    function bindTemplate(nextTemplate) {
+      template = nextTemplate;
+      defaultTargets = template.defaultTargets || { kcal: 1750, p: 145, c: 165, f: 60 };
+      macroTargetPresets = template.macroTargetPresets || (macroEngine?.PRESETS || []);
+      days = Array.isArray(template.days) ? template.days : [];
+      dayIds = days.map((d) => d.id);
+      dayLabelMap = Object.fromEntries(days.map((d) => [d.id, d.label]));
+      dayPeriods = days.map((d) => ({ id: d.id, label: d.short || d.id, fullLabel: `Ngày ${d.short || d.id}`, days: [d.id] }));
+      foodCategories = Array.isArray(template.foodCategories) ? template.foodCategories : [];
+      mealImages = template.media?.mealImages || {};
+      foodItems = Array.isArray(template.foodItems) ? template.foodItems : [];
+      foodMap = Object.fromEntries(foodItems.map((f) => [f.id, f]));
+      const nonPantryCategories = new Set(foodItems.filter((f) => !f.isPantry).map((f) => f.cat));
+      shoppingCategories = nonPantryCategories.size > 0
+        ? foodCategories.filter((c) => nonPantryCategories.has(c))
+        : foodCategories;
+
+      stores = [...(template.stores || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+      storeMetaMap = {
+        all: DEFAULT_ALL_STORE,
+        ...Object.fromEntries(stores.map((s) => [s.id, s])),
+        pantry: DEFAULT_PANTRY_STORE
+      };
+      shoppingTrips = [...(template.shoppingTrips || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+      kitchenTimerPresets = [...(template.kitchenTimerPresets || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+      menuPlans = Array.isArray(template.menuPlans) ? template.menuPlans : [];
+      defaultMenuId = menuPlans[0]?.id || 'default';
+      defaultTripId = shoppingTrips[0]?.id || 'week';
+      todayId = config.todayDayId && dayIds.includes(config.todayDayId)
+        ? config.todayDayId
+        : resolveTodayDayId(dayIds);
+    }
+    bindTemplate(template);
 
     const getStoreMeta = (storeId) => storeMetaMap[storeId] || DEFAULT_PANTRY_STORE;
     const isLooseWeightStore = (storeId) => !!getStoreMeta(storeId).isLooseWeight;
@@ -203,7 +294,7 @@ const createMealFacade = (() => {
     };
 
     /* --- State & Repository Subsystem --- */
-    let state = {
+    const makeDefaultState = () => ({
       activeTab: 'shop',
       activeMenuId: defaultMenuId,
       shopMode: defaultTripId,
@@ -229,44 +320,53 @@ const createMealFacade = (() => {
       pantryExpanded: false,
       customTargets: null,
       darkMode: null
-    };
+    });
 
-    const isValidShopMode = (mode) => (
-      mode === 'week' ||
-      mode === 'day' ||
-      shoppingTrips.some((t) => t.id === mode)
+    let state = makeDefaultState();
+
+    const isValidShopMode = (modeValue) => (
+      modeValue === 'week' ||
+      modeValue === 'day' ||
+      shoppingTrips.some((t) => t.id === modeValue)
     );
+
+    function normalizeState(parsed, baseState = makeDefaultState()) {
+      const next = { ...baseState };
+      if (parsed && typeof parsed === 'object') {
+        const rawCustom = parsed.customTargets;
+        const validCustom = rawCustom && typeof rawCustom === 'object' && macroEngine
+          ? macroEngine.validateMacroInput(rawCustom.kcal, rawCustom.p)
+          : null;
+        return {
+          ...next,
+          ...parsed,
+          activeTab: VALID_TABS.has(parsed.activeTab) ? parsed.activeTab : next.activeTab,
+          activeMenuId: menuPlans.some((m) => m.id === parsed.activeMenuId) ? parsed.activeMenuId : defaultMenuId,
+          shopMode: isValidShopMode(parsed.shopMode) ? parsed.shopMode : defaultTripId,
+          activeDay: dayIds.includes(parsed.activeDay) ? parsed.activeDay : todayId,
+          shopDay: dayIds.includes(parsed.shopDay) ? parsed.shopDay : todayId,
+          checkedShop: parsed.checkedShop && typeof parsed.checkedShop === 'object' ? { ...parsed.checkedShop } : {},
+          purchasedOverrides: parsed.purchasedOverrides && typeof parsed.purchasedOverrides === 'object' ? JSON.parse(JSON.stringify(parsed.purchasedOverrides)) : {},
+          catalogOverrides: parsed.catalogOverrides && typeof parsed.catalogOverrides === 'object' ? JSON.parse(JSON.stringify(parsed.catalogOverrides)) : {},
+          checkedPrep: parsed.checkedPrep && typeof parsed.checkedPrep === 'object' ? { ...parsed.checkedPrep } : {},
+          customTargets: validCustom && validCustom.ok ? { kcal: validCustom.kcal, p: validCustom.p } : null,
+          editingCatalogId: null
+        };
+      }
+      return next;
+    }
 
     const Store = {
       init() {
         const parsed = repository.load();
-        if (parsed && typeof parsed === 'object') {
-          const rawCustom = parsed.customTargets;
-          const validCustom = rawCustom && typeof rawCustom === 'object' && macroEngine
-            ? macroEngine.validateMacroInput(rawCustom.kcal, rawCustom.p)
-            : null;
-          state = {
-            ...state,
-            ...parsed,
-            activeTab: VALID_TABS.has(parsed.activeTab) ? parsed.activeTab : state.activeTab,
-            activeMenuId: menuPlans.some((m) => m.id === parsed.activeMenuId) ? parsed.activeMenuId : defaultMenuId,
-            shopMode: isValidShopMode(parsed.shopMode) ? parsed.shopMode : defaultTripId,
-            activeDay: dayIds.includes(parsed.activeDay) ? parsed.activeDay : todayId,
-            shopDay: dayIds.includes(parsed.shopDay) ? parsed.shopDay : todayId,
-            checkedShop: parsed.checkedShop && typeof parsed.checkedShop === 'object' ? parsed.checkedShop : {},
-            purchasedOverrides: parsed.purchasedOverrides && typeof parsed.purchasedOverrides === 'object' ? parsed.purchasedOverrides : {},
-            catalogOverrides: parsed.catalogOverrides && typeof parsed.catalogOverrides === 'object' ? parsed.catalogOverrides : {},
-            checkedPrep: parsed.checkedPrep && typeof parsed.checkedPrep === 'object' ? parsed.checkedPrep : {},
-            customTargets: validCustom && validCustom.ok ? { kcal: validCustom.kcal, p: validCustom.p } : null,
-            editingCatalogId: null
-          };
-        }
+        state = normalizeState(parsed, makeDefaultState());
         if (config.initialTab && VALID_TABS.has(config.initialTab)) {
           state.activeTab = config.initialTab;
         }
       },
       get: () => state,
       save() {
+        if (mode === 'guest') return;
         repository.save({ ...state, editingCatalogId: null });
       },
       patch(partial) {
@@ -761,6 +861,25 @@ const createMealFacade = (() => {
     /* --- Public Facade API --- */
     return {
       getState: Store.get,
+      getMode: () => mode,
+      isReadOnly: () => mode === 'guest',
+      getWorkspaceMeta: () => (workspaceMeta ? { ...workspaceMeta } : null),
+      exportPersistedState: () => extractPersistedWorkspaceState(state),
+      restoreState(snapshot) {
+        state = normalizeState(snapshot, makeDefaultState());
+        effectivePresetCache.clear();
+      },
+      hydrateWorkspace({ template: nextTemplate, state: nextState, meta = null, mode: nextMode } = {}) {
+        if (nextTemplate) {
+          bindTemplate(nextTemplate);
+        }
+        if (nextMode) {
+          mode = nextMode;
+        }
+        workspaceMeta = meta ? { ...meta } : null;
+        state = normalizeState(nextState || null, makeDefaultState());
+        effectivePresetCache.clear();
+      },
       getTodayDayId: Nutrition.getTodayDayId,
       getTemplateVersion: () => template.version,
       getDays: () => days,
@@ -1087,6 +1206,9 @@ if (typeof module !== 'undefined' && module.exports) {
     fmtQty,
     formatPackQty,
     fmtMarketQty,
+    PERSISTED_WORKSPACE_STATE_KEYS,
+    extractPersistedWorkspaceState,
+    createCloudCacheStorage,
     createLocalStorageWorkspaceRepository,
     createInMemoryWorkspaceRepository,
     createMealFacade
