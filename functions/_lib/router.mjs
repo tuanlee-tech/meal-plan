@@ -32,6 +32,18 @@ import {
   updateWorkspaceAdhocItem
 } from './adhoc.mjs';
 import {
+  createWorkspacePrepStep,
+  createWorkspaceTimerPreset,
+  deleteWorkspacePrepStep,
+  deleteWorkspaceTimerPreset,
+  listWorkspacePrepSteps,
+  listWorkspaceTimerPresets,
+  reorderWorkspacePrepSteps,
+  reorderWorkspaceTimerPresets,
+  updateWorkspacePrepStep,
+  updateWorkspaceTimerPreset
+} from './prep.mjs';
+import {
   createWorkspaceStore,
   deleteWorkspaceShoppingTrip,
   deleteWorkspaceStore,
@@ -796,6 +808,140 @@ export async function handleApiRequest(request, env) {
       const result = await updateWorkspaceMeal(db, wsRow.id, planId, mealId, parsed.data, { partial: method === 'PATCH' });
       if (!result.ok) return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
       return jsonResponse({ meal: result.meal, workspace: result.workspace });
+    }
+
+    // Kitchen Timer Presets CRUD (shared across Personal Workspace)
+    if (pathname === '/api/workspace/timer-presets' && (method === 'GET' || method === 'POST')) {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để quản lý mốc đồng hồ.');
+      let wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) {
+        await forkPersonalWorkspace(db, user.id, SYSTEM_TEMPLATE);
+        wsRow = await findWorkspaceRowByUserId(db, user.id);
+      }
+
+      if (method === 'GET') {
+        const timerPresets = await listWorkspaceTimerPresets(db, wsRow.id);
+        return jsonResponse({ timerPresets });
+      }
+
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+
+      const result = await createWorkspaceTimerPreset(db, wsRow.id, parsed.data);
+      if (!result.ok) {
+        return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
+      }
+      return jsonResponse({ timerPreset: result.timerPreset, workspace: result.workspace }, { status: 201 });
+    }
+
+    if (pathname === '/api/workspace/timer-presets/reorder' && method === 'PUT') {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để sắp xếp mốc đồng hồ.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+
+      const result = await reorderWorkspaceTimerPresets(db, wsRow.id, parsed.data.presetIds);
+      if (!result.ok) return errorResponse(result.status, result.code, result.error);
+      return jsonResponse({ timerPresets: result.timerPresets, workspace: result.workspace });
+    }
+
+    const timerPresetMatch = pathname.match(/^\/api\/workspace\/timer-presets\/([^/]+)$/);
+    if (timerPresetMatch && (method === 'PUT' || method === 'PATCH' || method === 'DELETE')) {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để chỉnh sửa mốc đồng hồ.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+
+      const presetId = decodeURIComponent(timerPresetMatch[1]);
+      if (method === 'DELETE') {
+        const result = await deleteWorkspaceTimerPreset(db, wsRow.id, presetId);
+        if (!result.ok) return errorResponse(result.status, result.code, result.error);
+        return jsonResponse({ deletedId: result.deletedId, workspace: result.workspace });
+      }
+
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+
+      const result = await updateWorkspaceTimerPreset(db, wsRow.id, presetId, parsed.data, { partial: method === 'PATCH' });
+      if (!result.ok) {
+        return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
+      }
+      return jsonResponse({ timerPreset: result.timerPreset, workspace: result.workspace });
+    }
+
+    // Prep Steps CRUD (scoped to Menu Plan) — must match before /menu-plans/:planId
+    const prepReorderMatch = pathname.match(/^\/api\/workspace\/menu-plans\/([^/]+)\/prep-steps\/reorder$/);
+    if (prepReorderMatch && method === 'PUT') {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để sắp xếp bước sơ chế.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+      const result = await reorderWorkspacePrepSteps(db, wsRow.id, decodeURIComponent(prepReorderMatch[1]), parsed.data.stepIds);
+      if (!result.ok) return errorResponse(result.status, result.code, result.error);
+      return jsonResponse({ prepSteps: result.prepSteps, workspace: result.workspace });
+    }
+
+    const prepStepsMatch = pathname.match(/^\/api\/workspace\/menu-plans\/([^/]+)\/prep-steps$/);
+    if (prepStepsMatch && (method === 'GET' || method === 'POST')) {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để quản lý bước sơ chế.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+      const planId = decodeURIComponent(prepStepsMatch[1]);
+      if (method === 'GET') {
+        const result = await listWorkspacePrepSteps(db, wsRow.id, planId);
+        if (!result.ok) return errorResponse(result.status, result.code, result.error);
+        return jsonResponse({ prepSteps: result.prepSteps });
+      }
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+      const result = await createWorkspacePrepStep(db, wsRow.id, planId, parsed.data);
+      if (!result.ok) return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
+      return jsonResponse({ prepStep: result.prepStep, workspace: result.workspace }, { status: 201 });
+    }
+
+    const prepStepItemMatch = pathname.match(/^\/api\/workspace\/menu-plans\/([^/]+)\/prep-steps\/([^/]+)$/);
+    if (prepStepItemMatch && (method === 'PUT' || method === 'PATCH' || method === 'DELETE')) {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để chỉnh sửa bước sơ chế.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+      const planId = decodeURIComponent(prepStepItemMatch[1]);
+      const stepId = decodeURIComponent(prepStepItemMatch[2]);
+      if (method === 'DELETE') {
+        const result = await deleteWorkspacePrepStep(db, wsRow.id, planId, stepId);
+        if (!result.ok) return errorResponse(result.status, result.code, result.error);
+        return jsonResponse({ deletedId: result.deletedId, workspace: result.workspace });
+      }
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+      const result = await updateWorkspacePrepStep(db, wsRow.id, planId, stepId, parsed.data, { partial: method === 'PATCH' });
+      if (!result.ok) return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
+      return jsonResponse({ prepStep: result.prepStep, workspace: result.workspace });
     }
 
     const planItemMatch = pathname.match(/^\/api\/workspace\/menu-plans\/([^/]+)$/);

@@ -1825,10 +1825,33 @@ const createMealFacade = (() => {
         if (menuPlans.length <= 1) {
           return { ok: false, code: 'LAST_MENU_PLAN_BLOCKED', error: 'Không thể xóa bộ thực đơn cuối cùng.' };
         }
+        const oldDefaultMenuId = defaultMenuId;
         menuPlans.splice(idx, 1);
         defaultMenuId = menuPlans[0]?.id || 'default';
         template.menuPlans = menuPlans;
         let stateChanged = false;
+        if (state.checkedPrep && typeof state.checkedPrep === 'object') {
+          const nextCheckedPrep = {};
+          if (planId !== oldDefaultMenuId) {
+            const deletedPrefix = `${planId}__`;
+            for (const [k, v] of Object.entries(state.checkedPrep)) {
+              if (!k.startsWith(deletedPrefix) && v) nextCheckedPrep[k] = true;
+            }
+          } else {
+            const remainingPrefixes = menuPlans.map((m) => `${m.id}__`);
+            const newDefaultPrefix = `${defaultMenuId}__`;
+            for (const [k, v] of Object.entries(state.checkedPrep)) {
+              if (!v) continue;
+              if (k.startsWith(newDefaultPrefix)) {
+                nextCheckedPrep[k.slice(newDefaultPrefix.length)] = true;
+              } else if (remainingPrefixes.some((pfx) => k.startsWith(pfx))) {
+                nextCheckedPrep[k] = true;
+              }
+            }
+          }
+          state.checkedPrep = nextCheckedPrep;
+          stateChanged = true;
+        }
         if (state.activeMenuId === planId) {
           state.activeMenuId = defaultMenuId;
           stateChanged = true;
@@ -2028,6 +2051,178 @@ const createMealFacade = (() => {
       }
     };
 
+    /* --- Prep Steps CRUD Subsystem (scoped to Menu Plan) --- */
+    const PrepCrud = {
+      validateInput(raw, { existing = null, partial = false } = {}) {
+        const src = raw && typeof raw === 'object' ? raw : {};
+        const merged = partial && existing ? { ...existing, ...src } : src;
+        const fieldErrors = {};
+
+        const time = typeof merged.time === 'string' ? merged.time.trim() : '';
+        if (!time || time.length > 40) fieldErrors.time = 'Mốc thời gian phải từ 1 đến 40 ký tự.';
+
+        const title = typeof merged.title === 'string' ? merged.title.trim() : '';
+        if (!title || title.length > 120) fieldErrors.title = 'Tiêu đề bước sơ chế phải từ 1 đến 120 ký tự.';
+
+        const bullets = Array.isArray(merged.bullets)
+          ? merged.bullets.map((b) => (typeof b === 'string' ? b.trim().slice(0, 240) : '')).filter(Boolean).slice(0, 20)
+          : [];
+        if (!bullets.length) fieldErrors.bullets = 'Vui lòng nhập ít nhất 1 hướng dẫn chi tiết.';
+
+        const tip = typeof merged.tip === 'string' ? merged.tip.trim().slice(0, 240) : '';
+        const errKeys = Object.keys(fieldErrors);
+        if (errKeys.length > 0) {
+          return { ok: false, error: fieldErrors[errKeys[0]], fieldErrors };
+        }
+        return { ok: true, value: { time, title, bullets, tip } };
+      },
+      create(planId, input) {
+        const plan = menuPlans.find((m) => m.id === planId);
+        if (!plan) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bộ thực đơn.' };
+        const checked = PrepCrud.validateInput(input, { partial: false });
+        if (!checked.ok) return { ok: false, code: 'VALIDATION_ERROR', error: checked.error, fieldErrors: checked.fieldErrors };
+        const id = `prep_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+        const prepStep = { id, ...checked.value };
+        if (!Array.isArray(plan.prepSteps)) plan.prepSteps = [];
+        plan.prepSteps.push(prepStep);
+        template.menuPlans = menuPlans;
+        Store.save();
+        return { ok: true, prepStep: { ...prepStep, bullets: [...prepStep.bullets] } };
+      },
+      update(planId, stepId, input, { partial = false } = {}) {
+        const plan = menuPlans.find((m) => m.id === planId);
+        if (!plan || !Array.isArray(plan.prepSteps)) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bộ thực đơn.' };
+        const idx = plan.prepSteps.findIndex((s) => s.id === stepId);
+        if (idx < 0) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bước sơ chế.' };
+        const existing = plan.prepSteps[idx];
+        const checked = PrepCrud.validateInput(input, { existing, partial });
+        if (!checked.ok) return { ok: false, code: 'VALIDATION_ERROR', error: checked.error, fieldErrors: checked.fieldErrors };
+        const updated = { id: existing.id, ...checked.value };
+        plan.prepSteps[idx] = updated;
+        template.menuPlans = menuPlans;
+        Store.save();
+        return { ok: true, prepStep: { ...updated, bullets: [...updated.bullets] } };
+      },
+      reorder(planId, stepIds) {
+        const plan = menuPlans.find((m) => m.id === planId);
+        if (!plan || !Array.isArray(plan.prepSteps)) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bộ thực đơn.' };
+        if (!Array.isArray(stepIds) || stepIds.length !== plan.prepSteps.length) {
+          return { ok: false, code: 'VALIDATION_ERROR', error: 'Danh sách thứ tự bước sơ chế không hợp lệ.' };
+        }
+        const byId = new Map(plan.prepSteps.map((s) => [s.id, s]));
+        const seen = new Set();
+        const next = [];
+        for (const id of stepIds) {
+          if (!byId.has(id) || seen.has(id)) {
+            return { ok: false, code: 'VALIDATION_ERROR', error: 'Thứ tự bước sơ chế phải chứa đầy đủ và không trùng lặp.' };
+          }
+          seen.add(id);
+          next.push(byId.get(id));
+        }
+        plan.prepSteps = next;
+        template.menuPlans = menuPlans;
+        Store.save();
+        return { ok: true, prepSteps: [...plan.prepSteps] };
+      },
+      remove(planId, stepId) {
+        const plan = menuPlans.find((m) => m.id === planId);
+        if (!plan || !Array.isArray(plan.prepSteps)) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bộ thực đơn.' };
+        const idx = plan.prepSteps.findIndex((s) => s.id === stepId);
+        if (idx < 0) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy bước sơ chế.' };
+        plan.prepSteps.splice(idx, 1);
+        template.menuPlans = menuPlans;
+        const key = planId === defaultMenuId ? stepId : `${planId}__${stepId}`;
+        if (state.checkedPrep && Object.prototype.hasOwnProperty.call(state.checkedPrep, key)) {
+          const nextCheckedPrep = { ...state.checkedPrep };
+          delete nextCheckedPrep[key];
+          state.checkedPrep = nextCheckedPrep;
+        }
+        Store.save();
+        return { ok: true, deletedId: stepId };
+      }
+    };
+
+    /* --- Kitchen Timer Presets CRUD Subsystem --- */
+    const TimerCrud = {
+      validateInput(raw, { existing = null, partial = false } = {}) {
+        const src = raw && typeof raw === 'object' ? raw : {};
+        const merged = partial && existing ? { ...existing, ...src } : src;
+        const fieldErrors = {};
+
+        const short = typeof merged.short === 'string' ? merged.short.trim() : '';
+        if (!short || short.length > 20) fieldErrors.short = 'Nhãn ngắn phải từ 1 đến 20 ký tự.';
+
+        const label = typeof merged.label === 'string' ? merged.label.trim() : '';
+        if (!label || label.length > 80) fieldErrors.label = 'Tên đầy đủ phải từ 1 đến 80 ký tự.';
+
+        const rawSec = merged.seconds;
+        const seconds = typeof rawSec === 'boolean' || rawSec === null || rawSec === undefined || (typeof rawSec === 'string' && rawSec.trim() === '')
+          ? NaN
+          : Number(rawSec);
+        if (!Number.isFinite(seconds) || !Number.isInteger(seconds) || seconds < 1 || seconds > 86400) {
+          fieldErrors.seconds = 'Thời lượng phải là số nguyên từ 1 đến 86400 giây.';
+        }
+
+        const errKeys = Object.keys(fieldErrors);
+        if (errKeys.length > 0) {
+          return { ok: false, error: fieldErrors[errKeys[0]], fieldErrors };
+        }
+        return { ok: true, value: { short, label, seconds } };
+      },
+      create(input) {
+        const checked = TimerCrud.validateInput(input, { partial: false });
+        if (!checked.ok) return { ok: false, code: 'VALIDATION_ERROR', error: checked.error, fieldErrors: checked.fieldErrors };
+        const id = `timer_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+        const maxOrder = kitchenTimerPresets.reduce((m, p) => Math.max(m, p.sortOrder ?? 0), 0);
+        const timerPreset = { id, ...checked.value, sortOrder: maxOrder + 1 };
+        kitchenTimerPresets.push(timerPreset);
+        template.kitchenTimerPresets = kitchenTimerPresets;
+        Store.save();
+        return { ok: true, timerPreset: { ...timerPreset } };
+      },
+      update(presetId, input, { partial = false } = {}) {
+        const idx = kitchenTimerPresets.findIndex((p) => p.id === presetId);
+        if (idx < 0) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy mốc đồng hồ.' };
+        const existing = kitchenTimerPresets[idx];
+        const checked = TimerCrud.validateInput(input, { existing, partial });
+        if (!checked.ok) return { ok: false, code: 'VALIDATION_ERROR', error: checked.error, fieldErrors: checked.fieldErrors };
+        const updated = { ...existing, ...checked.value, id: existing.id, sortOrder: existing.sortOrder };
+        kitchenTimerPresets[idx] = updated;
+        template.kitchenTimerPresets = kitchenTimerPresets;
+        Store.save();
+        return { ok: true, timerPreset: { ...updated } };
+      },
+      reorder(presetIds) {
+        if (!Array.isArray(presetIds) || presetIds.length !== kitchenTimerPresets.length) {
+          return { ok: false, code: 'VALIDATION_ERROR', error: 'Danh sách thứ tự mốc đồng hồ không hợp lệ.' };
+        }
+        const byId = new Map(kitchenTimerPresets.map((p) => [p.id, p]));
+        const seen = new Set();
+        const next = [];
+        for (const id of presetIds) {
+          if (!byId.has(id) || seen.has(id)) {
+            return { ok: false, code: 'VALIDATION_ERROR', error: 'Thứ tự mốc đồng hồ phải chứa đầy đủ và không trùng lặp.' };
+          }
+          seen.add(id);
+          next.push({ ...byId.get(id), sortOrder: next.length + 1 });
+        }
+        kitchenTimerPresets = next;
+        template.kitchenTimerPresets = kitchenTimerPresets;
+        Store.save();
+        return { ok: true, timerPresets: [...kitchenTimerPresets] };
+      },
+      remove(presetId) {
+        const idx = kitchenTimerPresets.findIndex((p) => p.id === presetId);
+        if (idx < 0) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy mốc đồng hồ.' };
+        kitchenTimerPresets = kitchenTimerPresets
+          .filter((p) => p.id !== presetId)
+          .map((p, i) => ({ ...p, sortOrder: i + 1 }));
+        template.kitchenTimerPresets = kitchenTimerPresets;
+        Store.save();
+        return { ok: true, deletedId: presetId };
+      }
+    };
+
     /* --- Public Facade API --- */
     return {
       getState: Store.get,
@@ -2059,7 +2254,7 @@ const createMealFacade = (() => {
       getStoreMeta,
       isLooseWeightStore,
       getShoppingTrips: () => shoppingTrips,
-      getKitchenTimerPresets: () => kitchenTimerPresets,
+      getKitchenTimerPresets: () => [...kitchenTimerPresets],
       getFoodCategories: () => foodCategories,
       getShoppingCategories: () => shoppingCategories,
       getDefaultTargets: () => defaultTargets,
@@ -2445,6 +2640,16 @@ const createMealFacade = (() => {
       applyMacroScale: Menu.applyMacroScale,
       getLastScaleUndo: Menu.getLastScaleUndo,
       undoLastMacroScale: Menu.undoLastMacroScale,
+      validatePrepStepInput: PrepCrud.validateInput,
+      createPrepStep: PrepCrud.create,
+      updatePrepStep: PrepCrud.update,
+      reorderPrepSteps: PrepCrud.reorder,
+      deletePrepStep: PrepCrud.remove,
+      validateTimerPresetInput: TimerCrud.validateInput,
+      createTimerPreset: TimerCrud.create,
+      updateTimerPreset: TimerCrud.update,
+      reorderTimerPresets: TimerCrud.reorder,
+      deleteTimerPreset: TimerCrud.remove,
       setTab(nextTab) {
         if (VALID_TABS.has(nextTab)) Store.patch({ activeTab: nextTab });
       }

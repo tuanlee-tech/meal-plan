@@ -158,6 +158,7 @@ function hydrateAuthenticatedWorkspace(user, workspace, isNew = false) {
   cloudState.lastSyncedState = MealFacade.exportPersistedState();
   cloudState.syncStatus = navigator.onLine === false ? 'offline' : 'synced';
   persistCloudCache();
+  if (typeof reconcileTimerState === 'function') reconcileTimerState();
   if (isNew) {
     showToast(`Đã tạo Personal Workspace riêng (mẫu v${workspace.templateVersion})`);
   }
@@ -179,6 +180,7 @@ function switchToGuestMode(reason = '') {
     meta: null,
     mode: 'guest'
   });
+  if (typeof reconcileTimerState === 'function') reconcileTimerState();
   if (reason) {
     openAuthSheet(reason, 'login');
   }
@@ -4648,14 +4650,51 @@ function renderMenuTab() {
 }
 
 /* ==========================================================================
-   Tab 3: Sơ chế — Focus Mode Dark Kitchen Timer Studio
+   Tab 3: Sơ chế — Focus Mode Dark Kitchen Timer Studio & Prep Steps CRUD
    ========================================================================== */
-const initialTimerPreset = MealFacade.getKitchenTimerPresets()[0] || { seconds: 600, label: "Đồng hồ bếp (10')" };
-let timerState = { seconds: initialTimerPreset.seconds, total: initialTimerPreset.seconds, label: initialTimerPreset.label, running: false, intervalId: null };
+const FALLBACK_TIMER_PRESET = Object.freeze({ id: null, seconds: 600, short: "10'", label: "Đồng hồ bếp (10')" });
+const initialTimerPreset = MealFacade.getKitchenTimerPresets()[0] || FALLBACK_TIMER_PRESET;
+let timerState = {
+  presetId: initialTimerPreset.id || null,
+  seconds: initialTimerPreset.seconds,
+  total: initialTimerPreset.seconds,
+  label: initialTimerPreset.label,
+  running: false,
+  intervalId: null
+};
+
+function reconcileTimerState() {
+  const presets = MealFacade.getKitchenTimerPresets();
+  const matched = timerState.presetId ? presets.find((p) => p.id === timerState.presetId) : null;
+  if (matched) {
+    timerState.label = matched.label;
+    if (!timerState.running && timerState.total !== matched.seconds) {
+      timerState.total = matched.seconds;
+      timerState.seconds = matched.seconds;
+    }
+    return;
+  }
+  if (!timerState.presetId && presets.length === 0) {
+    return;
+  }
+  if (timerState.intervalId) {
+    clearInterval(timerState.intervalId);
+  }
+  const next = presets[0] || FALLBACK_TIMER_PRESET;
+  timerState = {
+    presetId: next.id || null,
+    seconds: next.seconds,
+    total: next.seconds,
+    label: next.label,
+    running: false,
+    intervalId: null
+  };
+}
 
 function formatTimer(sec) {
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
+  const safe = Math.max(0, Number(sec) || 0);
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
@@ -4664,40 +4703,484 @@ function getTimerPct() {
   return Math.min(100, Math.max(0, Math.round(((timerState.total - timerState.seconds) / timerState.total) * 100)));
 }
 
+/* Prep Step Editor State & Handlers */
+const prepStepEditorState = {
+  planId: null,
+  editingId: null,
+  error: '',
+  busy: false
+};
+
+function readPrepStepFormValues() {
+  const bulletsRaw = document.getElementById('prep-bullets-input')?.value || '';
+  return {
+    time: (document.getElementById('prep-time-input')?.value || '').trim(),
+    title: (document.getElementById('prep-title-input')?.value || '').trim(),
+    bullets: bulletsRaw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+    tip: (document.getElementById('prep-tip-input')?.value || '').trim()
+  };
+}
+
+function renderPrepStepEditorSheet(overrideValues = null) {
+  const bodyEl = document.getElementById('prep-step-editor-body');
+  const saveBtn = document.getElementById('btn-prep-step-editor-save');
+  if (!bodyEl) return;
+
+  const isCreate = !prepStepEditorState.editingId;
+  const plan = MealFacade.getMenuPresets().find((m) => m.id === prepStepEditorState.planId) || MealFacade.getActivePreset();
+  const existing = isCreate ? null : (plan?.prepSteps || []).find((s) => s.id === prepStepEditorState.editingId);
+  const vals = overrideValues || (existing ? { ...existing } : { time: '', title: '', bullets: [], tip: '' });
+  const bulletsText = Array.isArray(vals.bullets) ? vals.bullets.join('\n') : String(vals.bullets || '');
+
+  if (saveBtn) {
+    saveBtn.disabled = prepStepEditorState.busy;
+    saveBtn.textContent = isCreate ? 'Thêm bước sơ chế' : 'Lưu thay đổi';
+  }
+
+  const errorHtml = prepStepEditorState.error ? `
+    <div class="auth-reason-card auth-reason-card--error" role="alert">
+      ${icon('shield')}
+      <span>${escapeHtml(prepStepEditorState.error)}</span>
+    </div>
+  ` : '';
+
+  bodyEl.innerHTML = `
+    <div class="sheet-form-wrap" style="gap:12px">
+      <div>
+        <h1 id="prep-step-editor-title" class="sheet-title">${isCreate ? 'Thêm bước sơ chế' : 'Chỉnh sửa bước sơ chế'}</h1>
+        <p style="font-size:12px;color:var(--app-muted);margin-top:2px">Áp dụng cho thực đơn: ${escapeHtml(plan?.name || '')}</p>
+      </div>
+      ${errorHtml}
+      <div class="form-field">
+        <label class="form-label" for="prep-time-input">Mốc thời gian</label>
+        <input id="prep-time-input" type="text" class="form-input" maxlength="40" placeholder="VD: 00–10 phút" value="${escapeHtml(vals.time || '')}" />
+      </div>
+      <div class="form-field">
+        <label class="form-label" for="prep-title-input">Tiêu đề</label>
+        <input id="prep-title-input" type="text" class="form-input" maxlength="120" placeholder="VD: Ướp thịt &amp; sơ chế rau" value="${escapeHtml(vals.title || '')}" />
+      </div>
+      <div class="form-field">
+        <label class="form-label" for="prep-bullets-input">Hướng dẫn chi tiết (mỗi dòng 1 ý)</label>
+        <textarea id="prep-bullets-input" rows="4" class="form-input" style="min-height:96px;padding:10px 12px;resize:vertical" placeholder="Rửa sạch rau củ&#10;Cắt miếng vừa ăn">${escapeHtml(bulletsText)}</textarea>
+      </div>
+      <div class="form-field">
+        <label class="form-label" for="prep-tip-input">Mẹo nhỏ (tùy chọn)</label>
+        <input id="prep-tip-input" type="text" class="form-input" maxlength="240" placeholder="VD: Lót giấy thấm đáy hộp…" value="${escapeHtml(vals.tip || '')}" />
+      </div>
+      ${!isCreate ? `
+        <button id="btn-prep-step-delete" type="button" class="app-btn-secondary" style="color:var(--tone-rose-ink);border-color:color-mix(in srgb, var(--tone-rose) 35%, transparent)">
+          ${icon('trash')} <span>Xóa bước sơ chế</span>
+        </button>
+      ` : ''}
+    </div>
+  `;
+
+  document.getElementById('btn-prep-step-delete')?.addEventListener('click', async () => {
+    const dlg = document.getElementById('prep-step-editor-dialog');
+    if (!(await ensureCanEditWorkspace(dlg, 'xóa bước sơ chế'))) return;
+    const planId = prepStepEditorState.planId;
+    const stepId = prepStepEditorState.editingId;
+    if (!planId || !stepId) return;
+    prepStepEditorState.busy = true;
+    renderPrepStepEditorSheet(readPrepStepFormValues());
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const res = await applyCloudWorkspaceMutation(
+        `/api/workspace/menu-plans/${encodeURIComponent(planId)}/prep-steps/${encodeURIComponent(stepId)}`,
+        { method: 'DELETE' },
+        ['prep-step-editor-dialog']
+      );
+      prepStepEditorState.busy = false;
+      if (res.handled) return;
+      if (!res.ok) {
+        prepStepEditorState.error = res.data?.error || 'Không thể xóa bước sơ chế.';
+        renderPrepStepEditorSheet(readPrepStepFormValues());
+        return;
+      }
+    } else {
+      const res = MealFacade.deletePrepStep(planId, stepId);
+      prepStepEditorState.busy = false;
+      if (!res.ok) {
+        prepStepEditorState.error = res.error || 'Không thể xóa bước sơ chế.';
+        renderPrepStepEditorSheet(readPrepStepFormValues());
+        return;
+      }
+    }
+    await closeTopLayer(dlg);
+    render();
+    showToast('Đã xóa bước sơ chế');
+  });
+}
+
+function openPrepStepEditorSheet(step = null) {
+  prepStepEditorState.planId = MealFacade.getActivePreset().id;
+  prepStepEditorState.editingId = step?.id || null;
+  prepStepEditorState.error = '';
+  prepStepEditorState.busy = false;
+  renderPrepStepEditorSheet(step ? { ...step } : null);
+  haptic(8);
+  document.getElementById('prep-step-editor-dialog')?.showModal();
+}
+
+async function savePrepStepEditorSheet() {
+  const dlg = document.getElementById('prep-step-editor-dialog');
+  if (!(await ensureCanEditWorkspace(dlg, 'lưu bước sơ chế'))) return;
+  const vals = readPrepStepFormValues();
+  const checked = MealFacade.validatePrepStepInput(vals, { partial: false });
+  if (!checked.ok) {
+    prepStepEditorState.error = checked.error;
+    renderPrepStepEditorSheet(vals);
+    return;
+  }
+  const planId = prepStepEditorState.planId;
+  const isCreate = !prepStepEditorState.editingId;
+  prepStepEditorState.busy = true;
+  prepStepEditorState.error = '';
+  renderPrepStepEditorSheet(vals);
+
+  if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+    const endpoint = isCreate
+      ? `/api/workspace/menu-plans/${encodeURIComponent(planId)}/prep-steps`
+      : `/api/workspace/menu-plans/${encodeURIComponent(planId)}/prep-steps/${encodeURIComponent(prepStepEditorState.editingId)}`;
+    const res = await applyCloudWorkspaceMutation(
+      endpoint,
+      { method: isCreate ? 'POST' : 'PUT', body: JSON.stringify(checked.value) },
+      ['prep-step-editor-dialog']
+    );
+    prepStepEditorState.busy = false;
+    if (res.handled) return;
+    if (!res.ok) {
+      prepStepEditorState.error = res.data?.error || 'Không thể lưu bước sơ chế.';
+      renderPrepStepEditorSheet(vals);
+      return;
+    }
+  } else {
+    const res = isCreate
+      ? MealFacade.createPrepStep(planId, checked.value)
+      : MealFacade.updatePrepStep(planId, prepStepEditorState.editingId, checked.value, { partial: false });
+    prepStepEditorState.busy = false;
+    if (!res.ok) {
+      prepStepEditorState.error = res.error || 'Không thể lưu bước sơ chế.';
+      renderPrepStepEditorSheet(vals);
+      return;
+    }
+  }
+
+  await closeTopLayer(dlg);
+  render();
+  showToast(isCreate ? 'Đã thêm bước sơ chế' : 'Đã cập nhật bước sơ chế');
+}
+
+async function movePrepStep(stepId, delta) {
+  if (!(await ensureCanEditWorkspace(null, 'sắp xếp bước sơ chế'))) return;
+  const plan = MealFacade.getActivePreset();
+  const ids = (plan.prepSteps || []).map((s) => s.id);
+  const idx = ids.indexOf(stepId);
+  const targetIdx = idx + delta;
+  if (idx < 0 || targetIdx < 0 || targetIdx >= ids.length) return;
+  [ids[idx], ids[targetIdx]] = [ids[targetIdx], ids[idx]];
+
+  if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+    const res = await applyCloudWorkspaceMutation(
+      `/api/workspace/menu-plans/${encodeURIComponent(plan.id)}/prep-steps/reorder`,
+      { method: 'PUT', body: JSON.stringify({ stepIds: ids }) },
+      []
+    );
+    if (res.handled) return;
+    if (!res.ok) {
+      showToast(res.data?.error || 'Không thể sắp xếp bước sơ chế.');
+      return;
+    }
+  } else {
+    const res = MealFacade.reorderPrepSteps(plan.id, ids);
+    if (!res.ok) {
+      showToast(res.error || 'Không thể sắp xếp bước sơ chế.');
+      return;
+    }
+  }
+  haptic(6);
+  render();
+}
+
+/* Kitchen Timer Presets Manager State & Handlers */
+const timersManagerState = {
+  editingId: null,
+  error: '',
+  busy: false
+};
+
+function renderTimersManagerSheet(overrideValues = null) {
+  const bodyEl = document.getElementById('timers-dialog-body');
+  if (!bodyEl) return;
+
+  const presets = MealFacade.getKitchenTimerPresets();
+  const isEdit = Boolean(timersManagerState.editingId);
+  const existing = isEdit ? presets.find((p) => p.id === timersManagerState.editingId) : null;
+  const vals = overrideValues || (existing ? { ...existing } : { short: '', label: '', seconds: 600 });
+
+  const errorHtml = timersManagerState.error ? `
+    <div class="auth-reason-card auth-reason-card--error" role="alert">
+      ${icon('shield')}
+      <span>${escapeHtml(timersManagerState.error)}</span>
+    </div>
+  ` : '';
+
+  const listHtml = presets.length === 0
+    ? '<p style="font-size:13px;color:var(--app-muted);text-align:center;padding:12px">Chưa có mốc giờ nào. Thêm mốc mới ở biểu mẫu bên trên.</p>'
+    : presets.map((p, idx) => `
+      <div class="timer-preset-row">
+        <div style="min-inline-size:0;flex:1">
+          <div style="font-size:14px;font-weight:700">${escapeHtml(p.short)} <span style="font-weight:500;color:var(--app-muted);font-size:12px">· ${formatTimer(p.seconds)}</span></div>
+          <div style="font-size:12px;color:var(--app-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(p.label)}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:4px;flex:none">
+          <button type="button" class="prep-action-btn" data-timer-up="${escapeHtml(p.id)}" ${idx === 0 || timersManagerState.busy ? 'disabled' : ''} aria-label="Di chuyển lên">↑</button>
+          <button type="button" class="prep-action-btn" data-timer-down="${escapeHtml(p.id)}" ${idx === presets.length - 1 || timersManagerState.busy ? 'disabled' : ''} aria-label="Di chuyển xuống">↓</button>
+          <button type="button" class="prep-action-btn" data-timer-edit="${escapeHtml(p.id)}" ${timersManagerState.busy ? 'disabled' : ''}>Sửa</button>
+          <button type="button" class="prep-action-btn" style="color:var(--tone-rose-ink)" data-timer-del="${escapeHtml(p.id)}" ${timersManagerState.busy ? 'disabled' : ''} aria-label="Xóa mốc">${icon('trash')}</button>
+        </div>
+      </div>
+    `).join('');
+
+  bodyEl.innerHTML = `
+    <div class="sheet-form-wrap" style="gap:12px">
+      <div>
+        <h1 id="timers-dialog-title" class="sheet-title">Quản lý mốc đồng hồ bếp</h1>
+        <p style="font-size:12px;color:var(--app-muted);margin-top:2px">Mốc giờ được dùng chung cho mọi bộ thực đơn trong Personal Workspace.</p>
+      </div>
+      ${errorHtml}
+      <div class="bento-card" style="padding:12px;display:flex;flex-direction:column;gap:10px;box-shadow:none">
+        <div style="font-size:13px;font-weight:700">${isEdit ? 'Sửa mốc giờ' : 'Thêm mốc giờ mới'}</div>
+        <div class="form-row-2">
+          <div class="form-field">
+            <label class="form-label" for="timer-short-input">Nhãn ngắn</label>
+            <input id="timer-short-input" type="text" class="form-input" maxlength="20" placeholder="VD: 15p" value="${escapeHtml(vals.short || '')}" />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="timer-seconds-input">Thời lượng (giây)</label>
+            <input id="timer-seconds-input" type="number" min="1" max="86400" step="1" inputmode="numeric" class="form-input tabular-nums" value="${escapeHtml(String(vals.seconds ?? 600))}" />
+          </div>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="timer-label-input">Tên đầy đủ</label>
+          <input id="timer-label-input" type="text" class="form-input" maxlength="80" placeholder="VD: Hấp khoai tây (15 phút)" value="${escapeHtml(vals.label || '')}" />
+        </div>
+        <div style="display:flex;gap:8px">
+          <button id="btn-timer-preset-save" type="button" class="app-btn-accent" style="height:40px;font-size:13px" ${timersManagerState.busy ? 'disabled' : ''}>${isEdit ? 'Cập nhật mốc' : 'Thêm mốc giờ'}</button>
+          ${isEdit ? '<button id="btn-timer-preset-cancel" type="button" class="app-btn-secondary" style="height:40px;font-size:13px">Hủy</button>' : ''}
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px">${listHtml}</div>
+    </div>
+  `;
+
+  document.getElementById('btn-timer-preset-cancel')?.addEventListener('click', () => {
+    timersManagerState.editingId = null;
+    timersManagerState.error = '';
+    renderTimersManagerSheet();
+  });
+
+  document.getElementById('btn-timer-preset-save')?.addEventListener('click', async () => {
+    const dlg = document.getElementById('timers-dialog');
+    if (!(await ensureCanEditWorkspace(dlg, 'lưu mốc đồng hồ'))) return;
+    const payload = {
+      short: (document.getElementById('timer-short-input')?.value || '').trim(),
+      label: (document.getElementById('timer-label-input')?.value || '').trim(),
+      seconds: Number(document.getElementById('timer-seconds-input')?.value)
+    };
+    const checked = MealFacade.validateTimerPresetInput(payload, { partial: false });
+    if (!checked.ok) {
+      timersManagerState.error = checked.error;
+      renderTimersManagerSheet(payload);
+      return;
+    }
+
+    timersManagerState.busy = true;
+    timersManagerState.error = '';
+    const editId = timersManagerState.editingId;
+    renderTimersManagerSheet(payload);
+
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const endpoint = editId
+        ? `/api/workspace/timer-presets/${encodeURIComponent(editId)}`
+        : '/api/workspace/timer-presets';
+      const res = await applyCloudWorkspaceMutation(
+        endpoint,
+        { method: editId ? 'PUT' : 'POST', body: JSON.stringify(checked.value) },
+        ['timers-dialog']
+      );
+      timersManagerState.busy = false;
+      if (res.handled) return;
+      if (!res.ok) {
+        timersManagerState.error = res.data?.error || 'Không thể lưu mốc đồng hồ.';
+        renderTimersManagerSheet(payload);
+        return;
+      }
+    } else {
+      const res = editId
+        ? MealFacade.updateTimerPreset(editId, checked.value, { partial: false })
+        : MealFacade.createTimerPreset(checked.value);
+      timersManagerState.busy = false;
+      if (!res.ok) {
+        timersManagerState.error = res.error || 'Không thể lưu mốc đồng hồ.';
+        renderTimersManagerSheet(payload);
+        return;
+      }
+    }
+
+    timersManagerState.editingId = null;
+    reconcileTimerState();
+    renderTimersManagerSheet();
+    render();
+    showToast(editId ? 'Đã cập nhật mốc đồng hồ' : 'Đã thêm mốc đồng hồ');
+  });
+
+  bodyEl.querySelectorAll('[data-timer-edit]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      timersManagerState.editingId = btn.dataset.timerEdit;
+      timersManagerState.error = '';
+      renderTimersManagerSheet();
+    });
+  });
+
+  const handleTimerMove = async (presetId, delta) => {
+    const dlg = document.getElementById('timers-dialog');
+    if (!(await ensureCanEditWorkspace(dlg, 'sắp xếp mốc đồng hồ'))) return;
+    const ids = MealFacade.getKitchenTimerPresets().map((p) => p.id);
+    const idx = ids.indexOf(presetId);
+    const targetIdx = idx + delta;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= ids.length) return;
+    [ids[idx], ids[targetIdx]] = [ids[targetIdx], ids[idx]];
+
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const res = await applyCloudWorkspaceMutation(
+        '/api/workspace/timer-presets/reorder',
+        { method: 'PUT', body: JSON.stringify({ presetIds: ids }) },
+        ['timers-dialog']
+      );
+      if (res.handled) return;
+      if (!res.ok) {
+        timersManagerState.error = res.data?.error || 'Không thể sắp xếp mốc đồng hồ.';
+        renderTimersManagerSheet();
+        return;
+      }
+    } else {
+      const res = MealFacade.reorderTimerPresets(ids);
+      if (!res.ok) {
+        timersManagerState.error = res.error || 'Không thể sắp xếp mốc đồng hồ.';
+        renderTimersManagerSheet();
+        return;
+      }
+    }
+    haptic(6);
+    renderTimersManagerSheet();
+    render();
+  };
+
+  bodyEl.querySelectorAll('[data-timer-up]').forEach((btn) => {
+    btn.addEventListener('click', () => handleTimerMove(btn.dataset.timerUp, -1));
+  });
+  bodyEl.querySelectorAll('[data-timer-down]').forEach((btn) => {
+    btn.addEventListener('click', () => handleTimerMove(btn.dataset.timerDown, 1));
+  });
+
+  bodyEl.querySelectorAll('[data-timer-del]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const dlg = document.getElementById('timers-dialog');
+      if (!(await ensureCanEditWorkspace(dlg, 'xóa mốc đồng hồ'))) return;
+      const targetId = btn.dataset.timerDel;
+      if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+        const res = await applyCloudWorkspaceMutation(
+          `/api/workspace/timer-presets/${encodeURIComponent(targetId)}`,
+          { method: 'DELETE' },
+          ['timers-dialog']
+        );
+        if (res.handled) return;
+        if (!res.ok) {
+          timersManagerState.error = res.data?.error || 'Không thể xóa mốc đồng hồ.';
+          renderTimersManagerSheet();
+          return;
+        }
+      } else {
+        const res = MealFacade.deleteTimerPreset(targetId);
+        if (!res.ok) {
+          timersManagerState.error = res.error || 'Không thể xóa mốc đồng hồ.';
+          renderTimersManagerSheet();
+          return;
+        }
+      }
+      if (timersManagerState.editingId === targetId) timersManagerState.editingId = null;
+      reconcileTimerState();
+      renderTimersManagerSheet();
+      render();
+      showToast('Đã xóa mốc đồng hồ');
+    });
+  });
+}
+
+function openTimersManagerSheet() {
+  timersManagerState.editingId = null;
+  timersManagerState.error = '';
+  timersManagerState.busy = false;
+  renderTimersManagerSheet();
+  haptic(8);
+  document.getElementById('timers-dialog')?.showModal();
+}
+
 function renderPrepTab() {
+  reconcileTimerState();
   const vm = MealFacade.getPrepViewModel();
   const presets = vm.timerPresets;
 
-  const stepsHtml = vm.steps.map((step, idx) => {
-    if (step.done) {
-      return `
-        <button data-prep-id="${step.id}" type="button" aria-pressed="true" class="bento-card prep-step-card is-done stagger-in" style="--i:${idx + 1}">
-          <span class="check-circle" style="flex:none">${icon('check')}</span>
-          <span class="prep-done-title">${escapeHtml(step.title)}</span>
-          <span class="badge badge--neutral tabular-nums" style="flex:none">${escapeHtml(step.time)}</span>
-        </button>
-      `;
-    }
-    return `
-      <button data-prep-id="${step.id}" type="button" aria-pressed="false" class="bento-card prep-step-card stagger-in" style="--i:${idx + 1}">
-        <span class="check-circle" style="margin-top:2px;flex:none"></span>
-        <div style="flex:1;min-inline-size:0;display:flex;flex-direction:column;gap:8px">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-            <span class="badge badge--emerald">${escapeHtml(step.time)}</span>
-            <span class="prep-step-num">${step.stepNum}</span>
+  const stepsHtml = vm.steps.length === 0
+    ? `<div class="bento-card" style="padding:28px 18px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px">
+         <p style="font-size:15px;font-weight:700">Chưa có bước sơ chế nào</p>
+         <p style="font-size:13px;color:var(--app-muted);max-width:260px">Thêm hướng dẫn sơ chế để dễ chuẩn bị nguyên liệu cho thực đơn này.</p>
+       </div>`
+    : vm.steps.map((step, idx) => {
+        const actionRow = `
+          <div class="prep-step-actions">
+            <button type="button" class="prep-action-btn" data-prep-up="${escapeHtml(step.id)}" ${idx === 0 ? 'disabled' : ''} aria-label="Di chuyển lên">↑</button>
+            <button type="button" class="prep-action-btn" data-prep-down="${escapeHtml(step.id)}" ${idx === vm.steps.length - 1 ? 'disabled' : ''} aria-label="Di chuyển xuống">↓</button>
+            <button type="button" class="prep-action-btn" data-prep-edit="${escapeHtml(step.id)}">Sửa</button>
           </div>
-          <h3 style="font-size:15px;font-weight:700;line-height:1.3">${escapeHtml(step.title)}</h3>
-          <ul class="bullet-list">
-            ${step.bullets.map((b) => `<li class="bullet-item"><span class="bullet-dot"></span><span>${escapeHtml(b)}</span></li>`).join('')}
-          </ul>
-          <div class="bento-card--amber" style="border-radius:14px;padding:9px 11px;display:flex;align-items:flex-start;gap:7px;font-size:12px;color:var(--tone-amber-ink);line-height:1.4">
-            <span style="margin-top:1px;flex:none">${icon('bulb')}</span>
-            <span>${escapeHtml(step.tip)}</span>
+        `;
+        if (step.done) {
+          return `
+            <div class="bento-card prep-step-card is-done stagger-in prep-step-wrap" style="--i:${idx + 1}">
+              <button data-prep-id="${escapeHtml(step.id)}" type="button" aria-pressed="true" class="prep-step-card-row" style="align-items:center">
+                <span class="check-circle" style="flex:none">${icon('check')}</span>
+                <span class="prep-done-title" style="flex:1">${escapeHtml(step.title)}</span>
+                <span class="badge badge--neutral tabular-nums" style="flex:none">${escapeHtml(step.time)}</span>
+              </button>
+              ${actionRow}
+            </div>
+          `;
+        }
+        return `
+          <div class="bento-card prep-step-card stagger-in prep-step-wrap" style="--i:${idx + 1}">
+            <button data-prep-id="${escapeHtml(step.id)}" type="button" aria-pressed="false" class="prep-step-card-row">
+              <span class="check-circle" style="margin-top:2px;flex:none"></span>
+              <div style="flex:1;min-inline-size:0;display:flex;flex-direction:column;gap:8px">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                  <span class="badge badge--emerald">${escapeHtml(step.time)}</span>
+                  <span class="prep-step-num">${step.stepNum}</span>
+                </div>
+                <h3 style="font-size:15px;font-weight:700;line-height:1.3">${escapeHtml(step.title)}</h3>
+                <ul class="bullet-list">
+                  ${(step.bullets || []).map((b) => `<li class="bullet-item"><span class="bullet-dot"></span><span>${escapeHtml(b)}</span></li>`).join('')}
+                </ul>
+                ${step.tip ? `
+                  <div class="bento-card--amber" style="border-radius:14px;padding:9px 11px;display:flex;align-items:flex-start;gap:7px;font-size:12px;color:var(--tone-amber-ink);line-height:1.4">
+                    <span style="margin-top:1px;flex:none">${icon('bulb')}</span>
+                    <span>${escapeHtml(step.tip)}</span>
+                  </div>
+                ` : ''}
+              </div>
+            </button>
+            ${actionRow}
           </div>
-        </div>
-      </button>
-    `;
-  }).join('');
+        `;
+      }).join('');
 
   return `
     <section class="bento-card bento-card--dark timer-studio-card stagger-in" style="--i:0">
@@ -4707,15 +5190,24 @@ function renderPrepTab() {
           <p id="timer-display" class="timer-display" style="margin-top:6px;color:#f8fafc">${formatTimer(timerState.seconds)}</p>
           <p id="timer-label" style="font-size:12px;color:var(--app-dark-card-muted);margin-top:6px">${escapeHtml(timerState.label)}</p>
         </div>
-        <span class="badge tabular-nums" style="background:rgba(255,255,255,0.1);color:#f8fafc;padding:5px 10px">${vm.doneCount}/${vm.total} · ${vm.pct}%</span>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+          <span class="badge tabular-nums" style="background:rgba(255,255,255,0.1);color:#f8fafc;padding:5px 10px">${vm.doneCount}/${vm.total} · ${vm.pct}%</span>
+          <button id="btn-manage-timers" type="button" class="timer-manage-btn">
+            ${icon('sliders')}<span>Mốc giờ</span>
+          </button>
+        </div>
       </div>
 
-      <div class="timer-presets">
-        ${presets.map((p) => {
-          const active = timerState.label === p.label;
-          return `<button data-preset="${p.seconds}" data-preset-label="${escapeHtml(p.label)}" type="button" class="btn-preset ${active ? 'is-active' : ''}">${escapeHtml(p.short)}</button>`;
-        }).join('')}
-      </div>
+      ${presets.length > 0 ? `
+        <div class="timer-presets">
+          ${presets.map((p) => {
+            const active = timerState.presetId === p.id;
+            return `<button data-preset-id="${escapeHtml(p.id)}" data-preset="${p.seconds}" data-preset-label="${escapeHtml(p.label)}" type="button" class="btn-preset ${active ? 'is-active' : ''}">${escapeHtml(p.short)}</button>`;
+          }).join('')}
+        </div>
+      ` : `
+        <div style="font-size:12px;color:var(--app-dark-card-muted)">Chưa có mốc giờ nhanh. Nhấn <strong>Mốc giờ</strong> để thêm mốc mới.</div>
+      `}
 
       <div style="display:grid;grid-template-columns:1fr auto;gap:8px">
         <button id="btn-timer-toggle" type="button" class="app-btn-accent" style="${timerState.running ? 'background:#f59e0b;color:#111315' : ''}">
@@ -4731,6 +5223,11 @@ function renderPrepTab() {
         <span id="timer-progress-fill" class="timer-progress-fill" style="width:${getTimerPct()}%"></span>
       </div>
     </section>
+
+    <div class="prep-header-row stagger-in" style="--i:1">
+      <h2 class="section-title">Các bước sơ chế (${vm.total})</h2>
+      <button id="btn-add-prep-step" type="button" class="btn-catalog-add">${icon('plus')}<span>Thêm bước</span></button>
+    </div>
 
     <div style="display:flex;flex-direction:column;gap:10px">${stepsHtml}</div>
   `;
@@ -5288,6 +5785,12 @@ function bindDynamicEvents() {
       btn.addEventListener('click', () => moveMeal(btn.dataset.mealDay, btn.dataset.mealDown, 1));
     });
   } else if (state.activeTab === 'prep') {
+    document.getElementById('btn-manage-timers')?.addEventListener('click', openTimersManagerSheet);
+    document.getElementById('btn-add-prep-step')?.addEventListener('click', async () => {
+      if (!(await ensureCanEditWorkspace(null, 'thêm bước sơ chế'))) return;
+      openPrepStepEditorSheet(null);
+    });
+
     document.querySelectorAll('[data-prep-id]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const ok = await guardWrite('đánh dấu bước sơ chế', () => MealFacade.togglePrepStep(btn.dataset.prepId));
@@ -5296,11 +5799,39 @@ function bindDynamicEvents() {
       });
     });
 
+    document.querySelectorAll('[data-prep-up]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        movePrepStep(btn.dataset.prepUp, -1);
+      });
+    });
+    document.querySelectorAll('[data-prep-down]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        movePrepStep(btn.dataset.prepDown, 1);
+      });
+    });
+    document.querySelectorAll('[data-prep-edit]').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (!(await ensureCanEditWorkspace(null, 'chỉnh sửa bước sơ chế'))) return;
+        const step = (MealFacade.getActivePreset().prepSteps || []).find((s) => s.id === btn.dataset.prepEdit);
+        if (step) openPrepStepEditorSheet(step);
+      });
+    });
+
     document.querySelectorAll('[data-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
         clearInterval(timerState.intervalId);
         const secs = Number(btn.dataset.preset);
-        timerState = { seconds: secs, total: secs, label: btn.dataset.presetLabel, running: false, intervalId: null };
+        timerState = {
+          presetId: btn.dataset.presetId || null,
+          seconds: secs,
+          total: secs,
+          label: btn.dataset.presetLabel,
+          running: false,
+          intervalId: null
+        };
         haptic(8);
         render();
       });
@@ -5418,8 +5949,10 @@ const tripsDialog = document.getElementById('trips-dialog');
 const menuPlanEditorDialog = document.getElementById('menu-plan-editor-dialog');
 const mealEditorDialog = document.getElementById('meal-editor-dialog');
 const adhocEditorDialog = document.getElementById('adhoc-editor-dialog');
+const prepStepEditorDialog = document.getElementById('prep-step-editor-dialog');
+const timersDialog = document.getElementById('timers-dialog');
 
-[mealDialog, itemDialog, editQtyDialog, catalogDialog, resetDialog, filterDialog, toolsDialog, articleDialog, menuPickerDialog, macroTargetDialog, authDialog, foodEditorDialog, storesDialog, storeEditorDialog, tripsDialog, menuPlanEditorDialog, mealEditorDialog, adhocEditorDialog].forEach(wireBottomSheet);
+[mealDialog, itemDialog, editQtyDialog, catalogDialog, resetDialog, filterDialog, toolsDialog, articleDialog, menuPickerDialog, macroTargetDialog, authDialog, foodEditorDialog, storesDialog, storeEditorDialog, tripsDialog, menuPlanEditorDialog, mealEditorDialog, adhocEditorDialog, prepStepEditorDialog, timersDialog].forEach(wireBottomSheet);
 
 document.getElementById('btn-meal-dialog-close')?.addEventListener('click', () => closeTopLayer(mealDialog));
 document.getElementById('btn-item-dialog-close')?.addEventListener('click', () => closeTopLayer(itemDialog));
@@ -5443,6 +5976,9 @@ document.getElementById('btn-meal-editor-close')?.addEventListener('click', () =
 document.getElementById('btn-meal-editor-save')?.addEventListener('click', saveMealEditorSheet);
 document.getElementById('btn-adhoc-editor-close')?.addEventListener('click', () => closeTopLayer(adhocEditorDialog));
 document.getElementById('btn-adhoc-editor-save')?.addEventListener('click', saveAdhocEditorSheet);
+document.getElementById('btn-prep-step-editor-close')?.addEventListener('click', () => closeTopLayer(prepStepEditorDialog));
+document.getElementById('btn-prep-step-editor-save')?.addEventListener('click', savePrepStepEditorSheet);
+document.getElementById('btn-timers-close')?.addEventListener('click', () => closeTopLayer(timersDialog));
 
 document.getElementById('btn-macro-target-scale')?.addEventListener('click', async () => {
   const kVal = document.getElementById('macro-kcal-input')?.value;

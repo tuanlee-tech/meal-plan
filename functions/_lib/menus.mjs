@@ -382,14 +382,37 @@ export async function deleteWorkspaceMenuPlan(db, workspaceId, planId) {
     };
   }
 
+  const oldDefaultId = ids[0];
   const remaining = ids.filter((id) => id !== planId);
+  const newDefaultId = remaining[0];
   const updatedAt = new Date().toISOString();
   const state = await readWorkspaceStateObject(db, workspaceId);
   if (state.activeMenuId === planId) {
-    state.activeMenuId = remaining[0];
+    state.activeMenuId = newDefaultId;
   }
   if (state.lastScaleUndo && state.lastScaleUndo.menuPlanId === planId) {
     state.lastScaleUndo = null;
+  }
+  if (state.checkedPrep && typeof state.checkedPrep === 'object' && !Array.isArray(state.checkedPrep)) {
+    const nextCheckedPrep = {};
+    if (planId !== oldDefaultId) {
+      const deletedPrefix = `${planId}__`;
+      for (const [k, v] of Object.entries(state.checkedPrep)) {
+        if (!k.startsWith(deletedPrefix) && v) nextCheckedPrep[k] = true;
+      }
+    } else {
+      const remainingPrefixes = remaining.map((id) => `${id}__`);
+      const newDefaultPrefix = `${newDefaultId}__`;
+      for (const [k, v] of Object.entries(state.checkedPrep)) {
+        if (!v) continue;
+        if (k.startsWith(newDefaultPrefix)) {
+          nextCheckedPrep[k.slice(newDefaultPrefix.length)] = true;
+        } else if (remainingPrefixes.some((pfx) => k.startsWith(pfx))) {
+          nextCheckedPrep[k] = true;
+        }
+      }
+    }
+    state.checkedPrep = nextCheckedPrep;
   }
 
   const statements = [

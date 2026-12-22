@@ -4380,3 +4380,93 @@ dialog.bottom-sheet[open]:where(:not([data-closing]))::backdrop {
   background: var(--app-accent-soft);
   color: var(--app-accent-ink);
 }
+
+/* Prep Steps & Kitchen Timer Presets CRUD controls */
+.prep-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.prep-step-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.prep-step-card-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+.prep-step-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--app-line);
+}
+
+.prep-action-btn {
+  min-block-size: 32px;
+  min-inline-size: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--app-line);
+  background: var(--app-surface-2);
+  color: var(--app-text);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.prep-action-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.timer-manage-btn {
+  min-block-size: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.timer-manage-btn .svg-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.timer-preset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--app-line);
+  background: var(--app-surface);
+}

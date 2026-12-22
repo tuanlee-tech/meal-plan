@@ -28,7 +28,7 @@
   <meta name="twitter:image" content="https://meal-plan-3up.pages.dev/assets/og-share.jpg" />
   <meta name="twitter:image:alt" content="Dinh dưỡng 7 Ngày — 4 bộ thực đơn thuần Việt, đi chợ gọn nhẹ và hướng dẫn sơ chế nhanh" />
   <meta name="theme-color" id="meta-theme-color" content="#f7f6f2" />
-  <meta name="app-build" content="7c526515c5" />
+  <meta name="app-build" content="6b5fb04e31" />
   <meta name="color-scheme" content="light dark" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -68,7 +68,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="./styles.css?v=7c526515c5" />
+  <link rel="stylesheet" href="./styles.css?v=6b5fb04e31" />
 </head>
 <body>
   <!-- Crisp 1.8px Stroke Inline SVG Symbol Sprite -->
@@ -459,8 +459,27 @@
     </div>
   </dialog>
 
-  <script defer src="./data.js?v=7c526515c5"></script>
-  <script defer src="./domain.js?v=7c526515c5"></script>
-  <script defer src="./app.js?v=7c526515c5"></script>
+  <!-- Native <dialog> Bottom Sheet 19: Prep Step Editor (Create / Edit / Delete) -->
+  <dialog id="prep-step-editor-dialog" class="bottom-sheet bottom-sheet--tall" closedby="any" aria-labelledby="prep-step-editor-title">
+    <div class="sheet-grabber" aria-hidden="true"><span class="sheet-grabber-bar"></span></div>
+    <div id="prep-step-editor-body" class="sheet-scroll"></div>
+    <div class="sheet-footer sheet-footer--stack">
+      <button id="btn-prep-step-editor-save" type="button" class="app-btn-accent">Lưu bước sơ chế</button>
+      <button id="btn-prep-step-editor-close" type="button" class="app-btn-secondary">Đóng</button>
+    </div>
+  </dialog>
+
+  <!-- Native <dialog> Bottom Sheet 20: Kitchen Timer Presets Manager -->
+  <dialog id="timers-dialog" class="bottom-sheet bottom-sheet--tall" closedby="any" aria-labelledby="timers-dialog-title">
+    <div class="sheet-grabber" aria-hidden="true"><span class="sheet-grabber-bar"></span></div>
+    <div id="timers-dialog-body" class="sheet-scroll"></div>
+    <div class="sheet-footer">
+      <button id="btn-timers-close" type="button" class="app-btn-primary" autofocus>Đóng</button>
+    </div>
+  </dialog>
+
+  <script defer src="./data.js?v=6b5fb04e31"></script>
+  <script defer src="./domain.js?v=6b5fb04e31"></script>
+  <script defer src="./app.js?v=6b5fb04e31"></script>
 </body>
 </html>
