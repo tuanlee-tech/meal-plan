@@ -180,6 +180,26 @@ test('resetWeek clears check-offs on Ad-hoc Shopping Items without deleting them
   const adhocId = created.adhocItem.id;
   assert.equal(facade.getState().checkedShop[`adhoc_${adhocId}`], true);
 
+  // Editing an already-checked item without passing isChecked preserves checked state
+  const validatedEdit = facade.validateAdhocItemInput(
+    {
+      name: 'Túi zip lớn',
+      cat: 'Khác',
+      qtyLabel: '2 hộp',
+      estimatedPrice: 32000,
+      store: 'kfm',
+      scopeType: 'trip',
+      tripId: 'trip1'
+    },
+    { existing: facade.getAdhocItemById(adhocId), partial: false }
+  );
+  assert.equal(validatedEdit.ok, true);
+  assert.equal(validatedEdit.value.isChecked, true);
+  const edited = facade.updateAdhocItem(adhocId, validatedEdit.value, { partial: false });
+  assert.equal(edited.ok, true);
+  assert.equal(edited.adhocItem.isChecked, true);
+  assert.equal(facade.getState().checkedShop[`adhoc_${adhocId}`], true);
+
   facade.resetWeek();
 
   // Ad-hoc item still exists, but check-off is cleared

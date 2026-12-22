@@ -3653,12 +3653,13 @@ const adhocEditorState = {
 
 function readAdhocEditorFormValues() {
   const scopeType = adhocEditorState.scopeType === 'day' ? 'day' : 'trip';
+  const estRaw = (document.getElementById('adhoc-estimated-price-input')?.value || '').trim();
   const actualRaw = (document.getElementById('adhoc-actual-price-input')?.value || '').trim();
   return {
     name: (document.getElementById('adhoc-name-input')?.value || '').trim(),
     cat: (document.getElementById('adhoc-cat-input')?.value || '').trim(),
     qtyLabel: (document.getElementById('adhoc-qty-input')?.value || '').trim(),
-    estimatedPrice: document.getElementById('adhoc-estimated-price-input')?.value ?? '0',
+    estimatedPrice: estRaw === '' ? '0' : estRaw,
     actualPrice: actualRaw === '' ? null : actualRaw,
     store: (document.getElementById('adhoc-store-input')?.value || '').trim(),
     scopeType,
@@ -3852,15 +3853,16 @@ function openAdhocEditorSheet(existingItem = null) {
 async function saveAdhocEditorSheet() {
   const dlg = document.getElementById('adhoc-editor-dialog');
   if (!(await ensureCanEditWorkspace(dlg, 'lưu món mua thêm'))) return;
+  const isCreate = !adhocEditorState.editingId;
+  const existing = isCreate ? null : MealFacade.getAdhocItemById(adhocEditorState.editingId);
   const vals = readAdhocEditorFormValues();
-  const checked = MealFacade.validateAdhocItemInput(vals, { partial: false });
+  const checked = MealFacade.validateAdhocItemInput(vals, { existing, partial: false });
   if (!checked.ok) {
     adhocEditorState.error = checked.error;
     renderAdhocEditorSheet(vals);
     return;
   }
 
-  const isCreate = !adhocEditorState.editingId;
   adhocEditorState.busy = true;
   adhocEditorState.error = '';
   renderAdhocEditorSheet(vals);
@@ -4034,6 +4036,7 @@ function renderShopTab() {
                 const checked = !!state.checkedShop[item.checkKey];
                 const st = MealFacade.getStoreMeta(item.store);
                 const eager = globalIdx++ < 6;
+                const rowBadges = `${item.isAdhoc ? '<span class="badge badge--sky shop-store-badge">Ngoài TĐ</span>' : ''}${item.hasOverride ? '<span class="badge badge--emerald shop-store-badge">Đã sửa</span>' : ''}${item.hasActualPrice ? '<span class="badge badge--emerald shop-store-badge">Thực tế</span>' : ''}`;
                 return `
                   <li class="shop-row ${checked ? 'is-checked' : ''}" data-check-key="${item.checkKey}" data-item-id="${item.id}" data-item-name="${escapeHtml(item.name)}">
                     <div class="shop-track">
@@ -4051,9 +4054,7 @@ function renderShopTab() {
                             ${item.shortNote ? `
                               <span class="shop-sub">
                                 <span>${escapeHtml(item.activeQty)}</span>
-                                ${item.isAdhoc ? '<span class="badge badge--sky shop-store-badge">Ngoài TĐ</span>' : ''}
-                                ${item.hasOverride ? '<span class="badge badge--emerald shop-store-badge">Đã sửa</span>' : ''}
-                                ${item.hasActualPrice ? '<span class="badge badge--emerald shop-store-badge">Thực tế</span>' : ''}
+                                ${rowBadges}
                               </span>
                               <span class="shop-bottom-row">
                                 <span class="shop-sub-note">${escapeHtml(item.shortNote)}</span>
@@ -4063,9 +4064,7 @@ function renderShopTab() {
                               <span class="shop-bottom-row">
                                 <span class="shop-sub">
                                   <span>${escapeHtml(item.activeQty)}</span>
-                                  ${item.isAdhoc ? '<span class="badge badge--sky shop-store-badge">Ngoài TĐ</span>' : ''}
-                                  ${item.hasOverride ? '<span class="badge badge--emerald shop-store-badge">Đã sửa</span>' : ''}
-                                  ${item.hasActualPrice ? '<span class="badge badge--emerald shop-store-badge">Thực tế</span>' : ''}
+                                  ${rowBadges}
                                 </span>
                                 <span class="shop-price tabular-nums">${fmtVnd(item.activePrice)}</span>
                               </span>
