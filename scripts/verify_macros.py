@@ -25,7 +25,7 @@ def extract_data_via_node():
 const fs = require('fs');
 const srcPath = process.argv[1];
 const code = fs.readFileSync(srcPath, 'utf8') +
-  '\nmodule.exports = { TARGETS, FOOD_DATABASE, MEAL_IMAGES, ITEM_IMAGES, PANTRY_ITEMS, MENU_PRESETS, NUTRITION_ARTICLES };';
+  '\nmodule.exports = { SYSTEM_TEMPLATE, NUTRITION_GUIDE, TARGETS, FOOD_DATABASE, MEAL_IMAGES, ITEM_IMAGES, PANTRY_ITEMS, MENU_PRESETS, NUTRITION_ARTICLES };';
 const mod = { exports: {} };
 new Function('module', 'exports', code)(mod, mod.exports);
 console.log(JSON.stringify(mod.exports));
@@ -210,9 +210,22 @@ def main():
         if not art.get("img") or not os.path.isfile(os.path.normpath(os.path.join(SRC_DIR, art["img"]))):
             errors.append(f"Thiếu ảnh bài viết '{art.get('id')}': {art.get('img')}")
 
+    template = data.get("SYSTEM_TEMPLATE")
+    if not template or not isinstance(template.get("version"), str) or not template["version"]:
+        errors.append("SYSTEM_TEMPLATE thiếu hoặc chưa có trường version hợp lệ")
+    else:
+        for req_key in ("stores", "shoppingTrips", "kitchenTimerPresets", "foodItems", "menuPlans"):
+            if not template.get(req_key):
+                errors.append(f"SYSTEM_TEMPLATE thiếu dữ liệu '{req_key}'")
+
+    valid_roles = {"protein", "carb", "fat", "dairy", "fixed"}
+    for f in food_db:
+        if f.get("macroRole") not in valid_roles:
+            errors.append(f"Food Item '{f['id']}' thiếu hoặc sai macroRole: {f.get('macroRole')}")
+
     # Copy hygiene
     leaked_terms = ["hồ sơ gốc", "gốc repo", "theo bill", "đơn giá bill", "đối diện nhà", "khỏi đi aeon"]
-    for fp in [HTML_PATH, os.path.join(SRC_DIR, "app.js"), DATA_JS_PATH]:
+    for fp in [HTML_PATH, os.path.join(SRC_DIR, "domain.js"), os.path.join(SRC_DIR, "app.js"), DATA_JS_PATH]:
         content_l = open(fp, encoding="utf-8").read().lower()
         for term in leaked_terms:
             if term in content_l:
@@ -221,7 +234,7 @@ def main():
     # JS syntax check
     node = shutil.which("node")
     if node:
-        for js_fp in [DATA_JS_PATH, os.path.join(SRC_DIR, "app.js"), os.path.join(SRC_DIR, "sw.js")]:
+        for js_fp in [DATA_JS_PATH, os.path.join(SRC_DIR, "domain.js"), os.path.join(SRC_DIR, "app.js"), os.path.join(SRC_DIR, "sw.js")]:
             chk = subprocess.run([node, "--check", js_fp], capture_output=True, text=True)
             if chk.returncode != 0:
                 errors.append(f"Lỗi cú pháp JS tại {os.path.relpath(js_fp, ROOT)}: {chk.stderr.strip()}")
@@ -238,6 +251,7 @@ def main():
         os.path.join(SRC_DIR, "manifest.webmanifest"),
         os.path.join(SRC_DIR, "sw.js"),
         os.path.join(SRC_DIR, "styles.css"),
+        os.path.join(SRC_DIR, "domain.js"),
         os.path.join(SRC_DIR, "app.js"),
         os.path.join(ROOT, "assets", "icons", "apple-touch-icon-180.png"),
         os.path.join(ROOT, "assets", "icons", "icon-192.png"),

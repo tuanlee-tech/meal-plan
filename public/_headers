@@ -12,6 +12,8 @@
   Cache-Control: no-cache, must-revalidate
 /app.js
   Cache-Control: no-cache, must-revalidate
+/domain.js
+  Cache-Control: no-cache, must-revalidate
 /data.js
   Cache-Control: no-cache, must-revalidate
 /assets/og-share.jpg

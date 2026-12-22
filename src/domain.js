@@ -1,0 +1,1091 @@
+/* Pure, DOM-free Domain Layer, WorkspaceRepository Boundary & MealFacade
+ * Works in browser classic <script defer>, single-file bundle, and Node.js.
+ */
+
+function fmtNum(n) {
+  return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, '');
+}
+
+function fmtScaled(n, scale = 1) {
+  return fmtNum(+(n * scale).toFixed(1));
+}
+
+function fmtVnd(amount) {
+  return Math.round(amount).toLocaleString('vi-VN') + 'đ';
+}
+
+function fmtQty(amount, unit) {
+  const noSpace = unit === 'g' || unit === 'ml';
+  return `${fmtNum(amount)}${noSpace ? '' : ' '}${unit}`;
+}
+
+function formatPackQty(packs, packLabel) {
+  if (packs <= 0) return '0';
+  if (packs === 1) return packLabel;
+  return `${packs} x ${packLabel.replace(/^1\s+/, '')}`;
+}
+
+function fmtMarketQty(qty, item) {
+  const shell = item?.hasShellRatio ? ' (cả vỏ)' : '';
+  return `${fmtQty(qty, item?.packUnit || 'g')}${shell}`;
+}
+
+function createLocalStorageWorkspaceRepository(options = {}) {
+  const storageKey = options.storageKey || 'meal_plan_vn_v7';
+  const legacyStorageKey = options.legacyStorageKey || 'meal_plan_vn_v6';
+  const storage = options.storage !== undefined
+    ? options.storage
+    : (typeof globalThis !== 'undefined' && globalThis.localStorage ? globalThis.localStorage : null);
+
+  return {
+    load() {
+      if (!storage) return null;
+      try {
+        const saved = storage.getItem(storageKey);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          return parsed && typeof parsed === 'object' ? parsed : null;
+        }
+        const prev = storage.getItem(legacyStorageKey);
+        if (prev) {
+          const parsed = JSON.parse(prev);
+          if (parsed && typeof parsed === 'object') {
+            return {
+              darkMode: typeof parsed.darkMode === 'boolean' ? parsed.darkMode : null,
+              activeTab: ['shop', 'menu', 'prep', 'guide'].includes(parsed.activeTab) ? parsed.activeTab : 'shop',
+              activeDay: parsed.activeDay
+            };
+          }
+        }
+      } catch (e) {}
+      return null;
+    },
+    save(workspaceState) {
+      if (!storage) return;
+      try {
+        storage.setItem(storageKey, JSON.stringify(workspaceState));
+      } catch (e) {}
+    }
+  };
+}
+
+function createInMemoryWorkspaceRepository(initialState = null) {
+  let snapshot = initialState ? JSON.parse(JSON.stringify(initialState)) : null;
+  return {
+    load() {
+      return snapshot ? JSON.parse(JSON.stringify(snapshot)) : null;
+    },
+    save(workspaceState) {
+      snapshot = JSON.parse(JSON.stringify(workspaceState));
+    }
+  };
+}
+
+const createMealFacade = (() => {
+  const VALID_TABS = new Set(['shop', 'menu', 'prep', 'guide']);
+  const DEFAULT_ALL_STORE = Object.freeze({
+    id: 'all',
+    label: 'Tất cả nơi mua',
+    short: 'Tất cả',
+    tone: 'neutral',
+    isLooseWeight: false
+  });
+  const DEFAULT_PANTRY_STORE = Object.freeze({
+    id: 'pantry',
+    label: 'Tủ đồ khô',
+    short: 'Đồ khô',
+    tone: 'purple',
+    isLooseWeight: false
+  });
+
+  function resolveNodeFallback() {
+    if (typeof require === 'function' && typeof module !== 'undefined' && module.exports) {
+      try { return require('./data.js'); } catch (e) {}
+    }
+    return null;
+  }
+
+  function resolveTodayDayId(dayIds) {
+    const map = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+    const candidate = map[new Date().getDay()] || 'T2';
+    return dayIds.includes(candidate) ? candidate : (dayIds[0] || 'T2');
+  }
+
+  return function initMealFacade(config = {}) {
+    const nodeData = (
+      typeof MacroEngine === 'undefined' ||
+      typeof buildMenuShoppingItems === 'undefined'
+    ) ? resolveNodeFallback() : null;
+
+    const template = config.template || (typeof SYSTEM_TEMPLATE !== 'undefined' ? SYSTEM_TEMPLATE : nodeData?.SYSTEM_TEMPLATE);
+    if (!template) {
+      throw new Error('createMealFacade requires a System Template.');
+    }
+
+    const repository = config.repository || createInMemoryWorkspaceRepository();
+    const nutritionGuide = config.nutritionGuide || (typeof NUTRITION_GUIDE !== 'undefined' ? NUTRITION_GUIDE : nodeData?.NUTRITION_GUIDE) || { articles: [] };
+    const macroEngine = config.macroEngine || (typeof MacroEngine !== 'undefined' ? MacroEngine : nodeData?.MacroEngine);
+    const buildShoppingItemsFn = config.buildShoppingItems || (typeof buildMenuShoppingItems !== 'undefined' ? buildMenuShoppingItems : nodeData?.buildMenuShoppingItems);
+    const isSystemDarkFn = typeof config.isSystemDark === 'function' ? config.isSystemDark : () => false;
+
+    const defaultTargets = template.defaultTargets || { kcal: 1750, p: 145, c: 165, f: 60 };
+    const macroTargetPresets = template.macroTargetPresets || (macroEngine?.PRESETS || []);
+    const days = Array.isArray(template.days) ? template.days : [];
+    const dayIds = days.map((d) => d.id);
+    const dayLabelMap = Object.fromEntries(days.map((d) => [d.id, d.label]));
+    const dayPeriods = days.map((d) => ({ id: d.id, label: d.short || d.id, fullLabel: `Ngày ${d.short || d.id}`, days: [d.id] }));
+    const foodCategories = Array.isArray(template.foodCategories) ? template.foodCategories : [];
+    const shoppingCategories = foodCategories.filter((c) => c !== 'Đồ khô & Gia vị');
+
+    const stores = [...(template.stores || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    const storeMetaMap = {
+      all: DEFAULT_ALL_STORE,
+      ...Object.fromEntries(stores.map((s) => [s.id, s])),
+      pantry: DEFAULT_PANTRY_STORE
+    };
+    const shoppingTrips = [...(template.shoppingTrips || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    const kitchenTimerPresets = [...(template.kitchenTimerPresets || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    const mealImages = template.media?.mealImages || {};
+    const foodItems = Array.isArray(template.foodItems) ? template.foodItems : [];
+    const foodMap = Object.fromEntries(foodItems.map((f) => [f.id, f]));
+    const menuPlans = Array.isArray(template.menuPlans) ? template.menuPlans : [];
+    const defaultMenuId = menuPlans[0]?.id || 'default';
+    const defaultTripId = shoppingTrips[0]?.id || 'week';
+    const articles = Array.isArray(nutritionGuide.articles) ? nutritionGuide.articles : [];
+
+    const todayId = config.todayDayId && dayIds.includes(config.todayDayId)
+      ? config.todayDayId
+      : resolveTodayDayId(dayIds);
+
+    const getStoreMeta = (storeId) => storeMetaMap[storeId] || DEFAULT_PANTRY_STORE;
+    const isLooseWeightStore = (storeId) => !!getStoreMeta(storeId).isLooseWeight;
+    const getDayLabel = (dayId) => dayLabelMap[dayId] || dayId;
+    const resolveMealImage = (imgKey) => mealImages[imgKey] || mealImages.chicken || Object.values(mealImages)[0] || '';
+
+    /* --- Nutrition Subsystem --- */
+    const Nutrition = {
+      getTodayDayId: () => todayId,
+      getMealTotals(meal) {
+        return meal.items.reduce((acc, it) => ({
+          kcal: +(acc.kcal + it.kcal).toFixed(1),
+          p: +(acc.p + it.p).toFixed(1),
+          c: +(acc.c + it.c).toFixed(1),
+          f: +(acc.f + it.f).toFixed(1)
+        }), { kcal: 0, p: 0, c: 0, f: 0 });
+      },
+      getDayTotals(day) {
+        return day.meals.reduce((acc, m) => {
+          const t = Nutrition.getMealTotals(m);
+          return {
+            kcal: +(acc.kcal + t.kcal).toFixed(1),
+            p: +(acc.p + t.p).toFixed(1),
+            c: +(acc.c + t.c).toFixed(1),
+            f: +(acc.f + t.f).toFixed(1)
+          };
+        }, { kcal: 0, p: 0, c: 0, f: 0 });
+      },
+      getWeeklyAverage(plan) {
+        const targetPlan = plan || menuPlans[0]?.mealPlan || [];
+        const denom = Math.max(1, targetPlan.length);
+        return targetPlan.reduce((acc, d) => {
+          const t = Nutrition.getDayTotals(d);
+          return {
+            kcal: acc.kcal + t.kcal / denom,
+            p: acc.p + t.p / denom,
+            c: acc.c + t.c / denom,
+            f: acc.f + t.f / denom
+          };
+        }, { kcal: 0, p: 0, c: 0, f: 0 });
+      }
+    };
+
+    /* --- State & Repository Subsystem --- */
+    let state = {
+      activeTab: 'shop',
+      activeMenuId: defaultMenuId,
+      shopMode: defaultTripId,
+      shopDay: todayId,
+      showInStock: false,
+      storeFilter: 'all',
+      shopFilter: 'Tất cả',
+      hideChecked: false,
+      searchQuery: '',
+      checkedShop: {},
+      purchasedOverrides: {},
+      catalogOverrides: {},
+      catalogFilter: 'Tất cả',
+      catalogSearch: '',
+      editingCatalogId: null,
+      activeDay: todayId,
+      showWeekTable: false,
+      checkedPrep: {},
+      activeProfile: 'male_recomp',
+      guideSubTab: 'profiles',
+      checkedLifestyle: {},
+      dismissedOnboarding: false,
+      pantryExpanded: false,
+      customTargets: null,
+      darkMode: null
+    };
+
+    const isValidShopMode = (mode) => (
+      mode === 'week' ||
+      mode === 'day' ||
+      shoppingTrips.some((t) => t.id === mode)
+    );
+
+    const Store = {
+      init() {
+        const parsed = repository.load();
+        if (parsed && typeof parsed === 'object') {
+          const rawCustom = parsed.customTargets;
+          const validCustom = rawCustom && typeof rawCustom === 'object' && macroEngine
+            ? macroEngine.validateMacroInput(rawCustom.kcal, rawCustom.p)
+            : null;
+          state = {
+            ...state,
+            ...parsed,
+            activeTab: VALID_TABS.has(parsed.activeTab) ? parsed.activeTab : state.activeTab,
+            activeMenuId: menuPlans.some((m) => m.id === parsed.activeMenuId) ? parsed.activeMenuId : defaultMenuId,
+            shopMode: isValidShopMode(parsed.shopMode) ? parsed.shopMode : defaultTripId,
+            activeDay: dayIds.includes(parsed.activeDay) ? parsed.activeDay : todayId,
+            shopDay: dayIds.includes(parsed.shopDay) ? parsed.shopDay : todayId,
+            checkedShop: parsed.checkedShop && typeof parsed.checkedShop === 'object' ? parsed.checkedShop : {},
+            purchasedOverrides: parsed.purchasedOverrides && typeof parsed.purchasedOverrides === 'object' ? parsed.purchasedOverrides : {},
+            catalogOverrides: parsed.catalogOverrides && typeof parsed.catalogOverrides === 'object' ? parsed.catalogOverrides : {},
+            checkedPrep: parsed.checkedPrep && typeof parsed.checkedPrep === 'object' ? parsed.checkedPrep : {},
+            customTargets: validCustom && validCustom.ok ? { kcal: validCustom.kcal, p: validCustom.p } : null,
+            editingCatalogId: null
+          };
+        }
+        if (config.initialTab && VALID_TABS.has(config.initialTab)) {
+          state.activeTab = config.initialTab;
+        }
+      },
+      get: () => state,
+      save() {
+        repository.save({ ...state, editingCatalogId: null });
+      },
+      patch(partial) {
+        Object.assign(state, partial);
+        Store.save();
+      }
+    };
+    Store.init();
+
+    /* --- Theme State Helper (no DOM writes) --- */
+    const Theme = {
+      isDark() {
+        if (typeof state.darkMode === 'boolean') return state.darkMode;
+        return !!isSystemDarkFn();
+      },
+      toggle() {
+        Store.patch({ darkMode: !Theme.isDark() });
+        return state.darkMode;
+      }
+    };
+
+    /* --- Catalog Subsystem --- */
+    const Catalog = {
+      getEffectiveFood(food) {
+        const ov = state.catalogOverrides?.[food.id];
+        if (!ov) return { ...food, isOverridden: false };
+        return {
+          ...food,
+          packPrice: ov.packPrice != null ? ov.packPrice : food.packPrice,
+          packSize: ov.packSize != null && ov.packSize > 0 ? ov.packSize : food.packSize,
+          packLabel: ov.packLabel ? ov.packLabel : food.packLabel,
+          store: ov.store ? ov.store : food.store,
+          isOverridden: true
+        };
+      },
+      getEffectiveShopItem(item) {
+        const ov = item.foodId ? state.catalogOverrides?.[item.foodId] : null;
+        const packSize = ov && ov.packSize > 0 ? ov.packSize : item.packSize;
+        const packPrice = ov && ov.packPrice != null ? ov.packPrice : item.packPrice;
+        const packLabel = ov && ov.packLabel ? ov.packLabel : item.packLabel;
+        const store = ov && ov.store && ov.store !== 'pantry' ? ov.store : item.store;
+        const totalNeed = Object.values(item.dayUsage || {}).reduce((s, v) => s + (v || 0), 0);
+        const isLoose = isLooseWeightStore(store);
+        const weekQtyLabel = isLoose
+          ? fmtMarketQty(totalNeed, item)
+          : formatPackQty(totalNeed > 0 ? Math.ceil(totalNeed / packSize) : 1, packLabel);
+        const weekPrice = isLoose
+          ? Math.round((totalNeed / packSize) * packPrice)
+          : (totalNeed > 0 ? Math.ceil(totalNeed / packSize) : 1) * packPrice;
+        return {
+          ...item,
+          store,
+          packSize,
+          packPrice,
+          packLabel,
+          week: {
+            qty: weekQtyLabel,
+            price: weekPrice
+          },
+          isCatalogOverridden: !!ov
+        };
+      },
+      getPantryStaples() {
+        return foodItems
+          .filter((f) => f.isPantry)
+          .map(Catalog.getEffectiveFood);
+      },
+      getOverrideCount() {
+        return Object.keys(state.catalogOverrides || {}).length;
+      },
+      saveOverride(foodId, payload) {
+        const next = { ...(state.catalogOverrides || {}), [foodId]: payload };
+        Store.patch({ catalogOverrides: next, editingCatalogId: null });
+      },
+      resetOverride(foodId) {
+        const next = { ...(state.catalogOverrides || {}) };
+        delete next[foodId];
+        Store.patch({ catalogOverrides: next, editingCatalogId: null });
+      },
+      resetAll() {
+        Store.patch({ catalogOverrides: {}, editingCatalogId: null });
+      }
+    };
+
+    /* --- Menu Subsystem --- */
+    const effectivePresetCache = new Map();
+
+    const Menu = {
+      getPresets: () => menuPlans,
+      getActiveTargets() {
+        if (!state.customTargets) {
+          const pPct = Math.round(((defaultTargets.p * 4) / defaultTargets.kcal) * 100);
+          const fPct = Math.round(((defaultTargets.f * 9) / defaultTargets.kcal) * 100);
+          return {
+            ...defaultTargets,
+            pPct,
+            fPct,
+            cPct: Math.max(0, 100 - pPct - fPct),
+            isCustom: false
+          };
+        }
+        const computed = macroEngine.computeAutoMacroTargets(state.customTargets.kcal, state.customTargets.p);
+        if (!computed.valid) {
+          const pPct = Math.round(((defaultTargets.p * 4) / defaultTargets.kcal) * 100);
+          const fPct = Math.round(((defaultTargets.f * 9) / defaultTargets.kcal) * 100);
+          return { ...defaultTargets, pPct, fPct, cPct: Math.max(0, 100 - pPct - fPct), isCustom: false };
+        }
+        return { ...computed, isCustom: true };
+      },
+      getEffectivePreset(presetId) {
+        const rawPreset = menuPlans.find((m) => m.id === presetId) || menuPlans[0];
+        const ct = state.customTargets;
+        const cacheKey = `${rawPreset.id}|${ct ? `${ct.kcal}_${ct.p}` : 'default'}`;
+        if (effectivePresetCache.has(cacheKey)) {
+          return effectivePresetCache.get(cacheKey);
+        }
+
+        let result;
+        if (!ct) {
+          result = {
+            ...rawPreset,
+            actualAvg: Nutrition.getWeeklyAverage(rawPreset.mealPlan),
+            isConstrained: false,
+            isCustomScaled: false
+          };
+        } else {
+          const targets = Menu.getActiveTargets();
+          const scaled = macroEngine.scaleMealPlan(rawPreset.mealPlan, targets, foodMap);
+          const shoppingItems = buildShoppingItemsFn(scaled.mealPlan, {
+            foodMap,
+            dayIds,
+            stores,
+            categories: shoppingCategories
+          });
+          result = {
+            ...rawPreset,
+            mealPlan: scaled.mealPlan,
+            shoppingItems,
+            actualAvg: scaled.actualAvg,
+            isConstrained: scaled.isConstrained,
+            isCustomScaled: true
+          };
+        }
+        effectivePresetCache.set(cacheKey, result);
+        return result;
+      },
+      getActivePreset() {
+        return Menu.getEffectivePreset(state.activeMenuId);
+      },
+      previewCustomTargets(rawKcal, rawP, presetId = state.activeMenuId) {
+        const computed = macroEngine.computeAutoMacroTargets(rawKcal, rawP);
+        if (!computed.valid) {
+          return { ...computed, preset: null, previewAvg: null, isConstrained: false, weeklyTotal: 0, baseWeeklyTotal: 0 };
+        }
+        const rawPreset = menuPlans.find((m) => m.id === presetId) || menuPlans[0];
+        const isDefault = computed.kcal === defaultTargets.kcal && computed.p === defaultTargets.p;
+        const baseWeeklyTotal = rawPreset.shoppingItems
+          .map(Catalog.getEffectiveShopItem)
+          .reduce((s, it) => s + it.week.price, 0);
+
+        if (isDefault) {
+          return {
+            ...computed,
+            isDefault: true,
+            preset: rawPreset,
+            previewAvg: Nutrition.getWeeklyAverage(rawPreset.mealPlan),
+            isConstrained: false,
+            weeklyTotal: baseWeeklyTotal,
+            baseWeeklyTotal
+          };
+        }
+
+        const scaled = macroEngine.scaleMealPlan(rawPreset.mealPlan, computed, foodMap);
+        const shopItems = buildShoppingItemsFn(scaled.mealPlan, {
+          foodMap,
+          dayIds,
+          stores,
+          categories: shoppingCategories
+        }).map(Catalog.getEffectiveShopItem);
+        const weeklyTotal = shopItems.reduce((s, it) => s + it.week.price, 0);
+        return {
+          ...computed,
+          isDefault: false,
+          preset: rawPreset,
+          previewAvg: scaled.actualAvg,
+          isConstrained: scaled.isConstrained,
+          weeklyTotal,
+          baseWeeklyTotal
+        };
+      },
+      setCustomTargets(rawKcal, rawP) {
+        const v = macroEngine.validateMacroInput(rawKcal, rawP);
+        if (!v.ok) return v;
+        if (v.kcal === defaultTargets.kcal && v.p === defaultTargets.p) {
+          Store.patch({ customTargets: null });
+        } else {
+          Store.patch({ customTargets: { kcal: v.kcal, p: v.p } });
+        }
+        effectivePresetCache.clear();
+        return { ok: true, kcal: v.kcal, p: v.p };
+      },
+      resetCustomTargets() {
+        Store.patch({ customTargets: null });
+        effectivePresetCache.clear();
+      },
+      scopeKey(rawKey) {
+        return state.activeMenuId === defaultMenuId ? rawKey : `${state.activeMenuId}__${rawKey}`;
+      },
+      belongsToActiveMenu(key) {
+        if (state.activeMenuId === defaultMenuId) {
+          return !menuPlans.some((m) => m.id !== defaultMenuId && key.startsWith(`${m.id}__`));
+        }
+        return key.startsWith(`${state.activeMenuId}__`);
+      },
+      getPresetStats(preset) {
+        const effective = Menu.getEffectivePreset(preset.id);
+        const items = effective.shoppingItems.map(Catalog.getEffectiveShopItem);
+        const weeklyTotal = items.reduce((s, it) => s + it.week.price, 0);
+        const avg = effective.actualAvg || Nutrition.getWeeklyAverage(effective.mealPlan);
+        return { weeklyTotal, itemCount: items.length, avgKcal: Math.round(avg.kcal), avgP: Math.round(avg.p) };
+      },
+      setActiveMenu(menuId) {
+        if (!menuPlans.some((m) => m.id === menuId)) return;
+        if (state.activeMenuId === menuId) return;
+        Store.patch({
+          activeMenuId: menuId,
+          storeFilter: 'all',
+          shopFilter: 'Tất cả',
+          searchQuery: '',
+          hideChecked: false
+        });
+      }
+    };
+
+    /* --- Inventory Subsystem (Data-Driven FIFO Engine) --- */
+    const Inventory = {
+      computePeriods(periods, targetIdx, keyFn, modeKind) {
+        const toBuy = [];
+        const inStock = [];
+        const targetPeriod = periods[targetIdx];
+        const activeItems = Menu.getActivePreset().shoppingItems;
+
+        activeItems.forEach((rawItem) => {
+          const item = Catalog.getEffectiveShopItem(rawItem);
+          const u = item.dayUsage || {};
+          let stock = 0;
+          const sources = [];
+          const earlierUnbought = [];
+
+          for (let i = 0; i <= targetIdx; i++) {
+            const period = periods[i];
+            const need = period.days.reduce((s, d) => s + (u[d] || 0), 0);
+            const beforeStock = stock;
+            const fromStock = Math.min(stock, need);
+
+            const fromSources = [];
+            let remToTake = fromStock;
+            while (remToTake > 0 && sources.length > 0) {
+              const take = Math.min(sources[0].remain, remToTake);
+              fromSources.push(sources[0].label);
+              sources[0].remain -= take;
+              remToTake -= take;
+              if (sources[0].remain <= 0) sources.shift();
+            }
+
+            const shortfall = Math.max(0, need - fromStock);
+            const checkKey = keyFn(period, item);
+            const isBought = !!state.checkedShop[checkKey];
+            const override = state.purchasedOverrides?.[checkKey];
+            const hasOverride = override !== undefined;
+
+            const isLoose = isLooseWeightStore(item.store);
+            const plannedPacks = isLoose
+              ? (shortfall > 0 ? +(shortfall / item.packSize).toFixed(2) : 0)
+              : (shortfall > 0 ? Math.ceil(shortfall / item.packSize) : 0);
+            const plannedQty = isLoose ? shortfall : plannedPacks * item.packSize;
+            const plannedPrice = isLoose
+              ? Math.round((plannedQty / item.packSize) * item.packPrice)
+              : plannedPacks * item.packPrice;
+
+            const srcLabels = [...new Set(fromSources)];
+            const futurePeriods = periods.slice(i + 1)
+              .filter((fp) => fp.days.some((d) => (u[d] || 0) > 0))
+              .map((fp) => fp.label);
+
+            if (i < targetIdx) {
+              let addedAmt = 0;
+              if (isBought) {
+                addedAmt = hasOverride ? Math.max(0, override.qty) : plannedQty;
+              } else if (shortfall > 0) {
+                earlierUnbought.push(period.label);
+              }
+
+              const totalAvail = beforeStock + addedAmt;
+              const leftoverFromNew = Math.max(0, (fromStock + addedAmt) - need);
+              stock = Math.max(0, totalAvail - need);
+              if (leftoverFromNew > 0) {
+                sources.push({ label: period.label, remain: leftoverFromNew });
+              }
+              continue;
+            }
+
+            if (need === 0 && !hasOverride) continue;
+
+            if (shortfall > 0 || hasOverride) {
+              const actualQty = hasOverride ? Math.max(0, override.qty) : plannedQty;
+              const autoPrice = Math.round((actualQty / item.packSize) * item.packPrice);
+              const actualPrice = hasOverride
+                ? (override.price != null ? override.price : autoPrice)
+                : plannedPrice;
+
+              const packQtyLabel = isLoose
+                ? fmtMarketQty(plannedQty, item)
+                : formatPackQty(plannedPacks, item.packLabel);
+              const activeQtyLabel = hasOverride
+                ? fmtMarketQty(actualQty, item)
+                : packQtyLabel;
+
+              const afterStock = Math.max(0, (beforeStock - fromStock) + actualQty - shortfall);
+              const unmet = Math.max(0, shortfall - actualQty);
+
+              const lines = [];
+              const scopeWord = modeKind === 'trip' ? period.label : 'hôm nay';
+              if (fromStock > 0) {
+                lines.push(`Đã có ${fmtQty(fromStock, item.packUnit)} từ ${srcLabels.join(', ')}, mua thêm ${packQtyLabel}`);
+              }
+              if (need > 0) {
+                lines.push(`Cần dùng ${scopeWord}: ${fmtQty(need, item.packUnit)}`);
+              }
+              if (hasOverride) {
+                lines.push(`Thực tế đã nhập: ${fmtQty(actualQty, item.packUnit)} (${fmtVnd(actualPrice)}) · Quy định: ${packQtyLabel}`);
+                if (unmet > 0) {
+                  lines.push(`Thiếu ${fmtQty(unmet, item.packUnit)} so với định lượng ${scopeWord}`);
+                } else if (afterStock > 0) {
+                  lines.push(`Còn dư ${fmtQty(afterStock, item.packUnit)}${futurePeriods.length ? ` cho ${futurePeriods.join(', ')}` : ''}`);
+                }
+              } else {
+                if (earlierUnbought.length > 0 && fromStock === 0) {
+                  lines.push(`Chưa đánh dấu mua ở ${earlierUnbought.join(', ')}`);
+                }
+                if (afterStock > 0) {
+                  const nextText = futurePeriods.length ? ` cho ${futurePeriods.join(', ')}` : '';
+                  lines.push(`Chưa dùng hết: ${fmtQty(afterStock, item.packUnit)}${nextText}`);
+                } else if (isLoose && plannedQty > 0) {
+                  lines.push(`Mua cân lẻ tại chợ vừa đủ dùng cho ${scopeWord}`);
+                } else if (plannedPacks > 0) {
+                  lines.push(`Dùng hết trọn pack trong ${scopeWord}`);
+                }
+              }
+
+              let shortNote = '';
+              if (hasOverride) {
+                if (unmet > 0) shortNote = `Thiếu ${fmtQty(unmet, item.packUnit)}`;
+                else if (afterStock > 0) shortNote = `Dư ${fmtQty(afterStock, item.packUnit)}${futurePeriods.length ? ` cho ${futurePeriods.join(', ')}` : ''}`;
+                else shortNote = `Khớp đủ ${scopeWord}`;
+              } else if (earlierUnbought.length > 0 && fromStock === 0) {
+                shortNote = `Chưa mua ở ${earlierUnbought.join(', ')}`;
+              } else if (afterStock > 0) {
+                shortNote = `Dư ${fmtQty(afterStock, item.packUnit)}${futurePeriods.length ? ` cho ${futurePeriods.join(', ')}` : ''}`;
+              } else {
+                shortNote = '';
+              }
+
+              toBuy.push({
+                ...item,
+                checkKey,
+                scopeLabel: targetPeriod.fullLabel,
+                need,
+                fromStock,
+                fromSourceLabels: srcLabels,
+                plannedPacks,
+                plannedQty,
+                plannedPrice,
+                actualQty,
+                hasOverride,
+                overridePrice: hasOverride ? override.price : null,
+                afterStock,
+                futurePeriods,
+                shortNote,
+                activeQty: activeQtyLabel,
+                activePrice: actualPrice,
+                lines
+              });
+            } else if (need > 0) {
+              const afterStock = Math.max(0, beforeStock - fromStock);
+              const scopeWord = modeKind === 'trip' ? targetPeriod.label : 'hôm nay';
+              const lines = [
+                `Trừ ${fmtQty(need, item.packUnit)} từ pack đã mua (${srcLabels.join(', ')})`,
+                afterStock > 0
+                  ? `Tồn kho: ${fmtQty(beforeStock, item.packUnit)}, còn ${fmtQty(afterStock, item.packUnit)}${futurePeriods.length ? ` (cho ${futurePeriods.join(', ')})` : ''}`
+                  : `Tồn kho: ${fmtQty(beforeStock, item.packUnit)}, dùng hết trọn pack sau ${scopeWord}`
+              ];
+              inStock.push({
+                ...item,
+                checkKey,
+                scopeLabel: targetPeriod.fullLabel,
+                need,
+                beforeStock,
+                afterStock,
+                fromSourceLabels: srcLabels,
+                futurePeriods,
+                shortNote: afterStock > 0
+                  ? `Từ ${srcLabels.join(', ')} (còn ${fmtQty(afterStock, item.packUnit)})`
+                  : `Từ ${srcLabels.join(', ')} (hết sau ${scopeWord})`,
+                activeQty: `Trừ ${fmtQty(need, item.packUnit)}`,
+                activePrice: 0,
+                lines
+              });
+            }
+          }
+        });
+
+        return { toBuy, inStock };
+      },
+      getScoped() {
+        if (state.shopMode === 'day') {
+          const idx = Math.max(0, dayIds.indexOf(state.shopDay));
+          return Inventory.computePeriods(dayPeriods, idx, (p, it) => Menu.scopeKey(`day_${p.id}_${it.id}`), 'day');
+        }
+        const tripIdx = shoppingTrips.findIndex((t) => t.id === state.shopMode);
+        if (tripIdx >= 0) {
+          return Inventory.computePeriods(shoppingTrips, tripIdx, (p, it) => Menu.scopeKey(`${p.id}_${it.id}`), 'trip');
+        }
+
+        const activeItems = Menu.getActivePreset().shoppingItems;
+        const res = activeItems.map((rawItem) => {
+          const item = Catalog.getEffectiveShopItem(rawItem);
+          const checkKey = Menu.scopeKey(`week_${item.id}`);
+          const totalNeed = Object.values(item.dayUsage || {}).reduce((s, v) => s + (v || 0), 0);
+          const isLoose = isLooseWeightStore(item.store);
+          const plannedPacks = isLoose
+            ? (totalNeed > 0 ? +(totalNeed / item.packSize).toFixed(2) : 0)
+            : (totalNeed > 0 ? Math.ceil(totalNeed / item.packSize) : 1);
+          const plannedQty = isLoose ? totalNeed : plannedPacks * item.packSize;
+          const plannedPrice = isLoose
+            ? Math.round((plannedQty / item.packSize) * item.packPrice)
+            : plannedPacks * item.packPrice;
+          const override = state.purchasedOverrides?.[checkKey];
+          const hasOverride = override !== undefined;
+          const actualQty = hasOverride ? Math.max(0, override.qty) : plannedQty;
+          const autoPrice = Math.round((actualQty / item.packSize) * item.packPrice);
+          const activePrice = hasOverride
+            ? (override.price != null ? override.price : autoPrice)
+            : plannedPrice;
+          const activeQty = hasOverride
+            ? fmtMarketQty(actualQty, item)
+            : (isLoose ? fmtMarketQty(plannedQty, item) : formatPackQty(plannedPacks, item.packLabel));
+
+          return {
+            ...item,
+            checkKey,
+            scopeLabel: 'Cả tuần (T2 – CN)',
+            need: totalNeed,
+            plannedPacks,
+            plannedQty,
+            plannedPrice,
+            actualQty,
+            hasOverride,
+            overridePrice: hasOverride ? override.price : null,
+            activeQty,
+            activePrice,
+            shortNote: hasOverride ? `QĐ: ${fmtQty(plannedQty, item.packUnit)}` : ''
+          };
+        });
+
+        return { toBuy: res, inStock: [] };
+      },
+      filter(list, applyHideChecked = true) {
+        const q = (state.searchQuery || '').trim().toLowerCase();
+        return list.filter((item) => {
+          if (state.storeFilter !== 'all' && item.store !== state.storeFilter) return false;
+          if (state.shopFilter !== 'Tất cả' && item.cat !== state.shopFilter) return false;
+          if (applyHideChecked && state.hideChecked && state.checkedShop[item.checkKey]) return false;
+          if (q) {
+            const text = `${item.name} ${item.activeQty} ${(item.lines || []).join(' ')} ${getStoreMeta(item.store).label}`.toLowerCase();
+            if (!text.includes(q)) return false;
+          }
+          return true;
+        });
+      },
+      getActiveFilterCount() {
+        let count = 0;
+        if (state.shopMode === 'week' || state.shopMode === 'day') count += 1;
+        if (state.shopFilter !== 'Tất cả') count += 1;
+        if (state.hideChecked) count += 1;
+        if ((state.searchQuery || '').trim()) count += 1;
+        return count;
+      }
+    };
+
+    /* --- Public Facade API --- */
+    return {
+      getState: Store.get,
+      getTodayDayId: Nutrition.getTodayDayId,
+      getTemplateVersion: () => template.version,
+      getDays: () => days,
+      getDayLabel,
+      getStores: () => stores,
+      getStoreMeta,
+      isLooseWeightStore,
+      getShoppingTrips: () => shoppingTrips,
+      getKitchenTimerPresets: () => kitchenTimerPresets,
+      getFoodCategories: () => foodCategories,
+      getShoppingCategories: () => shoppingCategories,
+      getDefaultTargets: () => defaultTargets,
+      getMacroTargetPresets: () => macroTargetPresets,
+      getFoodCount: () => foodItems.length,
+      getFoodById: (id) => foodMap[id] || null,
+      getPantryStaples: Catalog.getPantryStaples,
+      resolveMealImage,
+      isDark: Theme.isDark,
+      getEffectiveFood: Catalog.getEffectiveFood,
+      getEffectiveShopItem: Catalog.getEffectiveShopItem,
+      getOverrideCount: Catalog.getOverrideCount,
+      getScopedShoppingData: Inventory.getScoped,
+      getActiveFilterCount: Inventory.getActiveFilterCount,
+      getMenuPresets: Menu.getPresets,
+      getActivePreset: Menu.getActivePreset,
+      getPresetStats: Menu.getPresetStats,
+      setActiveMenu: Menu.setActiveMenu,
+      getActiveTargets: Menu.getActiveTargets,
+      previewCustomTargets: Menu.previewCustomTargets,
+      setCustomTargets: Menu.setCustomTargets,
+      resetCustomTargets: Menu.resetCustomTargets,
+
+      getHeaderMeta() {
+        const preset = Menu.getActivePreset();
+        if (state.activeTab === 'shop') {
+          const trip = shoppingTrips.find((t) => t.id === state.shopMode);
+          const sub = trip
+            ? `${preset.name} · ${trip.fullLabel}`
+            : state.shopMode === 'week'
+              ? `${preset.name} · Cả tuần`
+              : `${preset.name} · ${getDayLabel(state.shopDay)}`;
+          return { title: 'Đi chợ', subtitle: sub };
+        }
+        if (state.activeTab === 'menu') {
+          const isToday = state.activeDay === todayId;
+          return { title: 'Thực đơn', subtitle: `${preset.name} · ${isToday ? 'Hôm nay' : getDayLabel(state.activeDay)}` };
+        }
+        if (state.activeTab === 'prep') {
+          const steps = preset.prepSteps;
+          const done = steps.filter((s) => state.checkedPrep[Menu.scopeKey(s.id)]).length;
+          return { title: 'Sơ chế', subtitle: `${preset.name} · ${done}/${steps.length} bước` };
+        }
+        return { title: 'Cẩm nang', subtitle: 'Dinh dưỡng kiểu Việt' };
+      },
+
+      getShopViewModel() {
+        const scopedData = Inventory.getScoped();
+        const scopedAll = scopedData.toBuy;
+        const scopedByStore = scopedAll.filter((it) => state.storeFilter === 'all' || it.store === state.storeFilter);
+        const filtered = Inventory.filter(scopedData.toBuy, true);
+        const filteredInStock = Inventory.filter(scopedData.inStock, false);
+
+        const totalItems = scopedByStore.length;
+        const doneItems = scopedByStore.filter((it) => state.checkedShop[it.checkKey]).length;
+        const pct = totalItems ? Math.round((doneItems / totalItems) * 100) : 100;
+        const totalBudget = scopedByStore.reduce((s, it) => s + it.activePrice, 0);
+        const spentBudget = scopedByStore.filter((it) => state.checkedShop[it.checkKey]).reduce((s, it) => s + it.activePrice, 0);
+        const remainBudget = Math.max(0, totalBudget - spentBudget);
+
+        const storeStats = ['all', ...stores.map((s) => s.id)].map((sk) => {
+          const items = sk === 'all' ? scopedAll : scopedAll.filter((i) => i.store === sk);
+          const meta = getStoreMeta(sk);
+          return {
+            key: sk,
+            label: meta.short,
+            tone: meta.tone,
+            count: items.length,
+            subtotal: items.reduce((s, i) => s + i.activePrice, 0),
+            active: state.storeFilter === sk
+          };
+        });
+
+        const groups = {};
+        filtered.forEach((item) => {
+          if (!groups[item.cat]) groups[item.cat] = [];
+          groups[item.cat].push(item);
+        });
+
+        const activeTripIdx = shoppingTrips.findIndex((t) => t.id === state.shopMode);
+        const isTripMode = activeTripIdx >= 0;
+        const activeTrip = isTripMode ? shoppingTrips[activeTripIdx] : null;
+        const isLaterTrip = activeTripIdx > 0;
+        const previousTripLabel = isLaterTrip ? shoppingTrips[activeTripIdx - 1].label : '';
+
+        return {
+          scopedAll,
+          filtered,
+          filteredInStock,
+          groups,
+          totalItems,
+          doneItems,
+          pct,
+          totalBudget,
+          spentBudget,
+          remainBudget,
+          storeStats,
+          filterCount: Inventory.getActiveFilterCount(),
+          catalogOverrideCount: Catalog.getOverrideCount(),
+          shoppingTrips,
+          activeTrip,
+          activeTripIdx,
+          isTripMode,
+          isTwoTrips: isTripMode,
+          isLaterTrip,
+          previousTripLabel,
+          isNoBuyScope: (state.shopMode === 'day' || isLaterTrip) && scopedAll.length === 0,
+          days,
+          pantryStaples: Catalog.getPantryStaples(),
+          todayId
+        };
+      },
+
+      getMenuViewModel() {
+        const preset = Menu.getActivePreset();
+        const plan = preset.mealPlan;
+        const activeDayObj = plan.find((d) => d.id === state.activeDay) || plan[0];
+        return {
+          preset,
+          mealPlan: plan,
+          activeDayObj,
+          todayId,
+          isViewingToday: activeDayObj.id === todayId,
+          totals: Nutrition.getDayTotals(activeDayObj),
+          weeklyAvg: Nutrition.getWeeklyAverage(plan),
+          dayTotalsMap: Object.fromEntries(plan.map((d) => [d.id, Nutrition.getDayTotals(d)]))
+        };
+      },
+
+      getPrepViewModel() {
+        const preset = Menu.getActivePreset();
+        const steps = preset.prepSteps;
+        const doneCount = steps.filter((s) => state.checkedPrep[Menu.scopeKey(s.id)]).length;
+        const total = steps.length;
+        return {
+          preset,
+          doneCount,
+          total,
+          pct: total > 0 ? Math.round((doneCount / total) * 100) : 0,
+          timerPresets: kitchenTimerPresets,
+          steps: steps.map((step, idx) => ({
+            ...step,
+            stepNum: String(idx + 1).padStart(2, '0'),
+            done: !!state.checkedPrep[Menu.scopeKey(step.id)]
+          }))
+        };
+      },
+
+      getGuideViewModel() {
+        return {
+          articles,
+          foodCount: foodItems.length
+        };
+      },
+
+      getMealDetail(dayId, mealIdx) {
+        const plan = Menu.getActivePreset().mealPlan;
+        const day = plan.find((d) => d.id === dayId);
+        if (!day || !day.meals[mealIdx]) return null;
+        const meal = day.meals[mealIdx];
+        return {
+          day,
+          meal,
+          totals: Nutrition.getMealTotals(meal),
+          imgSrc: resolveMealImage(meal.imgKey)
+        };
+      },
+
+      getItemDetail(itemId, isInStock = false) {
+        const scoped = Inventory.getScoped();
+        const scopedItem = (isInStock ? scoped.inStock : scoped.toBuy).find((i) => i.id === itemId);
+        if (!scopedItem) return null;
+        const rawBase = Menu.getActivePreset().shoppingItems.find((i) => i.id === itemId);
+        if (!rawBase) return null;
+        const base = Catalog.getEffectiveShopItem(rawBase);
+        const food = base.foodId ? foodMap[base.foodId] : null;
+        return { scopedItem, base, food, isInStock };
+      },
+
+      getCatalogViewModel() {
+        const q = (state.catalogSearch || '').trim().toLowerCase();
+        const allEffective = foodItems.map(Catalog.getEffectiveFood);
+        const foods = allEffective.filter((f) => {
+          if (state.catalogFilter === 'Giá ước lượng') {
+            if (!f.estimated || f.isOverridden) return false;
+          } else if (state.catalogFilter !== 'Tất cả' && f.cat !== state.catalogFilter) {
+            return false;
+          }
+          if (q) {
+            const hay = `${f.name} ${f.cat} ${f.packLabel} ${getStoreMeta(f.store).label}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+        const estimatedCount = allEffective.filter((f) => f.estimated && !f.isOverridden).length;
+        return {
+          foods,
+          totalCount: foodItems.length,
+          overrideCount: Catalog.getOverrideCount(),
+          estimatedCount
+        };
+      },
+
+      getArticleDetail(articleId) {
+        return articles.find((a) => a.id === articleId) || null;
+      },
+
+      /* --- Commands --- */
+      setShopScope(mode, day) {
+        const patch = { shopMode: isValidShopMode(mode) ? mode : defaultTripId };
+        if (day && dayIds.includes(day)) patch.shopDay = day;
+        Store.patch(patch);
+      },
+      setStoreFilter(store) {
+        Store.patch({ storeFilter: store });
+      },
+      setCategoryFilter(cat) {
+        Store.patch({ shopFilter: cat });
+      },
+      setSearchQuery(q) {
+        Store.patch({ searchQuery: q });
+      },
+      toggleHideChecked() {
+        Store.patch({ hideChecked: !state.hideChecked });
+      },
+      resetShopFilters() {
+        Store.patch({
+          shopMode: defaultTripId,
+          shopDay: todayId,
+          storeFilter: 'all',
+          shopFilter: 'Tất cả',
+          hideChecked: false,
+          searchQuery: ''
+        });
+      },
+      toggleShopItem(checkKey) {
+        const next = !state.checkedShop[checkKey];
+        state.checkedShop[checkKey] = next;
+        Store.save();
+        return next;
+      },
+      savePurchaseOverride(checkKey, qty, price) {
+        state.purchasedOverrides[checkKey] = { qty, price };
+        state.checkedShop[checkKey] = qty > 0;
+        Store.save();
+      },
+      resetPurchaseOverride(checkKey) {
+        delete state.purchasedOverrides[checkKey];
+        Store.save();
+      },
+      toggleInStock() {
+        Store.patch({ showInStock: !state.showInStock });
+      },
+      togglePantry() {
+        Store.patch({ pantryExpanded: !state.pantryExpanded });
+      },
+      dismissOnboarding() {
+        Store.patch({ dismissedOnboarding: true });
+      },
+      showOnboarding() {
+        Store.patch({ dismissedOnboarding: false, activeTab: 'shop' });
+      },
+      setActiveDay(dayId) {
+        if (dayIds.includes(dayId)) Store.patch({ activeDay: dayId });
+      },
+      jumpToToday() {
+        Store.patch({ activeDay: todayId });
+      },
+      toggleWeekTable() {
+        Store.patch({ showWeekTable: !state.showWeekTable });
+      },
+      togglePrepStep(id) {
+        const k = Menu.scopeKey(id);
+        state.checkedPrep[k] = !state.checkedPrep[k];
+        Store.save();
+      },
+      resetWeek() {
+        const filterOutActive = (obj) => Object.fromEntries(
+          Object.entries(obj || {}).filter(([k]) => !Menu.belongsToActiveMenu(k))
+        );
+        Store.patch({
+          checkedShop: filterOutActive(state.checkedShop),
+          purchasedOverrides: filterOutActive(state.purchasedOverrides),
+          checkedPrep: filterOutActive(state.checkedPrep),
+          checkedLifestyle: {},
+          hideChecked: false,
+          searchQuery: ''
+        });
+      },
+      toggleTheme: Theme.toggle,
+      setCatalogFilter(cat) {
+        Store.patch({ catalogFilter: cat });
+      },
+      setCatalogSearch(q) {
+        state.catalogSearch = q;
+        Store.save();
+      },
+      setEditingCatalogId(id) {
+        state.editingCatalogId = id;
+      },
+      saveCatalogOverride: Catalog.saveOverride,
+      resetCatalogOverride: Catalog.resetOverride,
+      resetAllCatalogOverrides: Catalog.resetAll,
+      setTab(nextTab) {
+        if (VALID_TABS.has(nextTab)) Store.patch({ activeTab: nextTab });
+      }
+    };
+  };
+})();
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    fmtNum,
+    fmtScaled,
+    fmtVnd,
+    fmtQty,
+    formatPackQty,
+    fmtMarketQty,
+    createLocalStorageWorkspaceRepository,
+    createInMemoryWorkspaceRepository,
+    createMealFacade
+  };
+}

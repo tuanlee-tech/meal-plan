@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bundle src/{index.html,styles.css,data.js,app.js} + assets/{images,icons} -> dist/meal_plan_mobile.html."""
+"""Bundle src/{index.html,styles.css,data.js,domain.js,app.js} + assets/{images,icons} -> dist/meal_plan_mobile.html."""
 import base64
 import json
 import os
@@ -62,6 +62,7 @@ def main():
     html = open(os.path.join(SRC_DIR, "index.html"), encoding="utf-8").read()
     css = open(os.path.join(SRC_DIR, "styles.css"), encoding="utf-8").read()
     data_js = open(os.path.join(SRC_DIR, "data.js"), encoding="utf-8").read()
+    domain_js = open(os.path.join(SRC_DIR, "domain.js"), encoding="utf-8").read()
     app_js = open(os.path.join(SRC_DIR, "app.js"), encoding="utf-8").read()
 
     # Inline stylesheet
@@ -71,11 +72,11 @@ def main():
     html = html.replace("./manifest.webmanifest", build_inline_manifest())
 
     # Inline deferred scripts in exact order before </body>
-    combined_js = f"{data_js}\n{app_js}"
-    html = html.replace(
-        '  <script defer src="./data.js"></script>\n  <script defer src="./app.js"></script>',
-        f"  <script>\n{combined_js}\n  </script>",
-    )
+    script_marker = '  <script defer src="./data.js"></script>\n  <script defer src="./domain.js"></script>\n  <script defer src="./app.js"></script>'
+    if script_marker not in html:
+        raise RuntimeError("Could not locate deferred script tags in src/index.html")
+    combined_js = f"{data_js}\n{domain_js}\n{app_js}"
+    html = html.replace(script_marker, f"  <script>\n{combined_js}\n  </script>")
 
     # Inline all WebP/PNG/JPG assets referenced across HTML + JS
     built = inline_assets(html)

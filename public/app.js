@@ -1,20 +1,11 @@
-/* Editorial iOS Bento Mobile PWA — v7.1 Facade Architecture (MealFacade)
- * Clean separation of domain subsystems (Store, Catalog, Inventory, Nutrition, Theme)
- * behind a single MealFacade API powering a calm, first-time-user-friendly UX.
+/* Editorial iOS Bento Mobile PWA — Thin UI Controller powered by MealFacade (src/domain.js)
+ * Static baseline data lives in SYSTEM_TEMPLATE (src/data.js); persistence goes through WorkspaceRepository.
  */
 
 /* ==========================================================================
-   Formatting & Safe DOM Utilities
+   Safe DOM & Feedback Utilities
    ========================================================================== */
 const TAB_INDEX = { shop: 0, menu: 1, prep: 2, guide: 3 };
-const TRIP_PERIODS = [
-  { id: 'trip1', label: 'Đợt 1', fullLabel: 'Đợt 1 (T2 – T4)', days: ['T2', 'T3', 'T4'] },
-  { id: 'trip2', label: 'Đợt 2', fullLabel: 'Đợt 2 (T5 – CN)', days: ['T5', 'T6', 'T7', 'CN'] }
-];
-const DAY_PERIODS = DAY_IDS.map((d) => ({ id: d, label: d, fullLabel: `Ngày ${d}`, days: [d] }));
-const DAY_FULL_LABELS = {
-  T2: 'Thứ 2', T3: 'Thứ 3', T4: 'Thứ 4', T5: 'Thứ 5', T6: 'Thứ 6', T7: 'Thứ 7', CN: 'Chủ nhật'
-};
 
 function icon(name, cls = '') {
   return `<svg class="svg-icon ${cls}" aria-hidden="true"><use href="#ico-${name}"></use></svg>`;
@@ -22,34 +13,6 @@ function icon(name, cls = '') {
 
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
-function fmtNum(n) {
-  return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, '');
-}
-
-function fmtScaled(n, scale = 1) {
-  return fmtNum(+(n * scale).toFixed(1));
-}
-
-function fmtVnd(amount) {
-  return Math.round(amount).toLocaleString('vi-VN') + 'đ';
-}
-
-function fmtQty(amount, unit) {
-  const noSpace = unit === 'g' || unit === 'ml';
-  return `${fmtNum(amount)}${noSpace ? '' : ' '}${unit}`;
-}
-
-function formatPackQty(packs, packLabel) {
-  if (packs <= 0) return '0';
-  if (packs === 1) return packLabel;
-  return `${packs} x ${packLabel.replace(/^1\s+/, '')}`;
-}
-
-function fmtMarketQty(qty, item) {
-  const shell = item?.hasShellRatio ? ' (cả vỏ)' : '';
-  return `${fmtQty(qty, item?.packUnit || 'g')}${shell}`;
 }
 
 function reduceMotion() {
@@ -76,918 +39,32 @@ function announceLive(msg) {
 }
 
 /* ==========================================================================
-   MealFacade — Encapsulated Subsystems & Unified Public API
+   MealFacade & Theme Initialization (WorkspaceRepository-backed)
    ========================================================================== */
-const MealFacade = (() => {
-  const STORAGE_KEY = 'meal_plan_vn_v7';
-  const PREV_STORAGE_KEY = 'meal_plan_vn_v6';
+const darkQuery = window.matchMedia?.('(prefers-color-scheme: dark)');
+const initialHashTab = (location.hash || '').replace('#', '');
+const MealFacade = createMealFacade({
+  template: SYSTEM_TEMPLATE,
+  nutritionGuide: NUTRITION_GUIDE,
+  repository: createLocalStorageWorkspaceRepository(),
+  initialTab: initialHashTab,
+  isSystemDark: () => darkQuery?.matches ?? false
+});
 
-  /* --- Nutrition Subsystem --- */
-  const Nutrition = {
-    getTodayDayId() {
-      const map = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-      return map[new Date().getDay()] || 'T2';
-    },
-    getMealTotals(meal) {
-      return meal.items.reduce((acc, it) => ({
-        kcal: +(acc.kcal + it.kcal).toFixed(1),
-        p: +(acc.p + it.p).toFixed(1),
-        c: +(acc.c + it.c).toFixed(1),
-        f: +(acc.f + it.f).toFixed(1)
-      }), { kcal: 0, p: 0, c: 0, f: 0 });
-    },
-    getDayTotals(day) {
-      return day.meals.reduce((acc, m) => {
-        const t = Nutrition.getMealTotals(m);
-        return {
-          kcal: +(acc.kcal + t.kcal).toFixed(1),
-          p: +(acc.p + t.p).toFixed(1),
-          c: +(acc.c + t.c).toFixed(1),
-          f: +(acc.f + t.f).toFixed(1)
-        };
-      }, { kcal: 0, p: 0, c: 0, f: 0 });
-    },
-    getWeeklyAverage(plan) {
-      const targetPlan = plan || MENU_PRESETS[0].mealPlan;
-      return targetPlan.reduce((acc, d) => {
-        const t = Nutrition.getDayTotals(d);
-        return {
-          kcal: acc.kcal + t.kcal / 7,
-          p: acc.p + t.p / 7,
-          c: acc.c + t.c / 7,
-          f: acc.f + t.f / 7
-        };
-      }, { kcal: 0, p: 0, c: 0, f: 0 });
-    }
+function applyTheme() {
+  const dark = MealFacade.isDark();
+  document.documentElement.classList.toggle('dark', dark);
+  const meta = document.getElementById('meta-theme-color');
+  if (meta) meta.setAttribute('content', dark ? '#0a0c0f' : '#f7f6f2');
+}
+
+if (darkQuery) {
+  const onThemeChange = () => {
+    if (MealFacade.getState().darkMode === null) applyTheme();
   };
-
-  /* --- Store Subsystem --- */
-  const todayId = Nutrition.getTodayDayId();
-  let state = {
-    activeTab: 'shop',
-    activeMenuId: 'com_nha',   // 'com_nha' | 'bun_cuon' | 'com_bo' | 'udon_nuong'
-    shopMode: 'trip1',         // 'trip1' | 'trip2' | 'week' | 'day'
-    shopDay: todayId,
-    showInStock: false,
-    storeFilter: 'all',
-    shopFilter: 'Tất cả',
-    hideChecked: false,
-    searchQuery: '',
-    checkedShop: {},
-    purchasedOverrides: {},    // { [checkKey]: { qty: number, price: number | null } }
-    catalogOverrides: {},      // { [foodId]: { packPrice, packSize, packLabel, store } }
-    catalogFilter: 'Tất cả',
-    catalogSearch: '',
-    editingCatalogId: null,
-    activeDay: todayId,
-    showWeekTable: false,
-    checkedPrep: {},
-    activeProfile: 'male_recomp',
-    guideSubTab: 'profiles',
-    checkedLifestyle: {},
-    dismissedOnboarding: false,
-    pantryExpanded: false,
-    customTargets: null,       // null => base TARGETS; else { kcal: number, p: number }
-    darkMode: null             // null => follow OS preference
-  };
-
-  const Store = {
-    init() {
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          const rawCustom = parsed.customTargets;
-          const validCustom = rawCustom && typeof rawCustom === 'object'
-            ? MacroEngine.validateMacroInput(rawCustom.kcal, rawCustom.p)
-            : null;
-          state = {
-            ...state,
-            ...parsed,
-            activeMenuId: MENU_PRESETS.some((m) => m.id === parsed.activeMenuId) ? parsed.activeMenuId : 'com_nha',
-            activeDay: DAY_IDS.includes(parsed.activeDay) ? parsed.activeDay : todayId,
-            shopDay: DAY_IDS.includes(parsed.shopDay) ? parsed.shopDay : todayId,
-            customTargets: validCustom && validCustom.ok ? { kcal: validCustom.kcal, p: validCustom.p } : null,
-            editingCatalogId: null
-          };
-        } else {
-          const prev = localStorage.getItem(PREV_STORAGE_KEY);
-          if (prev) {
-            const parsed = JSON.parse(prev);
-            state = {
-              ...state,
-              darkMode: typeof parsed.darkMode === 'boolean' ? parsed.darkMode : null,
-              activeTab: ['shop', 'menu', 'prep', 'guide'].includes(parsed.activeTab) ? parsed.activeTab : 'shop',
-              activeDay: DAY_IDS.includes(parsed.activeDay) ? parsed.activeDay : todayId
-            };
-          }
-        }
-      } catch (e) {}
-
-      const hashTab = (location.hash || '').replace('#', '');
-      if (['shop', 'menu', 'prep', 'guide'].includes(hashTab)) {
-        state.activeTab = hashTab;
-      }
-    },
-    get: () => state,
-    save() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, editingCatalogId: null }));
-      } catch (e) {}
-    },
-    patch(partial) {
-      Object.assign(state, partial);
-      Store.save();
-    }
-  };
-  Store.init();
-
-  /* --- Theme Subsystem --- */
-  const darkQuery = window.matchMedia?.('(prefers-color-scheme: dark)');
-  const Theme = {
-    isDark() {
-      if (typeof state.darkMode === 'boolean') return state.darkMode;
-      return darkQuery?.matches ?? false;
-    },
-    apply() {
-      const dark = Theme.isDark();
-      document.documentElement.classList.toggle('dark', dark);
-      const meta = document.getElementById('meta-theme-color');
-      if (meta) meta.setAttribute('content', dark ? '#0a0c0f' : '#f7f6f2');
-    },
-    toggle() {
-      Store.patch({ darkMode: !Theme.isDark() });
-      Theme.apply();
-      haptic(8);
-      return state.darkMode;
-    },
-    listenSystem() {
-      if (!darkQuery) return;
-      const onChange = () => {
-        if (state.darkMode === null) Theme.apply();
-      };
-      if (darkQuery.addEventListener) darkQuery.addEventListener('change', onChange);
-      else if (darkQuery.addListener) darkQuery.addListener(onChange);
-    }
-  };
-  Theme.listenSystem();
-
-  /* --- Catalog Subsystem --- */
-  const Catalog = {
-    getEffectiveFood(food) {
-      const ov = state.catalogOverrides?.[food.id];
-      if (!ov) return { ...food, isOverridden: false };
-      return {
-        ...food,
-        packPrice: ov.packPrice != null ? ov.packPrice : food.packPrice,
-        packSize: ov.packSize != null && ov.packSize > 0 ? ov.packSize : food.packSize,
-        packLabel: ov.packLabel ? ov.packLabel : food.packLabel,
-        store: ov.store ? ov.store : food.store,
-        isOverridden: true
-      };
-    },
-    getEffectiveShopItem(item) {
-      const ov = item.foodId ? state.catalogOverrides?.[item.foodId] : null;
-      const packSize = ov && ov.packSize > 0 ? ov.packSize : item.packSize;
-      const packPrice = ov && ov.packPrice != null ? ov.packPrice : item.packPrice;
-      const packLabel = ov && ov.packLabel ? ov.packLabel : item.packLabel;
-      const store = ov && ov.store && ov.store !== 'pantry' ? ov.store : item.store;
-      const totalNeed = Object.values(item.dayUsage || {}).reduce((s, v) => s + (v || 0), 0);
-      const isMarket = store === 'market';
-      const weekQtyLabel = isMarket
-        ? fmtMarketQty(totalNeed, item)
-        : formatPackQty(totalNeed > 0 ? Math.ceil(totalNeed / packSize) : 1, packLabel);
-      const weekPrice = isMarket
-        ? Math.round((totalNeed / packSize) * packPrice)
-        : (totalNeed > 0 ? Math.ceil(totalNeed / packSize) : 1) * packPrice;
-      return {
-        ...item,
-        store,
-        packSize,
-        packPrice,
-        packLabel,
-        week: {
-          qty: weekQtyLabel,
-          price: weekPrice
-        },
-        isCatalogOverridden: !!ov
-      };
-    },
-    getOverrideCount() {
-      return Object.keys(state.catalogOverrides || {}).length;
-    },
-    saveOverride(foodId, payload) {
-      const next = { ...(state.catalogOverrides || {}), [foodId]: payload };
-      Store.patch({ catalogOverrides: next, editingCatalogId: null });
-    },
-    resetOverride(foodId) {
-      const next = { ...(state.catalogOverrides || {}) };
-      delete next[foodId];
-      Store.patch({ catalogOverrides: next, editingCatalogId: null });
-    },
-    resetAll() {
-      Store.patch({ catalogOverrides: {}, editingCatalogId: null });
-    }
-  };
-
-  /* --- Menu Subsystem (4 Non-Sequential Themed Presets + Memoized Scaling) --- */
-  const effectivePresetCache = new Map();
-
-  const Menu = {
-    getPresets: () => MENU_PRESETS,
-    getActiveTargets() {
-      if (!state.customTargets) {
-        const pPct = Math.round(((TARGETS.p * 4) / TARGETS.kcal) * 100);
-        const fPct = Math.round(((TARGETS.f * 9) / TARGETS.kcal) * 100);
-        return {
-          ...TARGETS,
-          pPct,
-          fPct,
-          cPct: Math.max(0, 100 - pPct - fPct),
-          isCustom: false
-        };
-      }
-      const computed = MacroEngine.computeAutoMacroTargets(state.customTargets.kcal, state.customTargets.p);
-      if (!computed.valid) {
-        const pPct = Math.round(((TARGETS.p * 4) / TARGETS.kcal) * 100);
-        const fPct = Math.round(((TARGETS.f * 9) / TARGETS.kcal) * 100);
-        return { ...TARGETS, pPct, fPct, cPct: Math.max(0, 100 - pPct - fPct), isCustom: false };
-      }
-      return { ...computed, isCustom: true };
-    },
-    getEffectivePreset(presetId) {
-      const rawPreset = MENU_PRESETS.find((m) => m.id === presetId) || MENU_PRESETS[0];
-      const ct = state.customTargets;
-      const cacheKey = `${rawPreset.id}|${ct ? `${ct.kcal}_${ct.p}` : 'default'}`;
-      if (effectivePresetCache.has(cacheKey)) {
-        return effectivePresetCache.get(cacheKey);
-      }
-
-      let result;
-      if (!ct) {
-        result = {
-          ...rawPreset,
-          actualAvg: Nutrition.getWeeklyAverage(rawPreset.mealPlan),
-          isConstrained: false,
-          isCustomScaled: false
-        };
-      } else {
-        const targets = Menu.getActiveTargets();
-        const scaled = MacroEngine.scaleMealPlan(rawPreset.mealPlan, targets);
-        const shoppingItems = buildMenuShoppingItems(scaled.mealPlan);
-        result = {
-          ...rawPreset,
-          mealPlan: scaled.mealPlan,
-          shoppingItems,
-          actualAvg: scaled.actualAvg,
-          isConstrained: scaled.isConstrained,
-          isCustomScaled: true
-        };
-      }
-      effectivePresetCache.set(cacheKey, result);
-      return result;
-    },
-    getActivePreset() {
-      return Menu.getEffectivePreset(state.activeMenuId);
-    },
-    previewCustomTargets(rawKcal, rawP, presetId = state.activeMenuId) {
-      const computed = MacroEngine.computeAutoMacroTargets(rawKcal, rawP);
-      if (!computed.valid) {
-        return { ...computed, preset: null, previewAvg: null, isConstrained: false, weeklyTotal: 0, baseWeeklyTotal: 0 };
-      }
-      const rawPreset = MENU_PRESETS.find((m) => m.id === presetId) || MENU_PRESETS[0];
-      const isDefault = computed.kcal === TARGETS.kcal && computed.p === TARGETS.p;
-      const baseWeeklyTotal = rawPreset.shoppingItems
-        .map(Catalog.getEffectiveShopItem)
-        .reduce((s, it) => s + it.week.price, 0);
-
-      if (isDefault) {
-        return {
-          ...computed,
-          isDefault: true,
-          preset: rawPreset,
-          previewAvg: Nutrition.getWeeklyAverage(rawPreset.mealPlan),
-          isConstrained: false,
-          weeklyTotal: baseWeeklyTotal,
-          baseWeeklyTotal
-        };
-      }
-
-      const scaled = MacroEngine.scaleMealPlan(rawPreset.mealPlan, computed);
-      const shopItems = buildMenuShoppingItems(scaled.mealPlan).map(Catalog.getEffectiveShopItem);
-      const weeklyTotal = shopItems.reduce((s, it) => s + it.week.price, 0);
-      return {
-        ...computed,
-        isDefault: false,
-        preset: rawPreset,
-        previewAvg: scaled.actualAvg,
-        isConstrained: scaled.isConstrained,
-        weeklyTotal,
-        baseWeeklyTotal
-      };
-    },
-    setCustomTargets(rawKcal, rawP) {
-      const v = MacroEngine.validateMacroInput(rawKcal, rawP);
-      if (!v.ok) return v;
-      if (v.kcal === TARGETS.kcal && v.p === TARGETS.p) {
-        Store.patch({ customTargets: null });
-      } else {
-        Store.patch({ customTargets: { kcal: v.kcal, p: v.p } });
-      }
-      effectivePresetCache.clear();
-      haptic(12);
-      return { ok: true, kcal: v.kcal, p: v.p };
-    },
-    resetCustomTargets() {
-      Store.patch({ customTargets: null });
-      effectivePresetCache.clear();
-      haptic(10);
-    },
-    scopeKey(rawKey) {
-      return state.activeMenuId === 'com_nha' ? rawKey : `${state.activeMenuId}__${rawKey}`;
-    },
-    belongsToActiveMenu(key) {
-      if (state.activeMenuId === 'com_nha') {
-        return !MENU_PRESETS.some((m) => m.id !== 'com_nha' && key.startsWith(`${m.id}__`));
-      }
-      return key.startsWith(`${state.activeMenuId}__`);
-    },
-    getPresetStats(preset) {
-      const effective = Menu.getEffectivePreset(preset.id);
-      const items = effective.shoppingItems.map(Catalog.getEffectiveShopItem);
-      const weeklyTotal = items.reduce((s, it) => s + it.week.price, 0);
-      const avg = effective.actualAvg || Nutrition.getWeeklyAverage(effective.mealPlan);
-      return { weeklyTotal, itemCount: items.length, avgKcal: Math.round(avg.kcal), avgP: Math.round(avg.p) };
-    },
-    setActiveMenu(menuId) {
-      if (!MENU_PRESETS.some((m) => m.id === menuId)) return;
-      if (state.activeMenuId === menuId) return;
-      Store.patch({
-        activeMenuId: menuId,
-        storeFilter: 'all',
-        shopFilter: 'Tất cả',
-        searchQuery: '',
-        hideChecked: false
-      });
-      haptic(8);
-    }
-  };
-
-  /* --- Inventory Subsystem (Unified Real-Pack FIFO Engine) --- */
-  const Inventory = {
-    computePeriods(periods, targetIdx, keyFn, modeKind) {
-      const toBuy = [];
-      const inStock = [];
-      const targetPeriod = periods[targetIdx];
-      const activeItems = Menu.getActivePreset().shoppingItems;
-
-      activeItems.forEach((rawItem) => {
-        const item = Catalog.getEffectiveShopItem(rawItem);
-        const u = item.dayUsage || {};
-        let stock = 0;
-        const sources = [];
-        const earlierUnbought = [];
-
-        for (let i = 0; i <= targetIdx; i++) {
-          const period = periods[i];
-          const need = period.days.reduce((s, d) => s + (u[d] || 0), 0);
-          const beforeStock = stock;
-          const fromStock = Math.min(stock, need);
-
-          const fromSources = [];
-          let remToTake = fromStock;
-          while (remToTake > 0 && sources.length > 0) {
-            const take = Math.min(sources[0].remain, remToTake);
-            fromSources.push(sources[0].label);
-            sources[0].remain -= take;
-            remToTake -= take;
-            if (sources[0].remain <= 0) sources.shift();
-          }
-
-          const shortfall = Math.max(0, need - fromStock);
-          const checkKey = keyFn(period, item);
-          const isBought = !!state.checkedShop[checkKey];
-          const override = state.purchasedOverrides?.[checkKey];
-          const hasOverride = override !== undefined;
-
-          const isMarket = item.store === 'market';
-          const plannedPacks = isMarket
-            ? (shortfall > 0 ? +(shortfall / item.packSize).toFixed(2) : 0)
-            : (shortfall > 0 ? Math.ceil(shortfall / item.packSize) : 0);
-          const plannedQty = isMarket ? shortfall : plannedPacks * item.packSize;
-          const plannedPrice = isMarket
-            ? Math.round((plannedQty / item.packSize) * item.packPrice)
-            : plannedPacks * item.packPrice;
-
-          const srcLabels = [...new Set(fromSources)];
-          const futurePeriods = periods.slice(i + 1)
-            .filter((fp) => fp.days.some((d) => (u[d] || 0) > 0))
-            .map((fp) => fp.label);
-
-          if (i < targetIdx) {
-            let addedAmt = 0;
-            if (isBought) {
-              addedAmt = hasOverride ? Math.max(0, override.qty) : plannedQty;
-            } else if (shortfall > 0) {
-              earlierUnbought.push(period.label);
-            }
-
-            const totalAvail = beforeStock + addedAmt;
-            const leftoverFromNew = Math.max(0, (fromStock + addedAmt) - need);
-            stock = Math.max(0, totalAvail - need);
-            if (leftoverFromNew > 0) {
-              sources.push({ label: period.label, remain: leftoverFromNew });
-            }
-            continue;
-          }
-
-          if (need === 0 && !hasOverride) continue;
-
-          if (shortfall > 0 || hasOverride) {
-            const actualQty = hasOverride ? Math.max(0, override.qty) : plannedQty;
-            const autoPrice = Math.round((actualQty / item.packSize) * item.packPrice);
-            const actualPrice = hasOverride
-              ? (override.price != null ? override.price : autoPrice)
-              : plannedPrice;
-
-            const packQtyLabel = isMarket
-              ? fmtMarketQty(plannedQty, item)
-              : formatPackQty(plannedPacks, item.packLabel);
-            const activeQtyLabel = hasOverride
-              ? fmtMarketQty(actualQty, item)
-              : packQtyLabel;
-
-            const afterStock = Math.max(0, (beforeStock - fromStock) + actualQty - shortfall);
-            const unmet = Math.max(0, shortfall - actualQty);
-
-            const lines = [];
-            const scopeWord = modeKind === 'trip' ? period.label : 'hôm nay';
-            if (fromStock > 0) {
-              lines.push(`Đã có ${fmtQty(fromStock, item.packUnit)} từ ${srcLabels.join(', ')}, mua thêm ${packQtyLabel}`);
-            }
-            if (need > 0) {
-              lines.push(`Cần dùng ${scopeWord}: ${fmtQty(need, item.packUnit)}`);
-            }
-            if (hasOverride) {
-              lines.push(`Thực tế đã nhập: ${fmtQty(actualQty, item.packUnit)} (${fmtVnd(actualPrice)}) · Quy định: ${packQtyLabel}`);
-              if (unmet > 0) {
-                lines.push(`Thiếu ${fmtQty(unmet, item.packUnit)} so với định lượng ${scopeWord}`);
-              } else if (afterStock > 0) {
-                lines.push(`Còn dư ${fmtQty(afterStock, item.packUnit)}${futurePeriods.length ? ` cho ${futurePeriods.join(', ')}` : ''}`);
-              }
-            } else {
-              if (earlierUnbought.length > 0 && fromStock === 0) {
-                lines.push(`Chưa đánh dấu mua ở ${earlierUnbought.join(', ')}`);
-              }
-              if (afterStock > 0) {
-                const nextText = futurePeriods.length ? ` cho ${futurePeriods.join(', ')}` : '';
-                lines.push(`Chưa dùng hết: ${fmtQty(afterStock, item.packUnit)}${nextText}`);
-              } else if (isMarket && plannedQty > 0) {
-                lines.push(`Mua cân lẻ tại chợ vừa đủ dùng cho ${scopeWord}`);
-              } else if (plannedPacks > 0) {
-                lines.push(`Dùng hết trọn pack trong ${scopeWord}`);
-              }
-            }
-
-            let shortNote = '';
-            if (hasOverride) {
-              if (unmet > 0) shortNote = `Thiếu ${fmtQty(unmet, item.packUnit)}`;
-              else if (afterStock > 0) shortNote = `Dư ${fmtQty(afterStock, item.packUnit)}${futurePeriods.length ? ` cho ${futurePeriods.join(', ')}` : ''}`;
-              else shortNote = `Khớp đủ ${scopeWord}`;
-            } else if (earlierUnbought.length > 0 && fromStock === 0) {
-              shortNote = `Chưa mua ở ${earlierUnbought.join(', ')}`;
-            } else if (afterStock > 0) {
-              shortNote = `Dư ${fmtQty(afterStock, item.packUnit)}${futurePeriods.length ? ` cho ${futurePeriods.join(', ')}` : ''}`;
-            } else {
-              shortNote = '';
-            }
-
-            toBuy.push({
-              ...item,
-              checkKey,
-              scopeLabel: targetPeriod.fullLabel,
-              need,
-              fromStock,
-              fromSourceLabels: srcLabels,
-              plannedPacks,
-              plannedQty,
-              plannedPrice,
-              actualQty,
-              hasOverride,
-              overridePrice: hasOverride ? override.price : null,
-              afterStock,
-              futurePeriods,
-              shortNote,
-              activeQty: activeQtyLabel,
-              activePrice: actualPrice,
-              lines
-            });
-          } else if (need > 0) {
-            const afterStock = Math.max(0, beforeStock - fromStock);
-            const scopeWord = modeKind === 'trip' ? targetPeriod.label : 'hôm nay';
-            const lines = [
-              `Trừ ${fmtQty(need, item.packUnit)} từ pack đã mua (${srcLabels.join(', ')})`,
-              afterStock > 0
-                ? `Tồn kho: ${fmtQty(beforeStock, item.packUnit)}, còn ${fmtQty(afterStock, item.packUnit)}${futurePeriods.length ? ` (cho ${futurePeriods.join(', ')})` : ''}`
-                : `Tồn kho: ${fmtQty(beforeStock, item.packUnit)}, dùng hết trọn pack sau ${scopeWord}`
-            ];
-            inStock.push({
-              ...item,
-              checkKey,
-              scopeLabel: targetPeriod.fullLabel,
-              need,
-              beforeStock,
-              afterStock,
-              fromSourceLabels: srcLabels,
-              futurePeriods,
-              shortNote: afterStock > 0
-                ? `Từ ${srcLabels.join(', ')} (còn ${fmtQty(afterStock, item.packUnit)})`
-                : `Từ ${srcLabels.join(', ')} (hết sau ${scopeWord})`,
-              activeQty: `Trừ ${fmtQty(need, item.packUnit)}`,
-              activePrice: 0,
-              lines
-            });
-          }
-        }
-      });
-
-      return { toBuy, inStock };
-    },
-    getScoped() {
-      if (state.shopMode === 'day') {
-        const idx = Math.max(0, DAY_IDS.indexOf(state.shopDay));
-        return Inventory.computePeriods(DAY_PERIODS, idx, (p, it) => Menu.scopeKey(`day_${p.id}_${it.id}`), 'day');
-      }
-      if (state.shopMode === 'trip1' || state.shopMode === 'trip2') {
-        const idx = state.shopMode === 'trip1' ? 0 : 1;
-        return Inventory.computePeriods(TRIP_PERIODS, idx, (p, it) => Menu.scopeKey(`${p.id}_${it.id}`), 'trip');
-      }
-
-      const activeItems = Menu.getActivePreset().shoppingItems;
-      const res = activeItems.map((rawItem) => {
-        const item = Catalog.getEffectiveShopItem(rawItem);
-        const checkKey = Menu.scopeKey(`week_${item.id}`);
-        const totalNeed = Object.values(item.dayUsage || {}).reduce((s, v) => s + (v || 0), 0);
-        const isMarket = item.store === 'market';
-        const plannedPacks = isMarket
-          ? (totalNeed > 0 ? +(totalNeed / item.packSize).toFixed(2) : 0)
-          : (totalNeed > 0 ? Math.ceil(totalNeed / item.packSize) : 1);
-        const plannedQty = isMarket ? totalNeed : plannedPacks * item.packSize;
-        const plannedPrice = isMarket
-          ? Math.round((plannedQty / item.packSize) * item.packPrice)
-          : plannedPacks * item.packPrice;
-        const override = state.purchasedOverrides?.[checkKey];
-        const hasOverride = override !== undefined;
-        const actualQty = hasOverride ? Math.max(0, override.qty) : plannedQty;
-        const autoPrice = Math.round((actualQty / item.packSize) * item.packPrice);
-        const activePrice = hasOverride
-          ? (override.price != null ? override.price : autoPrice)
-          : plannedPrice;
-        const activeQty = hasOverride
-          ? fmtMarketQty(actualQty, item)
-          : (isMarket ? fmtMarketQty(plannedQty, item) : formatPackQty(plannedPacks, item.packLabel));
-
-        return {
-          ...item,
-          checkKey,
-          scopeLabel: 'Cả tuần (T2 – CN)',
-          need: totalNeed,
-          plannedPacks,
-          plannedQty,
-          plannedPrice,
-          actualQty,
-          hasOverride,
-          overridePrice: hasOverride ? override.price : null,
-          activeQty,
-          activePrice,
-          shortNote: hasOverride ? `QĐ: ${fmtQty(plannedQty, item.packUnit)}` : ''
-        };
-      });
-
-      return { toBuy: res, inStock: [] };
-    },
-    filter(list, applyHideChecked = true) {
-      const q = (state.searchQuery || '').trim().toLowerCase();
-      return list.filter((item) => {
-        if (state.storeFilter !== 'all' && item.store !== state.storeFilter) return false;
-        if (state.shopFilter !== 'Tất cả' && item.cat !== state.shopFilter) return false;
-        if (applyHideChecked && state.hideChecked && state.checkedShop[item.checkKey]) return false;
-        if (q) {
-          const text = `${item.name} ${item.activeQty} ${(item.lines || []).join(' ')} ${STORE_META[item.store].label}`.toLowerCase();
-          if (!text.includes(q)) return false;
-        }
-        return true;
-      });
-    },
-    getActiveFilterCount() {
-      let count = 0;
-      if (state.shopMode === 'week' || state.shopMode === 'day') count += 1;
-      if (state.shopFilter !== 'Tất cả') count += 1;
-      if (state.hideChecked) count += 1;
-      if ((state.searchQuery || '').trim()) count += 1;
-      return count;
-    }
-  };
-
-  /* --- Public Facade API --- */
-  return {
-    getState: Store.get,
-    getTodayDayId: Nutrition.getTodayDayId,
-    isDark: Theme.isDark,
-    applyTheme: Theme.apply,
-    getEffectiveFood: Catalog.getEffectiveFood,
-    getEffectiveShopItem: Catalog.getEffectiveShopItem,
-    getOverrideCount: Catalog.getOverrideCount,
-    getScopedShoppingData: Inventory.getScoped,
-    getActiveFilterCount: Inventory.getActiveFilterCount,
-    getMenuPresets: Menu.getPresets,
-    getActivePreset: Menu.getActivePreset,
-    getPresetStats: Menu.getPresetStats,
-    setActiveMenu: Menu.setActiveMenu,
-    getActiveTargets: Menu.getActiveTargets,
-    previewCustomTargets: Menu.previewCustomTargets,
-    setCustomTargets: Menu.setCustomTargets,
-    resetCustomTargets: Menu.resetCustomTargets,
-
-    getHeaderMeta() {
-      const preset = Menu.getActivePreset();
-      if (state.activeTab === 'shop') {
-        const sub = state.shopMode === 'trip1'
-          ? `${preset.name} · Đợt 1 (T2–T4)`
-          : state.shopMode === 'trip2'
-            ? `${preset.name} · Đợt 2 (T5–CN)`
-            : state.shopMode === 'week'
-              ? `${preset.name} · Cả tuần`
-              : `${preset.name} · ${DAY_FULL_LABELS[state.shopDay] || state.shopDay}`;
-        return { title: 'Đi chợ', subtitle: sub };
-      }
-      if (state.activeTab === 'menu') {
-        const isToday = state.activeDay === todayId;
-        const label = DAY_FULL_LABELS[state.activeDay] || state.activeDay;
-        return { title: 'Thực đơn', subtitle: `${preset.name} · ${isToday ? 'Hôm nay' : label}` };
-      }
-      if (state.activeTab === 'prep') {
-        const steps = preset.prepSteps;
-        const done = steps.filter((s) => state.checkedPrep[Menu.scopeKey(s.id)]).length;
-        return { title: 'Sơ chế', subtitle: `${preset.name} · ${done}/${steps.length} bước` };
-      }
-      return { title: 'Cẩm nang', subtitle: 'Dinh dưỡng kiểu Việt' };
-    },
-
-    getShopViewModel() {
-      const scopedData = Inventory.getScoped();
-      const scopedAll = scopedData.toBuy;
-      const scopedByStore = scopedAll.filter((it) => state.storeFilter === 'all' || it.store === state.storeFilter);
-      const filtered = Inventory.filter(scopedData.toBuy, true);
-      const filteredInStock = Inventory.filter(scopedData.inStock, false);
-
-      const totalItems = scopedByStore.length;
-      const doneItems = scopedByStore.filter((it) => state.checkedShop[it.checkKey]).length;
-      const pct = totalItems ? Math.round((doneItems / totalItems) * 100) : 100;
-      const totalBudget = scopedByStore.reduce((s, it) => s + it.activePrice, 0);
-      const spentBudget = scopedByStore.filter((it) => state.checkedShop[it.checkKey]).reduce((s, it) => s + it.activePrice, 0);
-      const remainBudget = Math.max(0, totalBudget - spentBudget);
-
-      const storeStats = ['all', 'kfm', 'supermarket', 'market'].map((sk) => {
-        const items = sk === 'all' ? scopedAll : scopedAll.filter((i) => i.store === sk);
-        return {
-          key: sk,
-          label: STORE_META[sk].short,
-          tone: STORE_META[sk].tone,
-          count: items.length,
-          subtotal: items.reduce((s, i) => s + i.activePrice, 0),
-          active: state.storeFilter === sk
-        };
-      });
-
-      const groups = {};
-      filtered.forEach((item) => {
-        if (!groups[item.cat]) groups[item.cat] = [];
-        groups[item.cat].push(item);
-      });
-
-      return {
-        scopedAll,
-        filtered,
-        filteredInStock,
-        groups,
-        totalItems,
-        doneItems,
-        pct,
-        totalBudget,
-        spentBudget,
-        remainBudget,
-        storeStats,
-        filterCount: Inventory.getActiveFilterCount(),
-        catalogOverrideCount: Catalog.getOverrideCount(),
-        isTwoTrips: state.shopMode === 'trip1' || state.shopMode === 'trip2',
-        isNoBuyScope: (state.shopMode === 'day' || state.shopMode === 'trip2') && scopedAll.length === 0,
-        todayId
-      };
-    },
-
-    getMenuViewModel() {
-      const preset = Menu.getActivePreset();
-      const plan = preset.mealPlan;
-      const activeDayObj = plan.find((d) => d.id === state.activeDay) || plan[0];
-      return {
-        preset,
-        mealPlan: plan,
-        activeDayObj,
-        todayId,
-        isViewingToday: activeDayObj.id === todayId,
-        totals: Nutrition.getDayTotals(activeDayObj),
-        weeklyAvg: Nutrition.getWeeklyAverage(plan),
-        dayTotalsMap: Object.fromEntries(plan.map((d) => [d.id, Nutrition.getDayTotals(d)]))
-      };
-    },
-
-    getPrepViewModel() {
-      const preset = Menu.getActivePreset();
-      const steps = preset.prepSteps;
-      const doneCount = steps.filter((s) => state.checkedPrep[Menu.scopeKey(s.id)]).length;
-      const total = steps.length;
-      return {
-        preset,
-        doneCount,
-        total,
-        pct: Math.round((doneCount / total) * 100),
-        steps: steps.map((step, idx) => ({
-          ...step,
-          stepNum: String(idx + 1).padStart(2, '0'),
-          done: !!state.checkedPrep[Menu.scopeKey(step.id)]
-        }))
-      };
-    },
-
-    getGuideViewModel() {
-      return {
-        articles: NUTRITION_ARTICLES,
-        foodCount: FOOD_DATABASE.length
-      };
-    },
-
-    getMealDetail(dayId, mealIdx) {
-      const plan = Menu.getActivePreset().mealPlan;
-      const day = plan.find((d) => d.id === dayId);
-      if (!day || !day.meals[mealIdx]) return null;
-      const meal = day.meals[mealIdx];
-      return {
-        day,
-        meal,
-        totals: Nutrition.getMealTotals(meal),
-        imgSrc: MEAL_IMAGES[meal.imgKey] || MEAL_IMAGES.chicken
-      };
-    },
-
-    getItemDetail(itemId, isInStock = false) {
-      const scoped = Inventory.getScoped();
-      const scopedItem = (isInStock ? scoped.inStock : scoped.toBuy).find((i) => i.id === itemId);
-      if (!scopedItem) return null;
-      const rawBase = Menu.getActivePreset().shoppingItems.find((i) => i.id === itemId);
-      if (!rawBase) return null;
-      const base = Catalog.getEffectiveShopItem(rawBase);
-      const food = base.foodId ? FOOD_MAP[base.foodId] : null;
-      return { scopedItem, base, food, isInStock };
-    },
-
-    getCatalogViewModel() {
-      const q = (state.catalogSearch || '').trim().toLowerCase();
-      const foods = FOOD_DATABASE.map(Catalog.getEffectiveFood).filter((f) => {
-        if (state.catalogFilter === 'Giá ước lượng') {
-          if (!f.estimated || f.isOverridden) return false;
-        } else if (state.catalogFilter !== 'Tất cả' && f.cat !== state.catalogFilter) {
-          return false;
-        }
-        if (q) {
-          const hay = `${f.name} ${f.cat} ${f.packLabel} ${STORE_META[f.store]?.label || ''}`.toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
-      });
-      const estimatedCount = FOOD_DATABASE.map(Catalog.getEffectiveFood).filter((f) => f.estimated && !f.isOverridden).length;
-      return {
-        foods,
-        totalCount: FOOD_DATABASE.length,
-        overrideCount: Catalog.getOverrideCount(),
-        estimatedCount
-      };
-    },
-
-    getArticleDetail(articleId) {
-      return NUTRITION_ARTICLES.find((a) => a.id === articleId) || null;
-    },
-
-    /* --- Commands --- */
-    setShopScope(mode, day) {
-      const patch = { shopMode: mode };
-      if (day) patch.shopDay = day;
-      Store.patch(patch);
-    },
-    setStoreFilter(store) {
-      Store.patch({ storeFilter: store });
-    },
-    setCategoryFilter(cat) {
-      Store.patch({ shopFilter: cat });
-    },
-    setSearchQuery(q) {
-      Store.patch({ searchQuery: q });
-    },
-    toggleHideChecked() {
-      Store.patch({ hideChecked: !state.hideChecked });
-    },
-    resetShopFilters() {
-      Store.patch({
-        shopMode: 'trip1',
-        shopDay: todayId,
-        storeFilter: 'all',
-        shopFilter: 'Tất cả',
-        hideChecked: false,
-        searchQuery: ''
-      });
-    },
-    toggleShopItem(checkKey, itemName = '') {
-      const next = !state.checkedShop[checkKey];
-      state.checkedShop[checkKey] = next;
-      Store.save();
-      haptic(12);
-      announceLive(`${itemName || 'Món'}: ${next ? 'đã bỏ giỏ' : 'đã bỏ chọn'}`);
-      return next;
-    },
-    savePurchaseOverride(checkKey, qty, price) {
-      state.purchasedOverrides[checkKey] = { qty, price };
-      state.checkedShop[checkKey] = qty > 0;
-      Store.save();
-      haptic(14);
-    },
-    resetPurchaseOverride(checkKey) {
-      delete state.purchasedOverrides[checkKey];
-      Store.save();
-      haptic(10);
-    },
-    toggleInStock() {
-      Store.patch({ showInStock: !state.showInStock });
-    },
-    togglePantry() {
-      Store.patch({ pantryExpanded: !state.pantryExpanded });
-    },
-    dismissOnboarding() {
-      Store.patch({ dismissedOnboarding: true });
-      haptic(8);
-    },
-    showOnboarding() {
-      Store.patch({ dismissedOnboarding: false, activeTab: 'shop' });
-      haptic(8);
-    },
-    setActiveDay(dayId) {
-      Store.patch({ activeDay: dayId });
-    },
-    jumpToToday() {
-      Store.patch({ activeDay: todayId });
-      haptic(8);
-    },
-    toggleWeekTable() {
-      Store.patch({ showWeekTable: !state.showWeekTable });
-    },
-    togglePrepStep(id) {
-      const k = Menu.scopeKey(id);
-      state.checkedPrep[k] = !state.checkedPrep[k];
-      Store.save();
-      haptic(10);
-    },
-    resetWeek() {
-      const filterOutActive = (obj) => Object.fromEntries(
-        Object.entries(obj || {}).filter(([k]) => !Menu.belongsToActiveMenu(k))
-      );
-      Store.patch({
-        checkedShop: filterOutActive(state.checkedShop),
-        purchasedOverrides: filterOutActive(state.purchasedOverrides),
-        checkedPrep: filterOutActive(state.checkedPrep),
-        checkedLifestyle: {},
-        hideChecked: false,
-        searchQuery: ''
-      });
-      haptic(16);
-    },
-    toggleTheme: Theme.toggle,
-    setCatalogFilter(cat) {
-      Store.patch({ catalogFilter: cat });
-    },
-    setCatalogSearch(q) {
-      state.catalogSearch = q;
-      Store.save();
-    },
-    setEditingCatalogId(id) {
-      state.editingCatalogId = id;
-    },
-    saveCatalogOverride: Catalog.saveOverride,
-    resetCatalogOverride: Catalog.resetOverride,
-    resetAllCatalogOverrides: Catalog.resetAll,
-    setTab(nextTab) {
-      Store.patch({ activeTab: nextTab });
-    }
-  };
-})();
+  if (darkQuery.addEventListener) darkQuery.addEventListener('change', onThemeChange);
+  else if (darkQuery.addListener) darkQuery.addListener(onThemeChange);
+}
 
 /* ==========================================================================
    Top-Layer <dialog> Bottom Sheets (Modern Web Guidance compliant)
@@ -1205,7 +282,8 @@ function openItemSheet(itemId, isInStock = false) {
   if (!detail) return;
   const { scopedItem, base, food } = detail;
   const state = MealFacade.getState();
-  const st = STORE_META[base.store];
+  const st = MealFacade.getStoreMeta(base.store);
+  const isLoose = MealFacade.isLooseWeightStore(base.store);
   const checkKey = isInStock ? '' : scopedItem.checkKey;
   const checked = checkKey ? !!state.checkedShop[checkKey] : false;
   const displayLines = scopedItem.lines && scopedItem.lines.length ? scopedItem.lines : base.lines;
@@ -1246,9 +324,9 @@ function openItemSheet(itemId, isInStock = false) {
       ${macroHtml}
 
       <div class="bento-card bento-card--warm" style="padding:14px">
-        <p class="micro-label" style="margin-bottom:8px">${base.store === 'market' ? 'Đơn giá chợ &amp; sử dụng' : 'Quy cách siêu thị &amp; sử dụng'}</p>
+        <p class="micro-label" style="margin-bottom:8px">${isLoose ? 'Đơn giá chợ &amp; sử dụng' : 'Quy cách siêu thị &amp; sử dụng'}</p>
         <ul class="bullet-list">
-          <li class="bullet-item"><span class="bullet-dot"></span><span>${base.store === 'market'
+          <li class="bullet-item"><span class="bullet-dot"></span><span>${isLoose
             ? `Đơn giá: <strong>${escapeHtml(base.packLabel)}</strong> (${fmtVnd(base.packPrice)}), cả tuần <strong>${escapeHtml(base.week.qty)}</strong> (${fmtVnd(base.week.price)})`
             : `Pack chuẩn: <strong>${escapeHtml(base.packLabel)}</strong> (${fmtVnd(base.packPrice)}/pack), cả tuần <strong>${escapeHtml(base.week.qty)}</strong> (${fmtVnd(base.week.price)})`
           }</span></li>
@@ -1270,7 +348,9 @@ function openItemSheet(itemId, isInStock = false) {
     actionBtn.textContent = checked ? 'Bỏ đánh dấu đã mua' : 'Đánh dấu đã bỏ giỏ';
     actionBtn.className = checked ? 'app-btn-primary' : 'app-btn-accent';
     actionBtn.onclick = async () => {
-      MealFacade.toggleShopItem(checkKey, base.name);
+      const next = MealFacade.toggleShopItem(checkKey);
+      haptic(12);
+      announceLive(`${base.name}: ${next ? 'đã bỏ giỏ' : 'đã bỏ chọn'}`);
       await closeTopLayer(dialog);
       render();
     };
@@ -1314,7 +394,7 @@ function openEditQtySheet(scopedItem) {
   const unitPrice = scopedItem.packPrice / scopedItem.packSize;
   const computeAutoPrice = (qty) => Math.round((Math.max(0, qty) / scopedItem.packSize) * scopedItem.packPrice);
 
-  const isMarket = scopedItem.store === 'market';
+  const isMarket = MealFacade.isLooseWeightStore(scopedItem.store);
   const stepUnit = isMarket ? (scopedItem.packUnit === 'g' || scopedItem.packUnit === 'ml' ? 100 : 1) : scopedItem.packSize;
   const stepDownLabel = isMarket ? `-${stepUnit}${scopedItem.packUnit === 'g' || scopedItem.packUnit === 'ml' ? scopedItem.packUnit : ''}` : '-1 pack';
   const stepUpLabel = isMarket ? `+${stepUnit}${scopedItem.packUnit === 'g' || scopedItem.packUnit === 'ml' ? scopedItem.packUnit : ''}` : '+1 pack';
@@ -1398,7 +478,8 @@ function openEditQtySheet(scopedItem) {
 function renderCatalogSheet() {
   const state = MealFacade.getState();
   const { foods, totalCount, overrideCount, estimatedCount } = MealFacade.getCatalogViewModel();
-  const cats = ['Tất cả', 'Giá ước lượng', 'Đạm & Trứng', 'Tinh bột', 'Rau củ & Trái cây', 'Sữa & Đồ uống', 'Đồ khô & Gia vị'];
+  const cats = ['Tất cả', 'Giá ước lượng', ...MealFacade.getFoodCategories()];
+  const storeOptions = [...MealFacade.getStores(), MealFacade.getStoreMeta('pantry')];
 
   const bodyEl = document.getElementById('catalog-dialog-body');
   const prevScroll = bodyEl.scrollTop;
@@ -1428,7 +509,7 @@ function renderCatalogSheet() {
             <p style="font-size:14px;font-weight:600">Không tìm thấy thực phẩm phù hợp</p>
           </div>
         ` : foods.map((f) => {
-          const st = STORE_META[f.store] || STORE_META.pantry;
+          const st = MealFacade.getStoreMeta(f.store);
           const isEditing = state.editingCatalogId === f.id;
           return `
             <div class="catalog-card ${f.isOverridden ? 'is-overridden' : ''}" data-catalog-card="${f.id}">
@@ -1479,10 +560,7 @@ function renderCatalogSheet() {
                     <div class="form-field">
                       <label class="form-label" for="cat-store-${f.id}">Nơi mua</label>
                       <select id="cat-store-${f.id}" class="form-select">
-                        <option value="kfm" ${f.store === 'kfm' ? 'selected' : ''}>Kingfoodmart</option>
-                        <option value="supermarket" ${f.store === 'supermarket' ? 'selected' : ''}>BHX / Siêu thị</option>
-                        <option value="market" ${f.store === 'market' ? 'selected' : ''}>Chợ</option>
-                        <option value="pantry" ${f.store === 'pantry' ? 'selected' : ''}>Tủ đồ khô</option>
+                        ${storeOptions.map((opt) => `<option value="${escapeHtml(opt.id)}" ${f.store === opt.id ? 'selected' : ''}>${escapeHtml(opt.short)}</option>`).join('')}
                       </select>
                     </div>
                   </div>
@@ -1542,7 +620,7 @@ function renderCatalogSheet() {
   bodyEl.querySelectorAll('[data-catalog-save]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.catalogSave;
-      const base = FOOD_MAP[id];
+      const base = MealFacade.getFoodById(id);
       if (!base) return;
       const packPrice = Math.max(0, Math.round(Number(document.getElementById(`cat-price-${id}`)?.value) || 0));
       const packSize = Math.max(1, Number(document.getElementById(`cat-size-${id}`)?.value) || base.packSize);
@@ -1592,9 +670,11 @@ function openCatalogSheet() {
 function renderFilterSheet() {
   const state = MealFacade.getState();
   const vm = MealFacade.getShopViewModel();
-  const isTwoTrips = vm.isTwoTrips;
-  const cats = ['Tất cả', 'Đạm & Trứng', 'Tinh bột', 'Rau củ & Trái cây', 'Sữa & Đồ uống'];
-  const stores = ['all', 'kfm', 'supermarket', 'market'];
+  const isTwoTrips = vm.isTripMode;
+  const trips = vm.shoppingTrips;
+  const firstTripId = trips[0]?.id || 'week';
+  const cats = ['Tất cả', ...MealFacade.getShoppingCategories()];
+  const stores = ['all', ...MealFacade.getStores().map((s) => s.id)];
 
   const bodyEl = document.getElementById('filter-dialog-body');
   const prevScroll = bodyEl.scrollTop;
@@ -1616,21 +696,22 @@ function renderFilterSheet() {
       <div class="form-field">
         <span class="form-label">Chế độ xem danh sách</span>
         <div class="segmented segmented--3" role="group" aria-label="Chế độ đi chợ">
-          <button data-f-mode="trip1" type="button" class="seg-btn ${isTwoTrips ? 'is-active' : ''}">2 đợt</button>
+          <button data-f-mode="${escapeHtml(firstTripId)}" type="button" class="seg-btn ${isTwoTrips ? 'is-active' : ''}">${trips.length} đợt</button>
           <button data-f-mode="week" type="button" class="seg-btn ${state.shopMode === 'week' ? 'is-active' : ''}">Cả tuần</button>
           <button data-f-mode="day" type="button" class="seg-btn ${state.shopMode === 'day' ? 'is-active' : ''}">Theo ngày</button>
         </div>
         ${isTwoTrips ? `
-          <div class="segmented segmented--2" style="margin-top:6px">
-            <button data-f-mode="trip1" type="button" class="seg-btn ${state.shopMode === 'trip1' ? 'is-active' : ''}">Đợt 1 (T2 – T4)</button>
-            <button data-f-mode="trip2" type="button" class="seg-btn ${state.shopMode === 'trip2' ? 'is-active' : ''}">Đợt 2 (T5 – CN)</button>
+          <div class="segmented segmented--${Math.max(1, Math.min(3, trips.length))}" style="margin-top:6px">
+            ${trips.map((tr) => `
+              <button data-f-mode="${escapeHtml(tr.id)}" type="button" class="seg-btn ${state.shopMode === tr.id ? 'is-active' : ''}">${escapeHtml(tr.fullLabel)}</button>
+            `).join('')}
           </div>
         ` : ''}
         ${state.shopMode === 'day' ? `
           <div class="day-grid-7" style="margin-top:6px" role="group" aria-label="Chọn ngày đi chợ">
-            ${DAY_IDS.map((d) => `
-              <button data-f-day="${d}" type="button" class="day-capsule ${state.shopDay === d ? 'is-active' : ''}" ${state.shopDay === d ? 'aria-current="true"' : ''}>
-                <span class="day-capsule-id">${d}</span>
+            ${vm.days.map((d) => `
+              <button data-f-day="${escapeHtml(d.id)}" type="button" class="day-capsule ${state.shopDay === d.id ? 'is-active' : ''}" ${state.shopDay === d.id ? 'aria-current="true"' : ''}>
+                <span class="day-capsule-id">${escapeHtml(d.short)}</span>
               </button>
             `).join('')}
           </div>
@@ -1641,7 +722,7 @@ function renderFilterSheet() {
         <span class="form-label">Nơi mua</span>
         <div class="filter-pills-wrap">
           ${stores.map((sk) => `
-            <button type="button" data-f-store="${sk}" class="filter-pill ${state.storeFilter === sk ? 'is-active' : ''}">${STORE_META[sk].short}</button>
+            <button type="button" data-f-store="${escapeHtml(sk)}" class="filter-pill ${state.storeFilter === sk ? 'is-active' : ''}">${escapeHtml(MealFacade.getStoreMeta(sk).short)}</button>
           `).join('')}
         </div>
       </div>
@@ -1771,7 +852,7 @@ function renderToolsSheet() {
             <span class="tools-icon tools-icon--emerald">${icon('database')}</span>
             <span class="tools-text">
               <span class="tools-title">Kho thực phẩm &amp; Bảng giá</span>
-              <span class="tools-sub">${FOOD_DATABASE.length} thực phẩm chuẩn · Chỉnh giá &amp; quy cách</span>
+              <span class="tools-sub">${MealFacade.getFoodCount()} thực phẩm chuẩn · Chỉnh giá &amp; quy cách</span>
             </span>
           </span>
           <span class="tools-row-end">
@@ -1827,6 +908,8 @@ function renderToolsSheet() {
   });
   document.getElementById('btn-tools-theme')?.addEventListener('click', () => {
     const nextDark = MealFacade.toggleTheme();
+    applyTheme();
+    haptic(8);
     renderToolsSheet();
     showToast(nextDark ? 'Đã bật giao diện tối' : 'Đã bật giao diện sáng');
   });
@@ -2081,7 +1164,7 @@ function openMacroTargetSheet() {
       <div>
         <span class="micro-label" style="display:block;margin-bottom:8px">Gợi ý nhanh</span>
         <div class="macro-preset-rail" role="group" aria-label="Gợi ý nhanh mục tiêu dinh dưỡng">
-          ${MacroEngine.PRESETS.map((pr) => `
+          ${MealFacade.getMacroTargetPresets().map((pr) => `
             <button type="button" data-macro-preset="${pr.id}" data-kcal="${pr.kcal}" data-p="${pr.p}" class="filter-pill macro-preset-pill ${(pr.kcal === initKcal && pr.p === initP) ? 'is-active' : ''}" aria-pressed="${pr.kcal === initKcal && pr.p === initP}">
               <span>${escapeHtml(pr.label)}</span>
               <span class="macro-preset-sub tabular-nums">${pr.kcal.toLocaleString('vi-VN')} / ${pr.p}g</span>
@@ -2145,7 +1228,8 @@ function openMacroTargetSheet() {
       if (!targetInput) return;
       const minVal = field === 'kcal' ? 1000 : 40;
       const maxVal = field === 'kcal' ? 4500 : 320;
-      const cur = Number(targetInput.value) || (field === 'kcal' ? TARGETS.kcal : TARGETS.p);
+      const defaults = MealFacade.getDefaultTargets();
+      const cur = Number(targetInput.value) || (field === 'kcal' ? defaults.kcal : defaults.p);
       targetInput.value = String(Math.min(maxVal, Math.max(minVal, Math.round(cur + delta))));
       haptic(6);
       updatePreview();
@@ -2220,7 +1304,7 @@ function renderHeader() {
     }
   }
 
-  MealFacade.applyTheme();
+  applyTheme();
   updateNavActive();
 }
 
@@ -2259,7 +1343,9 @@ function renderShopTab() {
 
   const scopePillLabel = state.shopMode === 'week'
     ? 'Đang xem: Cả tuần'
-    : `Đang xem: ${DAY_FULL_LABELS[state.shopDay] || state.shopDay}`;
+    : `Đang xem: ${MealFacade.getDayLabel(state.shopDay)}`;
+  const trips = vm.shoppingTrips;
+  const firstTripId = trips[0]?.id || 'week';
 
   const heroCard = `
     <section class="bento-card hero-card stagger-in" style="--i:0">
@@ -2281,23 +1367,24 @@ function renderShopTab() {
         </div>
       </div>
 
-      ${vm.isTwoTrips ? `
-        <div class="segmented segmented--2" role="group" aria-label="Chọn đợt đi chợ">
-          <button data-shop-mode="trip1" type="button" class="seg-btn ${state.shopMode === 'trip1' ? 'is-active' : ''}">Đợt 1 (T2 – T4)</button>
-          <button data-shop-mode="trip2" type="button" class="seg-btn ${state.shopMode === 'trip2' ? 'is-active' : ''}">Đợt 2 (T5 – CN)</button>
+      ${vm.isTripMode ? `
+        <div class="segmented segmented--${Math.max(1, Math.min(3, trips.length))}" role="group" aria-label="Chọn đợt đi chợ">
+          ${trips.map((tr) => `
+            <button data-shop-mode="${escapeHtml(tr.id)}" type="button" class="seg-btn ${state.shopMode === tr.id ? 'is-active' : ''}">${escapeHtml(tr.fullLabel)}</button>
+          `).join('')}
         </div>
       ` : `
         <div class="scope-banner">
           <span class="scope-banner-label">${scopePillLabel}</span>
-          <button data-shop-mode="trip1" type="button" class="scope-reset-link">Về 2 đợt</button>
+          <button data-shop-mode="${escapeHtml(firstTripId)}" type="button" class="scope-reset-link">Về ${trips.length} đợt</button>
         </div>
         ${state.shopMode === 'day' ? `
           <div class="day-grid-7" role="group" aria-label="Chọn ngày đi chợ">
-            ${DAY_IDS.map((d) => {
-              const active = state.shopDay === d;
+            ${vm.days.map((d) => {
+              const active = state.shopDay === d.id;
               return `
-                <button data-shop-day="${d}" type="button" class="day-capsule ${active ? 'is-active' : ''} ${d === vm.todayId ? 'is-today' : ''}" ${active ? 'aria-current="true"' : ''}>
-                  <span class="day-capsule-id">${d}</span>
+                <button data-shop-day="${escapeHtml(d.id)}" type="button" class="day-capsule ${active ? 'is-active' : ''} ${d.id === vm.todayId ? 'is-today' : ''}" ${active ? 'aria-current="true"' : ''}>
+                  <span class="day-capsule-id">${escapeHtml(d.short)}</span>
                 </button>
               `;
             }).join('')}
@@ -2341,7 +1428,7 @@ function renderShopTab() {
   const listHtml = groupEntries.length === 0
     ? `<div class="bento-card ${vm.isNoBuyScope ? 'bento-card--accent' : ''}" style="padding:32px 20px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px">
          <span style="width:46px;height:46px;border-radius:999px;background:var(--app-accent-soft);color:var(--app-accent-ink);display:inline-flex;align-items:center;justify-content:center">${icon('check')}</span>
-         <p style="font-size:15px;font-weight:700">${vm.isNoBuyScope ? (state.shopMode === 'trip2' ? 'Đợt 2 đã đủ nguyên liệu' : `Hôm nay (${state.shopDay}) không cần đi chợ`) : 'Không có món nào khớp bộ lọc'}</p>
+         <p style="font-size:15px;font-weight:700">${vm.isNoBuyScope ? (vm.isLaterTrip && vm.activeTrip ? `${escapeHtml(vm.activeTrip.label)} đã đủ nguyên liệu` : `Hôm nay (${escapeHtml(state.shopDay)}) không cần đi chợ`) : 'Không có món nào khớp bộ lọc'}</p>
          <p style="font-size:13px;color:var(--app-muted);max-width:260px;line-height:1.45">${vm.isNoBuyScope ? 'Toàn bộ nguyên liệu đã có sẵn từ đợt/ngày bạn mua trước đó.' : 'Thử đổi cửa hàng hoặc nhấn Xóa lọc để xem lại danh sách.'}</p>
        </div>`
     : groupEntries.map(([cat, items], gIdx) => {
@@ -2356,7 +1443,7 @@ function renderShopTab() {
             <ul class="shop-list" role="list" aria-labelledby="${headId}">
               ${items.map((item) => {
                 const checked = !!state.checkedShop[item.checkKey];
-                const st = STORE_META[item.store];
+                const st = MealFacade.getStoreMeta(item.store);
                 const eager = globalIdx++ < 6;
                 return `
                   <li class="shop-row ${checked ? 'is-checked' : ''}" data-check-key="${item.checkKey}" data-item-id="${item.id}" data-item-name="${escapeHtml(item.name)}">
@@ -2402,9 +1489,9 @@ function renderShopTab() {
         `;
       }).join('');
 
-  const showInStockSection = (state.shopMode === 'day' || state.shopMode === 'trip2') && vm.filteredInStock.length > 0;
-  const inStockTitle = state.shopMode === 'trip2'
-    ? `Đã có sẵn từ Đợt 1 (${vm.filteredInStock.length} món)`
+  const showInStockSection = (state.shopMode === 'day' || vm.isLaterTrip) && vm.filteredInStock.length > 0;
+  const inStockTitle = vm.isLaterTrip && vm.previousTripLabel
+    ? `Đã có sẵn từ ${escapeHtml(vm.previousTripLabel)} (${vm.filteredInStock.length} món)`
     : `Đã có sẵn trong tủ (${vm.filteredInStock.length} món)`;
 
   const inStockHtml = showInStockSection ? `
@@ -2430,6 +1517,7 @@ function renderShopTab() {
     </section>
   ` : '';
 
+  const pantryStaples = vm.pantryStaples;
   const pantryHtml = `
     <section class="bento-card bento-card--warm pantry-accordion">
       <button id="btn-toggle-pantry" type="button" class="pantry-accordion-btn" aria-expanded="${state.pantryExpanded}">
@@ -2437,18 +1525,15 @@ function renderShopTab() {
           <span style="color:var(--app-accent-ink);display:inline-flex">${icon('package')}</span>
           <span>
             <span class="pantry-accordion-title">Tủ đồ khô &amp; Gia vị Việt</span>
-            <span class="pantry-accordion-sub">${PANTRY_ITEMS.length} món dự trữ · không tính vào giỏ tuần</span>
+            <span class="pantry-accordion-sub">${pantryStaples.length} món dự trữ · không tính vào giỏ tuần</span>
           </span>
         </span>
         ${icon(state.pantryExpanded ? 'chevron-up' : 'chevron-down')}
       </button>
       ${state.pantryExpanded ? `
         <div class="pantry-accordion-body">
-          ${PANTRY_ITEMS.map((p) => {
-            const eff = p.foodId && FOOD_MAP[p.foodId] ? MealFacade.getEffectiveFood(FOOD_MAP[p.foodId]) : null;
-            const detailText = eff && eff.isOverridden
-              ? `${eff.packLabel} — ${fmtVnd(eff.packPrice)} · ${p.detail}`
-              : p.detail;
+          ${pantryStaples.map((p) => {
+            const detailText = `${p.packLabel} — ${fmtVnd(p.packPrice)}${p.isOverridden ? ' · Đã sửa giá' : ''}`;
             return `
               <div class="pantry-row">
                 ${p.img
@@ -2671,7 +1756,9 @@ function setupSwipeableShopLists() {
     const willBeChecked = !state.checkedShop[key];
 
     if (state.hideChecked && willBeChecked) {
-      MealFacade.toggleShopItem(key, name);
+      MealFacade.toggleShopItem(key);
+      haptic(12);
+      announceLive(`${name || 'Món'}: đã bỏ giỏ`);
       viewportObs.unobserve(row);
       if (resizeObs) resizeObs.unobserve(track);
       rowHandles.get(row)?.innerObs.disconnect();
@@ -2696,10 +1783,12 @@ function setupSwipeableShopLists() {
       return;
     }
 
-    const nowChecked = MealFacade.toggleShopItem(key, name);
+    const nowChecked = MealFacade.toggleShopItem(key);
+    haptic(12);
+    announceLive(`${name || 'Món'}: ${nowChecked ? 'đã bỏ giỏ' : 'đã bỏ chọn'}`);
     showToast(`${nowChecked ? 'Đã bỏ giỏ' : 'Đã hoàn tác'}: ${name}`);
 
-    if (state.shopMode === 'day' || state.shopMode === 'trip1' || state.shopMode === 'trip2') {
+    if (state.shopMode !== 'week') {
       track.scrollTo({ left: track.clientWidth, behavior: reduceMotion() ? 'instant' : 'smooth' });
       setTimeout(() => render(), 240);
       return;
@@ -2854,7 +1943,7 @@ function renderMenuTab() {
     const isInitialDay = d.id === activeDayObj.id;
     const cards = d.meals.map((m, idx) => {
       const mt = MealFacade.getMealDetail(d.id, idx).totals;
-      const imgSrc = MEAL_IMAGES[m.imgKey] || MEAL_IMAGES.chicken;
+      const imgSrc = MealFacade.resolveMealImage(m.imgKey);
       const isLcp = isInitialDay && idx === 0;
       const visibleItems = m.items.slice(0, 3);
       const extraCount = m.items.length - visibleItems.length;
@@ -2907,7 +1996,8 @@ function renderMenuTab() {
 /* ==========================================================================
    Tab 3: Sơ chế — Focus Mode Dark Kitchen Timer Studio
    ========================================================================== */
-let timerState = { seconds: 1200, total: 1200, label: "Hấp khoai lang & khoai tây (20')", running: false, intervalId: null };
+const initialTimerPreset = MealFacade.getKitchenTimerPresets()[0] || { seconds: 600, label: "Đồng hồ bếp (10')" };
+let timerState = { seconds: initialTimerPreset.seconds, total: initialTimerPreset.seconds, label: initialTimerPreset.label, running: false, intervalId: null };
 
 function formatTimer(sec) {
   const m = Math.floor(sec / 60);
@@ -2922,13 +2012,7 @@ function getTimerPct() {
 
 function renderPrepTab() {
   const vm = MealFacade.getPrepViewModel();
-
-  const presets = [
-    { secs: 1200, short: "Hấp khoai 20'", label: "Hấp khoai lang & khoai tây (20')" },
-    { secs: 600,  short: "Saba áp chảo 10'", label: "Áp chảo cá saba sốt cà (10')" },
-    { secs: 600,  short: "Bún canh 10'", label: "Nấu bún canh sáng nhanh (10')" },
-    { secs: 480,  short: "Rim / Xào 8'", label: "Rim sườn / xào dầu hào (8')" }
-  ];
+  const presets = vm.timerPresets;
 
   const stepsHtml = vm.steps.map((step, idx) => {
     if (step.done) {
@@ -2975,7 +2059,7 @@ function renderPrepTab() {
       <div class="timer-presets">
         ${presets.map((p) => {
           const active = timerState.label === p.label;
-          return `<button data-preset="${p.secs}" data-preset-label="${p.label}" type="button" class="btn-preset ${active ? 'is-active' : ''}">${p.short}</button>`;
+          return `<button data-preset="${p.seconds}" data-preset-label="${escapeHtml(p.label)}" type="button" class="btn-preset ${active ? 'is-active' : ''}">${escapeHtml(p.short)}</button>`;
         }).join('')}
       </div>
 
@@ -3401,7 +2485,10 @@ function bindDynamicEvents() {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         const row = btn.closest('.shop-row');
-        MealFacade.toggleShopItem(btn.dataset.toggleKey, row?.dataset.itemName || '');
+        const name = row?.dataset.itemName || '';
+        const next = MealFacade.toggleShopItem(btn.dataset.toggleKey);
+        haptic(12);
+        announceLive(`${name || 'Món'}: ${next ? 'đã bỏ giỏ' : 'đã bỏ chọn'}`);
         render();
       });
     });
@@ -3607,10 +2694,11 @@ document.getElementById('btn-macro-target-save')?.addEventListener('click', asyn
 });
 
 document.getElementById('btn-macro-target-reset')?.addEventListener('click', async () => {
+  const defaults = MealFacade.getDefaultTargets();
   MealFacade.resetCustomTargets();
   await closeTopLayer(macroTargetDialog);
   render();
-  showToast(`Đã về mặc định (${TARGETS.kcal.toLocaleString('vi-VN')} kcal · ${TARGETS.p}g P)`);
+  showToast(`Đã về mặc định (${defaults.kcal.toLocaleString('vi-VN')} kcal · ${defaults.p}g P)`);
 });
 
 document.getElementById('btn-filter-apply')?.addEventListener('click', () => closeTopLayer(filterDialog));

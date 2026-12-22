@@ -8,6 +8,7 @@ const SHELL_PRECACHE_URLS = [
   './index.html',
   './styles.css',
   './data.js',
+  './domain.js',
   './app.js',
   './manifest.webmanifest'
 ];

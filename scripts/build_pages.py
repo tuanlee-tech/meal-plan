@@ -30,6 +30,7 @@ HASH_FILES = (
     "index.html",
     "styles.css",
     "data.js",
+    "domain.js",
     "app.js",
     "manifest.webmanifest",
     "sw.js",
@@ -48,6 +49,8 @@ HEADERS_CONTENT = """/
 /styles.css
   Cache-Control: no-cache, must-revalidate
 /app.js
+  Cache-Control: no-cache, must-revalidate
+/domain.js
   Cache-Control: no-cache, must-revalidate
 /data.js
   Cache-Control: no-cache, must-revalidate
@@ -89,8 +92,8 @@ def main():
 
     build_id = compute_build_id()
 
-    # 1. Copy CSS & app logic unchanged
-    for name in ("styles.css", "app.js"):
+    # 1. Copy CSS, domain layer & app logic unchanged
+    for name in ("styles.css", "domain.js", "app.js"):
         shutil.copy2(os.path.join(SRC_DIR, name), os.path.join(OUT_DIR, name))
 
     # 2. Copy HTML, data.js, and sw.js with ../assets/ rewritten and build_id stamped
@@ -104,6 +107,7 @@ def main():
     )
     html_raw = html_raw.replace('href="./styles.css"', f'href="./styles.css?v={build_id}"')
     html_raw = html_raw.replace('src="./data.js"', f'src="./data.js?v={build_id}"')
+    html_raw = html_raw.replace('src="./domain.js"', f'src="./domain.js?v={build_id}"')
     html_raw = html_raw.replace('src="./app.js"', f'src="./app.js?v={build_id}"')
     write_text(os.path.join(OUT_DIR, "index.html"), html_raw)
 
@@ -114,6 +118,7 @@ def main():
     )
     sw_raw = sw_raw.replace("'./styles.css'", f"'./styles.css?v={build_id}'")
     sw_raw = sw_raw.replace("'./data.js'", f"'./data.js?v={build_id}'")
+    sw_raw = sw_raw.replace("'./domain.js'", f"'./domain.js?v={build_id}'")
     sw_raw = sw_raw.replace("'./app.js'", f"'./app.js?v={build_id}'")
     write_text(os.path.join(OUT_DIR, "sw.js"), sw_raw)
 

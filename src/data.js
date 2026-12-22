@@ -1,6 +1,38 @@
 /* Structured Vietnamese Nutrition, 61-Food Warehouse & 4 Themed Menu Presets (v8.5 PWA) */
+const SYSTEM_TEMPLATE_VERSION = '1.0.0';
 const TARGETS = { kcal: 1750, p: 145, c: 165, f: 60 };
-const DAY_IDS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+const BASE_DAYS = [
+  { id: 'T2', short: 'T2', label: 'Thứ 2' },
+  { id: 'T3', short: 'T3', label: 'Thứ 3' },
+  { id: 'T4', short: 'T4', label: 'Thứ 4' },
+  { id: 'T5', short: 'T5', label: 'Thứ 5' },
+  { id: 'T6', short: 'T6', label: 'Thứ 6' },
+  { id: 'T7', short: 'T7', label: 'Thứ 7' },
+  { id: 'CN', short: 'CN', label: 'Chủ nhật' }
+];
+const DAY_IDS = BASE_DAYS.map((d) => d.id);
+const FOOD_CATEGORIES = [
+  'Đạm & Trứng',
+  'Tinh bột',
+  'Rau củ & Trái cây',
+  'Sữa & Đồ uống',
+  'Đồ khô & Gia vị'
+];
+const BASE_STORES = [
+  { id: 'kfm', label: 'Kingfoodmart', short: 'Kingfoodmart', tone: 'orange', isLooseWeight: false, sortOrder: 1 },
+  { id: 'supermarket', label: 'Bách Hóa Xanh / Siêu thị', short: 'BHX / Siêu thị', tone: 'emerald', isLooseWeight: false, sortOrder: 2 },
+  { id: 'market', label: 'Chợ', short: 'Chợ', tone: 'sky', isLooseWeight: true, sortOrder: 3 }
+];
+const BASE_SHOPPING_TRIPS = [
+  { id: 'trip1', label: 'Đợt 1', fullLabel: 'Đợt 1 (T2 – T4)', days: ['T2', 'T3', 'T4'], sortOrder: 1 },
+  { id: 'trip2', label: 'Đợt 2', fullLabel: 'Đợt 2 (T5 – CN)', days: ['T5', 'T6', 'T7', 'CN'], sortOrder: 2 }
+];
+const BASE_TIMER_PRESETS = [
+  { id: 'tp_steam', seconds: 1200, short: "Hấp khoai 20'", label: "Hấp khoai lang & khoai tây (20')", sortOrder: 1 },
+  { id: 'tp_panfry', seconds: 600, short: "Saba áp chảo 10'", label: "Áp chảo cá saba sốt cà (10')", sortOrder: 2 },
+  { id: 'tp_soup', seconds: 600, short: "Bún canh 10'", label: "Nấu bún canh sáng nhanh (10')", sortOrder: 3 },
+  { id: 'tp_stirfry', seconds: 480, short: "Rim / Xào 8'", label: "Rim sườn / xào dầu hào (8')", sortOrder: 4 }
+];
 
 const MEAL_IMAGES = {
   toast: "../assets/images/toast.webp",
@@ -95,75 +127,75 @@ const ITEM_IMAGES = {
    ========================================================================== */
 const FOOD_DATABASE = [
   // --- Nhóm Đạm & Trứng ---
-  { id: 'uc_ga', name: 'Ức gà không da', cat: 'Đạm & Trứng', baseQty: 100, baseUnit: 'g', kcal: 106, p: 22.5, c: 0, f: 1.9, shopId: 'p1', store: 'kfm', packSize: 500, packUnit: 'g', packLabel: '1 khay 500g', packPrice: 52000, isPantry: false, estimated: false, img: '../assets/images/items/shop_chicken_breast.webp' },
-  { id: 'ma_dui_ga', name: 'Má đùi gà không xương, không da', cat: 'Đạm & Trứng', baseQty: 100, baseUnit: 'g', kcal: 116, p: 18.6, c: 0, f: 7.9, shopId: 'p2', store: 'kfm', packSize: 500, packUnit: 'g', packLabel: '1 khay 500g', packPrice: 59500, isPantry: false, estimated: false, img: '../assets/images/items/shop_chicken_thigh.webp' },
-  { id: 'than_lon', name: 'Thịt thăn lợn', cat: 'Đạm & Trứng', baseQty: 100, baseUnit: 'g', kcal: 116, p: 21.8, c: 0, f: 3.2, shopId: 'p3', store: 'kfm', packSize: 400, packUnit: 'g', packLabel: '1 khay 400g', packPrice: 69200, isPantry: false, estimated: false, img: '../assets/images/items/shop_pork_tenderloin.webp' },
-  { id: 'suon_cot_let', name: 'Sườn cốt lết heo', cat: 'Đạm & Trứng', baseQty: 100, baseUnit: 'g', kcal: 155, p: 21.6, c: 0, f: 6.9, shopId: 'p10', store: 'kfm', packSize: 400, packUnit: 'g', packLabel: '1 khay 400g', packPrice: 50000, isPantry: false, estimated: false, img: '../assets/images/items/shop_pork_chop.webp' },
-  { id: 'suon_non', name: 'Sườn non heo', cat: 'Đạm & Trứng', baseQty: 100, baseUnit: 'g', kcal: 198, p: 15.8, c: 0, f: 14.8, shopId: 'p11', store: 'kfm', packSize: 400, packUnit: 'g', packLabel: '1 khay 400g', packPrice: 100000, isPantry: false, estimated: false, img: '../assets/images/items/shop_pork_ribs.webp' },
-  { id: 'ca_saba', name: 'Cá saba Na Uy phi lê', cat: 'Đạm & Trứng', baseQty: 100, baseUnit: 'g', kcal: 261, p: 24, c: 0, f: 18, shopId: 'p9', store: 'kfm', packSize: 250, packUnit: 'g', packLabel: '1 gói 250g', packPrice: 79900, isPantry: false, estimated: false, img: '../assets/images/items/shop_saba_fillet.webp' },
-  { id: 'ca_basa', name: 'Cá basa phi lê VietGAP', cat: 'Đạm & Trứng', baseQty: 100, baseUnit: 'g', kcal: 95, p: 16.5, c: 0, f: 3, shopId: 'p4', store: 'kfm', packSize: 300, packUnit: 'g', packLabel: '1 vỉ 300g', packPrice: 40000, isPantry: false, estimated: false, img: '../assets/images/items/shop_basa_fillet.webp' },
-  { id: 'dui_bo', name: 'Thịt đùi bò nạc', cat: 'Đạm & Trứng', baseQty: 100, baseUnit: 'g', kcal: 121, p: 23.4, c: 0, f: 3, shopId: 'p5', store: 'supermarket', packSize: 200, packUnit: 'g', packLabel: '1 khay 200g', packPrice: 47500, isPantry: false, estimated: false, img: '../assets/images/items/shop_beef_round.webp' },
-  { id: 'tom_the', name: 'Tôm thẻ tươi', cat: 'Đạm & Trứng', baseQty: 100, baseUnit: 'g', kcal: 95, p: 20.9, c: 0, f: 0.7, shopId: 'p6', store: 'market', packSize: 100, packUnit: 'g', packLabel: 'Cân lẻ theo lạng (20.000đ/100g cả vỏ)', packPrice: 20000, isPantry: false, estimated: false, buyRatio: 200 / 140, img: '../assets/images/items/shop_shrimp_raw.webp' },
-  { id: 'trung', name: 'Trứng gà công nghiệp', cat: 'Đạm & Trứng', baseQty: 1, baseUnit: 'quả', kcal: 70, p: 6.2, c: 0.7, f: 4.7, shopId: 'p7', store: 'supermarket', packSize: 10, packUnit: 'quả', packLabel: '1 vỉ 10 quả', packPrice: 28000, isPantry: false, estimated: false, img: '../assets/images/items/shop_eggs.webp' },
-  { id: 'dau_hu', name: 'Đậu hũ ta Vị Nguyên', cat: 'Đạm & Trứng', baseQty: 280, baseUnit: 'g', kcal: 278, p: 25.3, c: 2.9, f: 18.4, shopId: 'p8', store: 'supermarket', packSize: 280, packUnit: 'g', packLabel: '1 hộp 280g', packPrice: 13500, isPantry: false, estimated: false, img: '../assets/images/items/shop_tofu.webp' },
+  { id: 'uc_ga', name: 'Ức gà không da', cat: 'Đạm & Trứng', macroRole: 'protein', baseQty: 100, baseUnit: 'g', kcal: 106, p: 22.5, c: 0, f: 1.9, shopId: 'p1', store: 'kfm', packSize: 500, packUnit: 'g', packLabel: '1 khay 500g', packPrice: 52000, isPantry: false, estimated: false, img: '../assets/images/items/shop_chicken_breast.webp' },
+  { id: 'ma_dui_ga', name: 'Má đùi gà không xương, không da', cat: 'Đạm & Trứng', macroRole: 'protein', baseQty: 100, baseUnit: 'g', kcal: 116, p: 18.6, c: 0, f: 7.9, shopId: 'p2', store: 'kfm', packSize: 500, packUnit: 'g', packLabel: '1 khay 500g', packPrice: 59500, isPantry: false, estimated: false, img: '../assets/images/items/shop_chicken_thigh.webp' },
+  { id: 'than_lon', name: 'Thịt thăn lợn', cat: 'Đạm & Trứng', macroRole: 'protein', baseQty: 100, baseUnit: 'g', kcal: 116, p: 21.8, c: 0, f: 3.2, shopId: 'p3', store: 'kfm', packSize: 400, packUnit: 'g', packLabel: '1 khay 400g', packPrice: 69200, isPantry: false, estimated: false, img: '../assets/images/items/shop_pork_tenderloin.webp' },
+  { id: 'suon_cot_let', name: 'Sườn cốt lết heo', cat: 'Đạm & Trứng', macroRole: 'protein', baseQty: 100, baseUnit: 'g', kcal: 155, p: 21.6, c: 0, f: 6.9, shopId: 'p10', store: 'kfm', packSize: 400, packUnit: 'g', packLabel: '1 khay 400g', packPrice: 50000, isPantry: false, estimated: false, img: '../assets/images/items/shop_pork_chop.webp' },
+  { id: 'suon_non', name: 'Sườn non heo', cat: 'Đạm & Trứng', macroRole: 'protein', baseQty: 100, baseUnit: 'g', kcal: 198, p: 15.8, c: 0, f: 14.8, shopId: 'p11', store: 'kfm', packSize: 400, packUnit: 'g', packLabel: '1 khay 400g', packPrice: 100000, isPantry: false, estimated: false, img: '../assets/images/items/shop_pork_ribs.webp' },
+  { id: 'ca_saba', name: 'Cá saba Na Uy phi lê', cat: 'Đạm & Trứng', macroRole: 'protein', baseQty: 100, baseUnit: 'g', kcal: 261, p: 24, c: 0, f: 18, shopId: 'p9', store: 'kfm', packSize: 250, packUnit: 'g', packLabel: '1 gói 250g', packPrice: 79900, isPantry: false, estimated: false, img: '../assets/images/items/shop_saba_fillet.webp' },
+  { id: 'ca_basa', name: 'Cá basa phi lê VietGAP', cat: 'Đạm & Trứng', macroRole: 'protein', baseQty: 100, baseUnit: 'g', kcal: 95, p: 16.5, c: 0, f: 3, shopId: 'p4', store: 'kfm', packSize: 300, packUnit: 'g', packLabel: '1 vỉ 300g', packPrice: 40000, isPantry: false, estimated: false, img: '../assets/images/items/shop_basa_fillet.webp' },
+  { id: 'dui_bo', name: 'Thịt đùi bò nạc', cat: 'Đạm & Trứng', macroRole: 'protein', baseQty: 100, baseUnit: 'g', kcal: 121, p: 23.4, c: 0, f: 3, shopId: 'p5', store: 'supermarket', packSize: 200, packUnit: 'g', packLabel: '1 khay 200g', packPrice: 47500, isPantry: false, estimated: false, img: '../assets/images/items/shop_beef_round.webp' },
+  { id: 'tom_the', name: 'Tôm thẻ tươi', cat: 'Đạm & Trứng', macroRole: 'protein', baseQty: 100, baseUnit: 'g', kcal: 95, p: 20.9, c: 0, f: 0.7, shopId: 'p6', store: 'market', packSize: 100, packUnit: 'g', packLabel: 'Cân lẻ theo lạng (20.000đ/100g cả vỏ)', packPrice: 20000, isPantry: false, estimated: false, buyRatio: 200 / 140, img: '../assets/images/items/shop_shrimp_raw.webp' },
+  { id: 'trung', name: 'Trứng gà công nghiệp', cat: 'Đạm & Trứng', macroRole: 'protein', baseQty: 1, baseUnit: 'quả', kcal: 70, p: 6.2, c: 0.7, f: 4.7, shopId: 'p7', store: 'supermarket', packSize: 10, packUnit: 'quả', packLabel: '1 vỉ 10 quả', packPrice: 28000, isPantry: false, estimated: false, img: '../assets/images/items/shop_eggs.webp' },
+  { id: 'dau_hu', name: 'Đậu hũ ta Vị Nguyên', cat: 'Đạm & Trứng', macroRole: 'protein', baseQty: 280, baseUnit: 'g', kcal: 278, p: 25.3, c: 2.9, f: 18.4, shopId: 'p8', store: 'supermarket', packSize: 280, packUnit: 'g', packLabel: '1 hộp 280g', packPrice: 13500, isPantry: false, estimated: false, img: '../assets/images/items/shop_tofu.webp' },
 
   // --- Nhóm Tinh bột ---
-  { id: 'bun_tuoi', name: 'Bún tươi Ba Khánh', cat: 'Tinh bột', baseQty: 100, baseUnit: 'g', kcal: 124, p: 2.4, c: 27.9, f: 0, shopId: 'c4', store: 'kfm', packSize: 500, packUnit: 'g', packLabel: '1 gói 500g', packPrice: 12000, isPantry: false, estimated: false, img: '../assets/images/items/shop_fresh_vermicelli.webp' },
-  { id: 'banh_da', name: 'Bánh đa khô Vifon', cat: 'Tinh bột', baseQty: 100, baseUnit: 'g', kcal: 348, p: 6.5, c: 79, f: 0.6, shopId: 'c5', store: 'kfm', packSize: 300, packUnit: 'g', packLabel: '1 gói 300g', packPrice: 27000, isPantry: false, estimated: false, img: '../assets/images/items/shop_red_rice_noodles.webp' },
-  { id: 'mi_udon', name: 'Mì Udon tươi Ottogi', cat: 'Tinh bột', baseQty: 200, baseUnit: 'g', kcal: 270, p: 7, c: 58, f: 1.1, shopId: 'c6', store: 'kfm', packSize: 200, packUnit: 'g', packLabel: '1 gói 200g', packPrice: 19000, isPantry: false, estimated: false, img: '../assets/images/items/shop_fresh_udon.webp' },
-  { id: 'banh_bao_khong', name: 'Bánh bao không nhân Thọ Phát', cat: 'Tinh bột', baseQty: 1, baseUnit: 'cái', kcal: 145, p: 4.2, c: 28, f: 1.8, shopId: 'c7', store: 'kfm', packSize: 6, packUnit: 'cái', packLabel: '1 gói 6 cái (300g)', packPrice: 25000, isPantry: false, estimated: false, img: '../assets/images/items/shop_plain_bao.webp' },
-  { id: 'khoai_lang', name: 'Khoai lang mật', cat: 'Tinh bột', baseQty: 100, baseUnit: 'g', kcal: 111, p: 1.7, c: 24.9, f: 0.2, shopId: 'c2', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 túi 500g', packPrice: 12500, isPantry: false, estimated: false, img: '../assets/images/items/shop_sweet_potato.webp' },
-  { id: 'khoai_tay', name: 'Khoai tây', cat: 'Tinh bột', baseQty: 100, baseUnit: 'g', kcal: 96, p: 2, c: 21.9, f: 0, shopId: 'c3', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 túi 500g', packPrice: 15300, isPantry: false, estimated: false, img: '../assets/images/items/shop_baby_potato.webp' },
-  { id: 'com_st25', name: 'Cơm trắng ST25 (chín)', cat: 'Tinh bột', baseQty: 100, baseUnit: 'g', kcal: 131, p: 3, c: 29, f: 0.4, shopId: null, store: 'pantry', packSize: 5000, packUnit: 'g', packLabel: '1 túi gạo 5kg', packPrice: 185000, isPantry: true, estimated: true, img: '../assets/images/items/shop_pantry_staples.webp' },
-  { id: 'banh_trang', name: 'Bánh tráng cuốn mè đen Phương Nguyên', cat: 'Tinh bột', baseQty: 100, baseUnit: 'g', kcal: 368, p: 5.46, c: 80.6, f: 2.61, shopId: null, store: 'pantry', packSize: 200, packUnit: 'g', packLabel: '1 gói 200g', packPrice: 28000, isPantry: true, estimated: true, img: '../assets/images/items/shop_pantry_staples.webp' },
+  { id: 'bun_tuoi', name: 'Bún tươi Ba Khánh', cat: 'Tinh bột', macroRole: 'carb', baseQty: 100, baseUnit: 'g', kcal: 124, p: 2.4, c: 27.9, f: 0, shopId: 'c4', store: 'kfm', packSize: 500, packUnit: 'g', packLabel: '1 gói 500g', packPrice: 12000, isPantry: false, estimated: false, img: '../assets/images/items/shop_fresh_vermicelli.webp' },
+  { id: 'banh_da', name: 'Bánh đa khô Vifon', cat: 'Tinh bột', macroRole: 'carb', baseQty: 100, baseUnit: 'g', kcal: 348, p: 6.5, c: 79, f: 0.6, shopId: 'c5', store: 'kfm', packSize: 300, packUnit: 'g', packLabel: '1 gói 300g', packPrice: 27000, isPantry: false, estimated: false, img: '../assets/images/items/shop_red_rice_noodles.webp' },
+  { id: 'mi_udon', name: 'Mì Udon tươi Ottogi', cat: 'Tinh bột', macroRole: 'carb', baseQty: 200, baseUnit: 'g', kcal: 270, p: 7, c: 58, f: 1.1, shopId: 'c6', store: 'kfm', packSize: 200, packUnit: 'g', packLabel: '1 gói 200g', packPrice: 19000, isPantry: false, estimated: false, img: '../assets/images/items/shop_fresh_udon.webp' },
+  { id: 'banh_bao_khong', name: 'Bánh bao không nhân Thọ Phát', cat: 'Tinh bột', macroRole: 'carb', baseQty: 1, baseUnit: 'cái', kcal: 145, p: 4.2, c: 28, f: 1.8, shopId: 'c7', store: 'kfm', packSize: 6, packUnit: 'cái', packLabel: '1 gói 6 cái (300g)', packPrice: 25000, isPantry: false, estimated: false, img: '../assets/images/items/shop_plain_bao.webp' },
+  { id: 'khoai_lang', name: 'Khoai lang mật', cat: 'Tinh bột', macroRole: 'carb', baseQty: 100, baseUnit: 'g', kcal: 111, p: 1.7, c: 24.9, f: 0.2, shopId: 'c2', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 túi 500g', packPrice: 12500, isPantry: false, estimated: false, img: '../assets/images/items/shop_sweet_potato.webp' },
+  { id: 'khoai_tay', name: 'Khoai tây', cat: 'Tinh bột', macroRole: 'carb', baseQty: 100, baseUnit: 'g', kcal: 96, p: 2, c: 21.9, f: 0, shopId: 'c3', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 túi 500g', packPrice: 15300, isPantry: false, estimated: false, img: '../assets/images/items/shop_baby_potato.webp' },
+  { id: 'com_st25', name: 'Cơm trắng ST25 (chín)', cat: 'Tinh bột', macroRole: 'carb', baseQty: 100, baseUnit: 'g', kcal: 131, p: 3, c: 29, f: 0.4, shopId: null, store: 'pantry', packSize: 5000, packUnit: 'g', packLabel: '1 túi gạo 5kg', packPrice: 185000, isPantry: true, estimated: true, img: '../assets/images/items/shop_pantry_staples.webp' },
+  { id: 'banh_trang', name: 'Bánh tráng cuốn mè đen Phương Nguyên', cat: 'Tinh bột', macroRole: 'carb', baseQty: 100, baseUnit: 'g', kcal: 368, p: 5.46, c: 80.6, f: 2.61, shopId: null, store: 'pantry', packSize: 200, packUnit: 'g', packLabel: '1 gói 200g', packPrice: 28000, isPantry: true, estimated: true, img: '../assets/images/items/shop_pantry_staples.webp' },
 
   // --- Nhóm Rau củ & Trái cây ---
-  { id: 'sup_lo', name: 'Súp lơ xanh', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 34, p: 2.6, c: 5.3, f: 0.3, shopId: 'v1', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 bông 500g', packPrice: 19000, isPantry: false, estimated: false, img: '../assets/images/items/shop_broccoli.webp' },
-  { id: 'cai_thia', name: 'Cải thìa VietGAP', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 13, p: 1.5, c: 2.2, f: 0.2, shopId: 'v2', store: 'kfm', packSize: 300, packUnit: 'g', packLabel: '1 gói 300g', packPrice: 18000, isPantry: false, estimated: false, img: '../assets/images/items/shop_bok_choy.webp' },
-  { id: 'cai_thao', name: 'Cải thảo', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 16, p: 1.2, c: 3.2, f: 0.2, shopId: 'v7', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 bắp 500g', packPrice: 12000, isPantry: false, estimated: false, img: '../assets/images/items/shop_napa_cabbage.webp' },
-  { id: 'bap_cai', name: 'Bắp cải trắng', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 25, p: 1.3, c: 5.8, f: 0.1, shopId: 'v12', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 nửa bắp 500g', packPrice: 8000, isPantry: false, estimated: false, img: '../assets/images/items/shop_white_cabbage.webp' },
-  { id: 'dau_que', name: 'Đậu que (đậu cô ve)', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 39, p: 2.1, c: 7.3, f: 0.1, shopId: 'v3', store: 'supermarket', packSize: 250, packUnit: 'g', packLabel: '1 túi 250g', packPrice: 8600, isPantry: false, estimated: false, img: '../assets/images/items/shop_green_beans.webp' },
-  { id: 'dua_leo', name: 'Dưa leo', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 18, p: 0.8, c: 3.6, f: 0.1, shopId: 'v8', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 túi 500g', packPrice: 17500, isPantry: false, estimated: false, img: '../assets/images/items/shop_cucumber.webp' },
-  { id: 'xa_lach', name: 'Xà lách lô lô xanh', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 18, p: 1.1, c: 4.1, f: 0.2, shopId: 'v9', store: 'supermarket', packSize: 300, packUnit: 'g', packLabel: '1 gói 300g', packPrice: 22900, isPantry: false, estimated: false, img: '../assets/images/items/shop_lettuce.webp' },
-  { id: 'tia_to', name: 'Rau thơm các loại', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 32, p: 2.6, c: 6.2, f: 0.5, shopId: 'v13', store: 'supermarket', packSize: 200, packUnit: 'g', packLabel: '1 túi 200g', packPrice: 6200, isPantry: false, estimated: false, img: '../assets/images/items/shop_perilla_herbs.webp' },
-  { id: 'ca_chua', name: 'Cà chua', cat: 'Rau củ & Trái cây', baseQty: 66, baseUnit: 'g', kcal: 13, p: 0.6, c: 2.9, f: 0, shopId: 'v4', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 khay 500g', packPrice: 18300, isPantry: false, estimated: false, img: '../assets/images/items/shop_beef_tomato.webp' },
-  { id: 'ca_rot', name: 'Cà rốt', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 41, p: 0.9, c: 9.6, f: 0.2, shopId: 'v11', store: 'supermarket', packSize: 300, packUnit: 'g', packLabel: '1 túi 300g', packPrice: 10600, isPantry: false, estimated: false, img: '../assets/images/items/shop_carrots.webp' },
-  { id: 'ot_chuong', name: 'Ớt chuông', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 26, p: 1, c: 6, f: 0.2, shopId: 'v20', store: 'supermarket', packSize: 300, packUnit: 'g', packLabel: '2 quả 300g', packPrice: 17000, isPantry: false, estimated: false, img: '../assets/images/items/shop_bell_pepper.webp' },
-  { id: 'kim_chi', name: 'Kim chi cải thảo cắt lát Bibigo', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 29, p: 1.8, c: 5.2, f: 0.2, shopId: 'v15', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 hộp 500g', packPrice: 55000, isPantry: false, estimated: false, img: '../assets/images/items/shop_kimchi.webp' },
-  { id: 'muop_huong', name: 'Mướp hương', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 20, p: 0.7, c: 4.4, f: 0.2, shopId: 'v16', store: 'supermarket', packSize: 400, packUnit: 'g', packLabel: '1 quả 400g', packPrice: 10000, isPantry: false, estimated: false, img: '../assets/images/items/shop_luffa_gourd.webp' },
-  { id: 'nam_hai_san', name: 'Nấm hải sản', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 35, p: 2.7, c: 7.3, f: 0.3, shopId: 'v17', store: 'kfm', packSize: 150, packUnit: 'g', packLabel: '1 gói 150g', packPrice: 14000, isPantry: false, estimated: false, img: '../assets/images/items/shop_shimeji_mushroom.webp' },
-  { id: 'nam_mo', name: 'Nấm mỡ trắng Yoshimoto', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 22, p: 3.1, c: 3.3, f: 0.3, shopId: 'v18', store: 'kfm', packSize: 150, packUnit: 'g', packLabel: '1 gói 150g', packPrice: 56000, isPantry: false, estimated: false, img: '../assets/images/items/shop_button_mushroom.webp' },
-  { id: 'nam_dui_ga', name: 'Nấm đùi gà VN', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 35, p: 3.3, c: 6.1, f: 0.4, shopId: 'v19', store: 'kfm', packSize: 200, packUnit: 'g', packLabel: '1 túi 200g', packPrice: 20000, isPantry: false, estimated: false, img: '../assets/images/items/shop_king_oyster_mushroom.webp' },
-  { id: 'rau_cu_3', name: 'Rau quả hỗn hợp Trần Gia', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 59, p: 2.4, c: 12.9, f: 0, shopId: 'v10', store: 'kfm', packSize: 500, packUnit: 'g', packLabel: '1 gói 500g', packPrice: 38000, isPantry: false, estimated: false, img: '../assets/images/items/shop_mixed_veggies.webp' },
-  { id: 'xoai', name: 'Xoài keo', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 60, p: 0.8, c: 15, f: 0.4, shopId: 'v14', store: 'supermarket', packSize: 350, packUnit: 'g', packLabel: '1 trái 350g', packPrice: 10000, isPantry: false, estimated: false, img: '../assets/images/items/shop_mango.webp' },
-  { id: 'tao_tuoi', name: 'Táo tươi', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 52, p: 0.3, c: 13.8, f: 0.2, shopId: 'v21', store: 'supermarket', packSize: 300, packUnit: 'g', packLabel: '2 quả 300g', packPrice: 16000, isPantry: false, estimated: false, img: '../assets/images/items/shop_apple.webp' },
-  { id: 'oi', name: 'Ổi (nguyên trái)', cat: 'Rau củ & Trái cây', baseQty: 100, baseUnit: 'g', kcal: 68, p: 2.6, c: 14.3, f: 1, shopId: 'v5', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 túi 500g', packPrice: 6500, isPantry: false, estimated: false, img: '../assets/images/items/shop_guava.webp' },
-  { id: 'hanh_la', name: 'Hành lá', cat: 'Rau củ & Trái cây', baseQty: 6, baseUnit: 'g', kcal: 2, p: 0.1, c: 0.3, f: 0, shopId: 'v6', store: 'supermarket', packSize: 100, packUnit: 'g', packLabel: '1 gói 100g', packPrice: 7200, isPantry: false, estimated: false, img: '../assets/images/items/shop_scallion.webp' },
+  { id: 'sup_lo', name: 'Súp lơ xanh', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 34, p: 2.6, c: 5.3, f: 0.3, shopId: 'v1', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 bông 500g', packPrice: 19000, isPantry: false, estimated: false, img: '../assets/images/items/shop_broccoli.webp' },
+  { id: 'cai_thia', name: 'Cải thìa VietGAP', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 13, p: 1.5, c: 2.2, f: 0.2, shopId: 'v2', store: 'kfm', packSize: 300, packUnit: 'g', packLabel: '1 gói 300g', packPrice: 18000, isPantry: false, estimated: false, img: '../assets/images/items/shop_bok_choy.webp' },
+  { id: 'cai_thao', name: 'Cải thảo', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 16, p: 1.2, c: 3.2, f: 0.2, shopId: 'v7', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 bắp 500g', packPrice: 12000, isPantry: false, estimated: false, img: '../assets/images/items/shop_napa_cabbage.webp' },
+  { id: 'bap_cai', name: 'Bắp cải trắng', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 25, p: 1.3, c: 5.8, f: 0.1, shopId: 'v12', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 nửa bắp 500g', packPrice: 8000, isPantry: false, estimated: false, img: '../assets/images/items/shop_white_cabbage.webp' },
+  { id: 'dau_que', name: 'Đậu que (đậu cô ve)', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 39, p: 2.1, c: 7.3, f: 0.1, shopId: 'v3', store: 'supermarket', packSize: 250, packUnit: 'g', packLabel: '1 túi 250g', packPrice: 8600, isPantry: false, estimated: false, img: '../assets/images/items/shop_green_beans.webp' },
+  { id: 'dua_leo', name: 'Dưa leo', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 18, p: 0.8, c: 3.6, f: 0.1, shopId: 'v8', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 túi 500g', packPrice: 17500, isPantry: false, estimated: false, img: '../assets/images/items/shop_cucumber.webp' },
+  { id: 'xa_lach', name: 'Xà lách lô lô xanh', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 18, p: 1.1, c: 4.1, f: 0.2, shopId: 'v9', store: 'supermarket', packSize: 300, packUnit: 'g', packLabel: '1 gói 300g', packPrice: 22900, isPantry: false, estimated: false, img: '../assets/images/items/shop_lettuce.webp' },
+  { id: 'tia_to', name: 'Rau thơm các loại', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 32, p: 2.6, c: 6.2, f: 0.5, shopId: 'v13', store: 'supermarket', packSize: 200, packUnit: 'g', packLabel: '1 túi 200g', packPrice: 6200, isPantry: false, estimated: false, img: '../assets/images/items/shop_perilla_herbs.webp' },
+  { id: 'ca_chua', name: 'Cà chua', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 66, baseUnit: 'g', kcal: 13, p: 0.6, c: 2.9, f: 0, shopId: 'v4', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 khay 500g', packPrice: 18300, isPantry: false, estimated: false, img: '../assets/images/items/shop_beef_tomato.webp' },
+  { id: 'ca_rot', name: 'Cà rốt', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 41, p: 0.9, c: 9.6, f: 0.2, shopId: 'v11', store: 'supermarket', packSize: 300, packUnit: 'g', packLabel: '1 túi 300g', packPrice: 10600, isPantry: false, estimated: false, img: '../assets/images/items/shop_carrots.webp' },
+  { id: 'ot_chuong', name: 'Ớt chuông', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 26, p: 1, c: 6, f: 0.2, shopId: 'v20', store: 'supermarket', packSize: 300, packUnit: 'g', packLabel: '2 quả 300g', packPrice: 17000, isPantry: false, estimated: false, img: '../assets/images/items/shop_bell_pepper.webp' },
+  { id: 'kim_chi', name: 'Kim chi cải thảo cắt lát Bibigo', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 29, p: 1.8, c: 5.2, f: 0.2, shopId: 'v15', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 hộp 500g', packPrice: 55000, isPantry: false, estimated: false, img: '../assets/images/items/shop_kimchi.webp' },
+  { id: 'muop_huong', name: 'Mướp hương', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 20, p: 0.7, c: 4.4, f: 0.2, shopId: 'v16', store: 'supermarket', packSize: 400, packUnit: 'g', packLabel: '1 quả 400g', packPrice: 10000, isPantry: false, estimated: false, img: '../assets/images/items/shop_luffa_gourd.webp' },
+  { id: 'nam_hai_san', name: 'Nấm hải sản', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 35, p: 2.7, c: 7.3, f: 0.3, shopId: 'v17', store: 'kfm', packSize: 150, packUnit: 'g', packLabel: '1 gói 150g', packPrice: 14000, isPantry: false, estimated: false, img: '../assets/images/items/shop_shimeji_mushroom.webp' },
+  { id: 'nam_mo', name: 'Nấm mỡ trắng Yoshimoto', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 22, p: 3.1, c: 3.3, f: 0.3, shopId: 'v18', store: 'kfm', packSize: 150, packUnit: 'g', packLabel: '1 gói 150g', packPrice: 56000, isPantry: false, estimated: false, img: '../assets/images/items/shop_button_mushroom.webp' },
+  { id: 'nam_dui_ga', name: 'Nấm đùi gà VN', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 35, p: 3.3, c: 6.1, f: 0.4, shopId: 'v19', store: 'kfm', packSize: 200, packUnit: 'g', packLabel: '1 túi 200g', packPrice: 20000, isPantry: false, estimated: false, img: '../assets/images/items/shop_king_oyster_mushroom.webp' },
+  { id: 'rau_cu_3', name: 'Rau quả hỗn hợp Trần Gia', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 59, p: 2.4, c: 12.9, f: 0, shopId: 'v10', store: 'kfm', packSize: 500, packUnit: 'g', packLabel: '1 gói 500g', packPrice: 38000, isPantry: false, estimated: false, img: '../assets/images/items/shop_mixed_veggies.webp' },
+  { id: 'xoai', name: 'Xoài keo', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 60, p: 0.8, c: 15, f: 0.4, shopId: 'v14', store: 'supermarket', packSize: 350, packUnit: 'g', packLabel: '1 trái 350g', packPrice: 10000, isPantry: false, estimated: false, img: '../assets/images/items/shop_mango.webp' },
+  { id: 'tao_tuoi', name: 'Táo tươi', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 52, p: 0.3, c: 13.8, f: 0.2, shopId: 'v21', store: 'supermarket', packSize: 300, packUnit: 'g', packLabel: '2 quả 300g', packPrice: 16000, isPantry: false, estimated: false, img: '../assets/images/items/shop_apple.webp' },
+  { id: 'oi', name: 'Ổi (nguyên trái)', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 68, p: 2.6, c: 14.3, f: 1, shopId: 'v5', store: 'supermarket', packSize: 500, packUnit: 'g', packLabel: '1 túi 500g', packPrice: 6500, isPantry: false, estimated: false, img: '../assets/images/items/shop_guava.webp' },
+  { id: 'hanh_la', name: 'Hành lá', cat: 'Rau củ & Trái cây', macroRole: 'fixed', baseQty: 6, baseUnit: 'g', kcal: 2, p: 0.1, c: 0.3, f: 0, shopId: 'v6', store: 'supermarket', packSize: 100, packUnit: 'g', packLabel: '1 gói 100g', packPrice: 7200, isPantry: false, estimated: false, img: '../assets/images/items/shop_scallion.webp' },
 
   // --- Nhóm Sữa & Đồ uống ---
-  { id: 'sua_tuoi', name: 'Sữa tươi không đường Vinamilk', cat: 'Sữa & Đồ uống', baseQty: 100, baseUnit: 'ml', kcal: 61.6, p: 3, c: 4.6, f: 3.5, shopId: 'd5', store: 'supermarket', packSize: 220, packUnit: 'ml', packLabel: '1 bịch 220ml', packPrice: 9400, isPantry: false, estimated: false, img: '../assets/images/items/shop_fresh_milk_220ml.webp' },
-  { id: 'sua_socola', name: 'Sữa Vinamilk Socola', cat: 'Sữa & Đồ uống', baseQty: 220, baseUnit: 'ml', kcal: 181, p: 6.4, c: 23.5, f: 6.8, shopId: 'd3', store: 'supermarket', packSize: 1, packUnit: 'bịch', packLabel: '1 bịch 220ml', packPrice: 8400, isPantry: false, estimated: false, buyRatio: 1 / 220, img: '../assets/images/items/shop_vinamilk_choco_220ml.webp' },
-  { id: 'sua_chua', name: 'Sữa chua không đường Vinamilk', cat: 'Sữa & Đồ uống', baseQty: 100, baseUnit: 'g', kcal: 60, p: 3.7, c: 4.8, f: 3, shopId: 'd4', store: 'supermarket', packSize: 4, packUnit: 'hộp', packLabel: '1 lốc 4 hộp', packPrice: 27000, isPantry: false, estimated: false, buyRatio: 1 / 100, img: '../assets/images/items/shop_plain_yogurt.webp' },
+  { id: 'sua_tuoi', name: 'Sữa tươi không đường Vinamilk', cat: 'Sữa & Đồ uống', macroRole: 'dairy', baseQty: 100, baseUnit: 'ml', kcal: 61.6, p: 3, c: 4.6, f: 3.5, shopId: 'd5', store: 'supermarket', packSize: 220, packUnit: 'ml', packLabel: '1 bịch 220ml', packPrice: 9400, isPantry: false, estimated: false, img: '../assets/images/items/shop_fresh_milk_220ml.webp' },
+  { id: 'sua_socola', name: 'Sữa Vinamilk Socola', cat: 'Sữa & Đồ uống', macroRole: 'dairy', baseQty: 220, baseUnit: 'ml', kcal: 181, p: 6.4, c: 23.5, f: 6.8, shopId: 'd3', store: 'supermarket', packSize: 1, packUnit: 'bịch', packLabel: '1 bịch 220ml', packPrice: 8400, isPantry: false, estimated: false, buyRatio: 1 / 220, img: '../assets/images/items/shop_vinamilk_choco_220ml.webp' },
+  { id: 'sua_chua', name: 'Sữa chua không đường Vinamilk', cat: 'Sữa & Đồ uống', macroRole: 'dairy', baseQty: 100, baseUnit: 'g', kcal: 60, p: 3.7, c: 4.8, f: 3, shopId: 'd4', store: 'supermarket', packSize: 4, packUnit: 'hộp', packLabel: '1 lốc 4 hộp', packPrice: 27000, isPantry: false, estimated: false, buyRatio: 1 / 100, img: '../assets/images/items/shop_plain_yogurt.webp' },
 
   // --- Nhóm Đồ khô & Gia vị dự trữ ---
-  { id: 'hat_bi', name: 'Hạt bí xanh rang', cat: 'Đồ khô & Gia vị', baseQty: 100, baseUnit: 'g', kcal: 574, p: 29.8, c: 14.7, f: 49, shopId: null, store: 'pantry', packSize: 500, packUnit: 'g', packLabel: '1 túi 500g', packPrice: 145000, isPantry: true, estimated: false, img: '../assets/images/items/shop_pumpkin_seeds.webp' },
-  { id: 'cacao', name: 'Bột cacao nguyên chất', cat: 'Đồ khô & Gia vị', baseQty: 100, baseUnit: 'g', kcal: 288, p: 22, c: 26.8, f: 10.3, shopId: null, store: 'pantry', packSize: 250, packUnit: 'g', packLabel: '1 túi 250g', packPrice: 95000, isPantry: true, estimated: true, img: '../assets/images/items/shop_cacao_powder.webp' },
-  { id: 'dau_oliu', name: 'Dầu oliu Olivolà', cat: 'Đồ khô & Gia vị', baseQty: 1, baseUnit: 'ml', kcal: 9, p: 0, c: 0, f: 1, shopId: null, store: 'pantry', packSize: 250, packUnit: 'ml', packLabel: '1 chai 250ml', packPrice: 89000, isPantry: true, estimated: true, img: '../assets/images/items/shop_pantry_staples.webp' },
-  { id: 'dau_me', name: 'Dầu mè Meizan', cat: 'Đồ khô & Gia vị', baseQty: 1, baseUnit: 'ml', kcal: 9, p: 0, c: 0, f: 1, shopId: null, store: 'pantry', packSize: 250, packUnit: 'ml', packLabel: '1 chai 250ml', packPrice: 52000, isPantry: true, estimated: true, img: '../assets/images/items/shop_pantry_staples.webp' },
-  { id: 'dau_hao', name: 'Dầu hào Maggi', cat: 'Đồ khô & Gia vị', baseQty: 100, baseUnit: 'g', kcal: 94, p: 1.2, c: 22.8, f: 0, shopId: null, store: 'pantry', packSize: 350, packUnit: 'g', packLabel: '1 chai 350g', packPrice: 32000, isPantry: true, estimated: true, img: '../assets/images/items/shop_pantry_staples.webp' },
-  { id: 'nuoc_tuong', name: 'Nước tương Nhị Ca', cat: 'Đồ khô & Gia vị', baseQty: 100, baseUnit: 'ml', kcal: 9, p: 2, c: 0.3, f: 0, shopId: null, store: 'pantry', packSize: 500, packUnit: 'ml', packLabel: '1 chai 500ml', packPrice: 26000, isPantry: true, estimated: true, img: '../assets/images/items/shop_pantry_staples.webp' },
-  { id: 'tuong_ot', name: 'Tương ớt cay vừa Nam Dương', cat: 'Đồ khô & Gia vị', baseQty: 8, baseUnit: 'g', kcal: 11, p: 0.1, c: 2.7, f: 0, shopId: null, store: 'pantry', packSize: 255, packUnit: 'g', packLabel: '1 chai 255g', packPrice: 16000, isPantry: true, estimated: true, img: '../assets/images/items/shop_pantry_staples.webp' },
-  { id: 'mayo', name: 'Xốt mayonnaise dịu ngọt', cat: 'Đồ khô & Gia vị', baseQty: 100, baseUnit: 'g', kcal: 903, p: 1, c: 21, f: 91, shopId: null, store: 'pantry', packSize: 260, packUnit: 'g', packLabel: '1 chai 260g', packPrice: 38000, isPantry: true, estimated: true, img: '../assets/images/items/shop_pantry_staples.webp' },
-  { id: 'mam_chua_ngot', name: 'Nước mắm chua ngọt', cat: 'Đồ khô & Gia vị', baseQty: 10, baseUnit: 'ml', kcal: 10, p: 0.2, c: 2.1, f: 0, shopId: null, store: 'pantry', packSize: 300, packUnit: 'ml', packLabel: '1 chai 300ml', packPrice: 35000, isPantry: true, estimated: true, img: '../assets/images/items/shop_pantry_staples.webp' },
-  { id: 'rong_bien', name: 'Rong biển sấy khô Bình Minh', cat: 'Đồ khô & Gia vị', baseQty: 10, baseUnit: 'g', kcal: 26, p: 2.1, c: 4, f: 0.3, shopId: null, store: 'pantry', packSize: 50, packUnit: 'g', packLabel: '1 gói 50g', packPrice: 30000, isPantry: true, estimated: false, img: '../assets/images/items/shop_dried_seaweed.webp' },
-  { id: 'goi_lau_thai', name: 'Xốt lẩu Thái Chinsu', cat: 'Đồ khô & Gia vị', baseQty: 40, baseUnit: 'g', kcal: 76, p: 1.2, c: 11.2, f: 2.8, shopId: null, store: 'pantry', packSize: 80, packUnit: 'g', packLabel: '1 gói 80g', packPrice: 12000, isPantry: true, estimated: false, img: '../assets/images/items/shop_thai_hotpot_base.webp' },
-  { id: 'sot_xi_muoi', name: 'Tương ớt xí muội Cholimex', cat: 'Đồ khô & Gia vị', baseQty: 20, baseUnit: 'g', kcal: 41, p: 0.1, c: 10.1, f: 0, shopId: null, store: 'pantry', packSize: 270, packUnit: 'g', packLabel: '1 chai 270g', packPrice: 16300, isPantry: true, estimated: false, img: '../assets/images/items/shop_plum_sauce.webp' },
-  { id: 'me_trang', name: 'Mè trắng Phú Minh Tâm', cat: 'Đồ khô & Gia vị', baseQty: 10, baseUnit: 'g', kcal: 58, p: 1.8, c: 2.1, f: 5.1, shopId: null, store: 'pantry', packSize: 100, packUnit: 'g', packLabel: '1 gói 100g', packPrice: 20000, isPantry: true, estimated: false, img: '../assets/images/items/shop_white_sesame.webp' },
-  { id: 'me_den', name: 'Mè đen Phú Minh Tâm', cat: 'Đồ khô & Gia vị', baseQty: 10, baseUnit: 'g', kcal: 57, p: 1.8, c: 2.3, f: 5, shopId: null, store: 'pantry', packSize: 100, packUnit: 'g', packLabel: '1 gói 100g', packPrice: 16500, isPantry: true, estimated: false, img: '../assets/images/items/shop_black_sesame.webp' },
-  { id: 'ot_bot', name: 'Ớt bột Hàn Quốc Dh Foods', cat: 'Đồ khô & Gia vị', baseQty: 5, baseUnit: 'g', kcal: 14, p: 0.6, c: 2.7, f: 0.6, shopId: null, store: 'pantry', packSize: 90, packUnit: 'g', packLabel: '1 hũ 90g', packPrice: 38000, isPantry: true, estimated: false, img: '../assets/images/items/shop_chili_powder.webp' },
-  { id: 'bot_bap', name: 'Bột bắp', cat: 'Đồ khô & Gia vị', baseQty: 10, baseUnit: 'g', kcal: 38, p: 0, c: 9.1, f: 0, shopId: null, store: 'pantry', packSize: 150, packUnit: 'g', packLabel: '1 gói 150g', packPrice: 7500, isPantry: true, estimated: false, img: '../assets/images/items/shop_cornstarch.webp' },
-  { id: 'bot_nang', name: 'Bột năng', cat: 'Đồ khô & Gia vị', baseQty: 10, baseUnit: 'g', kcal: 36, p: 0, c: 8.9, f: 0, shopId: null, store: 'pantry', packSize: 400, packUnit: 'g', packLabel: '1 gói 400g', packPrice: 19500, isPantry: true, estimated: false, img: '../assets/images/items/shop_tapioca_starch.webp' },
-  { id: 'chanh_tuoi', name: 'Chanh tươi', cat: 'Đồ khô & Gia vị', baseQty: 1, baseUnit: 'quả', kcal: 12, p: 0.3, c: 4, f: 0.1, shopId: null, store: 'pantry', packSize: 5, packUnit: 'quả', packLabel: '1 túi 5 quả', packPrice: 12000, isPantry: true, estimated: false, img: '../assets/images/items/shop_fresh_lime.webp' }
+  { id: 'hat_bi', name: 'Hạt bí xanh rang', cat: 'Đồ khô & Gia vị', macroRole: 'fat', baseQty: 100, baseUnit: 'g', kcal: 574, p: 29.8, c: 14.7, f: 49, shopId: null, store: 'pantry', packSize: 500, packUnit: 'g', packLabel: '1 túi 500g', packPrice: 145000, isPantry: true, estimated: false, img: '../assets/images/items/shop_pumpkin_seeds.webp' },
+  { id: 'cacao', name: 'Bột cacao nguyên chất', cat: 'Đồ khô & Gia vị', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 288, p: 22, c: 26.8, f: 10.3, shopId: null, store: 'pantry', packSize: 250, packUnit: 'g', packLabel: '1 túi 250g', packPrice: 95000, isPantry: true, estimated: true, img: '../assets/images/items/shop_cacao_powder.webp' },
+  { id: 'dau_oliu', name: 'Dầu oliu Olivolà', cat: 'Đồ khô & Gia vị', macroRole: 'fat', baseQty: 1, baseUnit: 'ml', kcal: 9, p: 0, c: 0, f: 1, shopId: null, store: 'pantry', packSize: 250, packUnit: 'ml', packLabel: '1 chai 250ml', packPrice: 89000, isPantry: true, estimated: true, img: '../assets/images/items/shop_pantry_staples.webp' },
+  { id: 'dau_me', name: 'Dầu mè Meizan', cat: 'Đồ khô & Gia vị', macroRole: 'fat', baseQty: 1, baseUnit: 'ml', kcal: 9, p: 0, c: 0, f: 1, shopId: null, store: 'pantry', packSize: 250, packUnit: 'ml', packLabel: '1 chai 250ml', packPrice: 52000, isPantry: true, estimated: true, img: '../assets/images/items/shop_pantry_staples.webp' },
+  { id: 'dau_hao', name: 'Dầu hào Maggi', cat: 'Đồ khô & Gia vị', macroRole: 'fixed', baseQty: 100, baseUnit: 'g', kcal: 94, p: 1.2, c: 22.8, f: 0, shopId: null, store: 'pantry', packSize: 350, packUnit: 'g', packLabel: '1 chai 350g', packPrice: 32000, isPantry: true, estimated: true, img: '../assets/images/items/shop_pantry_staples.webp' },
+  { id: 'nuoc_tuong', name: 'Nước tương Nhị Ca', cat: 'Đồ khô & Gia vị', macroRole: 'fixed', baseQty: 100, baseUnit: 'ml', kcal: 9, p: 2, c: 0.3, f: 0, shopId: null, store: 'pantry', packSize: 500, packUnit: 'ml', packLabel: '1 chai 500ml', packPrice: 26000, isPantry: true, estimated: true, img: '../assets/images/items/shop_pantry_staples.webp' },
+  { id: 'tuong_ot', name: 'Tương ớt cay vừa Nam Dương', cat: 'Đồ khô & Gia vị', macroRole: 'fixed', baseQty: 8, baseUnit: 'g', kcal: 11, p: 0.1, c: 2.7, f: 0, shopId: null, store: 'pantry', packSize: 255, packUnit: 'g', packLabel: '1 chai 255g', packPrice: 16000, isPantry: true, estimated: true, img: '../assets/images/items/shop_pantry_staples.webp' },
+  { id: 'mayo', name: 'Xốt mayonnaise dịu ngọt', cat: 'Đồ khô & Gia vị', macroRole: 'fat', baseQty: 100, baseUnit: 'g', kcal: 903, p: 1, c: 21, f: 91, shopId: null, store: 'pantry', packSize: 260, packUnit: 'g', packLabel: '1 chai 260g', packPrice: 38000, isPantry: true, estimated: true, img: '../assets/images/items/shop_pantry_staples.webp' },
+  { id: 'mam_chua_ngot', name: 'Nước mắm chua ngọt', cat: 'Đồ khô & Gia vị', macroRole: 'fixed', baseQty: 10, baseUnit: 'ml', kcal: 10, p: 0.2, c: 2.1, f: 0, shopId: null, store: 'pantry', packSize: 300, packUnit: 'ml', packLabel: '1 chai 300ml', packPrice: 35000, isPantry: true, estimated: true, img: '../assets/images/items/shop_pantry_staples.webp' },
+  { id: 'rong_bien', name: 'Rong biển sấy khô Bình Minh', cat: 'Đồ khô & Gia vị', macroRole: 'fixed', baseQty: 10, baseUnit: 'g', kcal: 26, p: 2.1, c: 4, f: 0.3, shopId: null, store: 'pantry', packSize: 50, packUnit: 'g', packLabel: '1 gói 50g', packPrice: 30000, isPantry: true, estimated: false, img: '../assets/images/items/shop_dried_seaweed.webp' },
+  { id: 'goi_lau_thai', name: 'Xốt lẩu Thái Chinsu', cat: 'Đồ khô & Gia vị', macroRole: 'fixed', baseQty: 40, baseUnit: 'g', kcal: 76, p: 1.2, c: 11.2, f: 2.8, shopId: null, store: 'pantry', packSize: 80, packUnit: 'g', packLabel: '1 gói 80g', packPrice: 12000, isPantry: true, estimated: false, img: '../assets/images/items/shop_thai_hotpot_base.webp' },
+  { id: 'sot_xi_muoi', name: 'Tương ớt xí muội Cholimex', cat: 'Đồ khô & Gia vị', macroRole: 'fixed', baseQty: 20, baseUnit: 'g', kcal: 41, p: 0.1, c: 10.1, f: 0, shopId: null, store: 'pantry', packSize: 270, packUnit: 'g', packLabel: '1 chai 270g', packPrice: 16300, isPantry: true, estimated: false, img: '../assets/images/items/shop_plum_sauce.webp' },
+  { id: 'me_trang', name: 'Mè trắng Phú Minh Tâm', cat: 'Đồ khô & Gia vị', macroRole: 'fat', baseQty: 10, baseUnit: 'g', kcal: 58, p: 1.8, c: 2.1, f: 5.1, shopId: null, store: 'pantry', packSize: 100, packUnit: 'g', packLabel: '1 gói 100g', packPrice: 20000, isPantry: true, estimated: false, img: '../assets/images/items/shop_white_sesame.webp' },
+  { id: 'me_den', name: 'Mè đen Phú Minh Tâm', cat: 'Đồ khô & Gia vị', macroRole: 'fat', baseQty: 10, baseUnit: 'g', kcal: 57, p: 1.8, c: 2.3, f: 5, shopId: null, store: 'pantry', packSize: 100, packUnit: 'g', packLabel: '1 gói 100g', packPrice: 16500, isPantry: true, estimated: false, img: '../assets/images/items/shop_black_sesame.webp' },
+  { id: 'ot_bot', name: 'Ớt bột Hàn Quốc Dh Foods', cat: 'Đồ khô & Gia vị', macroRole: 'fixed', baseQty: 5, baseUnit: 'g', kcal: 14, p: 0.6, c: 2.7, f: 0.6, shopId: null, store: 'pantry', packSize: 90, packUnit: 'g', packLabel: '1 hũ 90g', packPrice: 38000, isPantry: true, estimated: false, img: '../assets/images/items/shop_chili_powder.webp' },
+  { id: 'bot_bap', name: 'Bột bắp', cat: 'Đồ khô & Gia vị', macroRole: 'carb', baseQty: 10, baseUnit: 'g', kcal: 38, p: 0, c: 9.1, f: 0, shopId: null, store: 'pantry', packSize: 150, packUnit: 'g', packLabel: '1 gói 150g', packPrice: 7500, isPantry: true, estimated: false, img: '../assets/images/items/shop_cornstarch.webp' },
+  { id: 'bot_nang', name: 'Bột năng', cat: 'Đồ khô & Gia vị', macroRole: 'fixed', baseQty: 10, baseUnit: 'g', kcal: 36, p: 0, c: 8.9, f: 0, shopId: null, store: 'pantry', packSize: 400, packUnit: 'g', packLabel: '1 gói 400g', packPrice: 19500, isPantry: true, estimated: false, img: '../assets/images/items/shop_tapioca_starch.webp' },
+  { id: 'chanh_tuoi', name: 'Chanh tươi', cat: 'Đồ khô & Gia vị', macroRole: 'fixed', baseQty: 1, baseUnit: 'quả', kcal: 12, p: 0.3, c: 4, f: 0.1, shopId: null, store: 'pantry', packSize: 5, packUnit: 'quả', packLabel: '1 túi 5 quả', packPrice: 12000, isPantry: true, estimated: false, img: '../assets/images/items/shop_fresh_lime.webp' }
 ];
 
 const FOOD_MAP = Object.fromEntries(FOOD_DATABASE.map((f) => [f.id, f]));
@@ -190,15 +222,20 @@ function fmtPackLabel(packs, packLabel) {
 /* ==========================================================================
    Tự động sinh danh sách đi chợ zero-waste từ thực đơn từng bộ (1 nguồn sự thật)
    ========================================================================== */
-function buildMenuShoppingItems(mealPlan) {
+function buildMenuShoppingItems(mealPlan, options = {}) {
+  const foodMap = options.foodMap || FOOD_MAP;
+  const dayIds = options.dayIds || DAY_IDS;
+  const stores = options.stores || BASE_STORES;
+  const storeMap = Object.fromEntries(stores.map((s) => [s.id, s]));
+
   const byFood = new Map();
   const mealTitlesByFood = new Map();
 
   for (const day of mealPlan) {
     for (const meal of day.meals) {
       for (const item of meal.items) {
-        const food = FOOD_MAP[item.foodId];
-        if (!food || food.isPantry || !food.shopId) continue;
+        const food = foodMap[item.foodId];
+        if (!food || food.isPantry) continue;
 
         const ratio = food.buyRatio || 1;
         const buyQty = Math.round(item.qty * ratio);
@@ -213,14 +250,15 @@ function buildMenuShoppingItems(mealPlan) {
     }
   }
 
-  const orderCat = ['Đạm & Trứng', 'Tinh bột', 'Rau củ & Trái cây', 'Sữa & Đồ uống'];
+  const orderCat = options.categories || FOOD_CATEGORIES.filter((c) => c !== 'Đồ khô & Gia vị');
   const items = [];
 
   for (const [foodId, dayUsage] of byFood.entries()) {
-    const food = FOOD_MAP[foodId];
-    const days = DAY_IDS.filter((d) => (dayUsage[d] || 0) > 0);
+    const food = foodMap[foodId];
+    const days = dayIds.filter((d) => (dayUsage[d] || 0) > 0);
     const totalNeed = days.reduce((s, d) => s + dayUsage[d], 0);
-    const isMarket = food.store === 'market';
+    const storeObj = storeMap[food.store];
+    const isMarket = storeObj ? !!storeObj.isLooseWeight : food.store === 'market';
     const hasShellRatio = !!(food.buyRatio && food.buyRatio > 1.01);
     const shellSuffix = hasShellRatio ? ' (cả vỏ)' : '';
     const unitSpacer = food.packUnit === 'g' || food.packUnit === 'ml' ? '' : ' ';
@@ -243,7 +281,7 @@ function buildMenuShoppingItems(mealPlan) {
     ];
 
     items.push({
-      id: food.shopId,
+      id: food.shopId || food.id,
       foodId: food.id,
       cat: food.cat,
       store: food.store,
@@ -264,7 +302,7 @@ function buildMenuShoppingItems(mealPlan) {
   items.sort((a, b) => {
     const ca = orderCat.indexOf(a.cat);
     const cb = orderCat.indexOf(b.cat);
-    if (ca !== cb) return ca - cb;
+    if (ca !== cb) return (ca === -1 ? 999 : ca) - (cb === -1 ? 999 : cb);
     return a.name.localeCompare(b.name, 'vi');
   });
 
@@ -284,11 +322,7 @@ const MacroEngine = (() => {
   const FAT_FLOOR_SHARE = 0.20;
   const FAT_REM_CAP = 0.45;
 
-  const FAT_LEVER_IDS = new Set(['dau_oliu', 'dau_me', 'hat_bi', 'mayo', 'me_trang', 'me_den']);
-  const CARB_LEVER_IDS = new Set([
-    'com_st25', 'bun_tuoi', 'banh_da', 'mi_udon',
-    'banh_bao_khong', 'khoai_lang', 'khoai_tay', 'banh_trang'
-  ]);
+  const VALID_ROLES = new Set(['protein', 'carb', 'fat', 'dairy', 'fixed']);
 
   const PRESETS = [
     { id: 'cut', label: 'Giảm mỡ', kcal: 1500, p: 130 },
@@ -353,8 +387,11 @@ const MacroEngine = (() => {
     const qty = item.qty;
     if (!food) return { role: 'fixed', step: 1, min: qty, max: qty, discrete: true };
 
-    if (food.cat === 'Đạm & Trứng') {
-      if (food.id === 'trung') {
+    const role = VALID_ROLES.has(food.macroRole) ? food.macroRole : 'fixed';
+    const isCountUnit = food.baseUnit !== 'g' && food.baseUnit !== 'ml';
+
+    if (role === 'protein') {
+      if (isCountUnit) {
         return { role: 'protein', step: 1, min: 1, max: Math.max(4, Math.round(qty * 2.5)), discrete: true };
       }
       return {
@@ -366,8 +403,11 @@ const MacroEngine = (() => {
       };
     }
 
-    if (FAT_LEVER_IDS.has(food.id)) {
-      if (food.id === 'dau_oliu' || food.id === 'dau_me') {
+    if (role === 'fat') {
+      if (isCountUnit) {
+        return { role: 'fat', step: 1, min: 1, max: Math.max(4, Math.round(qty * 2.5)), discrete: true };
+      }
+      if (food.baseUnit === 'ml') {
         return {
           role: 'fat',
           step: 1,
@@ -376,7 +416,7 @@ const MacroEngine = (() => {
           discrete: false
         };
       }
-      if (food.id === 'me_trang' || food.id === 'me_den') {
+      if (qty <= 10) {
         return {
           role: 'fat',
           step: 1,
@@ -385,7 +425,7 @@ const MacroEngine = (() => {
           discrete: false
         };
       }
-      if (food.id === 'mayo') {
+      if (qty <= 20) {
         return {
           role: 'fat',
           step: 2,
@@ -403,9 +443,12 @@ const MacroEngine = (() => {
       };
     }
 
-    if (CARB_LEVER_IDS.has(food.id) || (food.id === 'bot_bap' && qty >= 20)) {
-      if (food.id === 'banh_bao_khong') {
+    if (role === 'carb') {
+      if (isCountUnit) {
         return { role: 'carb', step: 1, min: 1, max: Math.max(3, Math.round(qty * 2.5)), discrete: true };
+      }
+      if (qty < 15) {
+        return { role: 'fixed', step: 1, min: qty, max: qty, discrete: true };
       }
       return {
         role: 'carb',
@@ -416,12 +459,15 @@ const MacroEngine = (() => {
       };
     }
 
-    if (food.cat === 'Sữa & Đồ uống') {
-      if (food.id === 'sua_chua') {
+    if (role === 'dairy') {
+      if (isCountUnit) {
+        return { role: 'dairy', step: 1, min: 1, max: Math.max(3, Math.round(qty * 2.0)), discrete: true };
+      }
+      if (food.baseUnit === 'g') {
         return {
           role: 'dairy',
           step: 50,
-          min: 100,
+          min: Math.min(qty, 100),
           max: Math.max(300, Math.round((qty * 2.0) / 50) * 50),
           discrete: false
         };
@@ -453,31 +499,31 @@ const MacroEngine = (() => {
       }
     }
 
-    if (food.id === 'com_st25') {
-      const re = /\(\d+g\s*chín\)/i;
-      if (re.test(baseName)) {
-        return baseName.replace(re, `(${newQty}g chín)`);
-      }
+    const cookedRe = /\(\d+g\s*chín\)/i;
+    if (cookedRe.test(baseName)) {
+      return baseName.replace(cookedRe, `(${newQty}g chín)`);
     }
 
-    if (food.id === 'sua_chua') {
-      const label = newQty % 100 === 0 ? `(${newQty / 100} hộp ${newQty}g)` : `(${newQty}g)`;
+    if (
+      food.buyRatio &&
+      food.buyRatio > 0 &&
+      food.buyRatio < 1 &&
+      food.baseUnit === 'g' &&
+      food.packUnit &&
+      Math.abs(newQty * food.buyRatio - Math.round(newQty * food.buyRatio)) < 1e-6
+    ) {
+      const count = Math.round(newQty * food.buyRatio);
+      const label = `(${count} ${food.packUnit} ${newQty}g)`;
       if (/\([^)]*g\)/i.test(baseName)) {
         return baseName.replace(/\([^)]*g\)/i, label);
       }
     }
 
-    if (food.id === 'mi_udon') {
-      const label = newQty === 200 ? '(1 gói 200g)' : `(${newQty}g)`;
-      if (/\([^)]*g\)/i.test(baseName)) {
-        return baseName.replace(/\([^)]*g\)/i, label);
-      }
-    }
-
-    if (food.id === 'sua_tuoi') {
-      const label = newQty === 220 ? '(1 bịch 220ml)' : `(${newQty}ml)`;
-      if (/\([^)]*ml\)/i.test(baseName)) {
-        return baseName.replace(/\([^)]*ml\)/i, label);
+    if (newQty === food.packSize && food.packUnit === food.baseUnit && food.packLabel) {
+      const unitEsc = escapeRegExp(food.baseUnit);
+      const packRe = new RegExp(`\\([^)]*${unitEsc}\\)`, 'i');
+      if (packRe.test(baseName)) {
+        return baseName.replace(packRe, `(${food.packLabel})`);
       }
     }
 
@@ -550,11 +596,20 @@ const MacroEngine = (() => {
     return remaining;
   }
 
-  function scaleDayMeals(day, target) {
+  function resolveFoodMap(foodMapOrList) {
+    if (!foodMapOrList) return FOOD_MAP;
+    if (Array.isArray(foodMapOrList)) {
+      return Object.fromEntries(foodMapOrList.map((f) => [f.id, f]));
+    }
+    return foodMapOrList;
+  }
+
+  function scaleDayMeals(day, target, foodMapOrList) {
+    const foodMap = resolveFoodMap(foodMapOrList);
     const nodes = [];
     day.meals.forEach((meal, mealIdx) => {
       meal.items.forEach((item, itemIdx) => {
-        const food = FOOD_MAP[item.foodId];
+        const food = foodMap[item.foodId];
         nodes.push({
           mealIdx,
           itemIdx,
@@ -714,8 +769,10 @@ const MacroEngine = (() => {
     return { ...day, meals };
   }
 
-  function scaleMealPlan(basePlan, target) {
-    const mealPlan = basePlan.map((day) => scaleDayMeals(day, target));
+  function scaleMealPlan(basePlan, target, foodMapOrList) {
+    const foodMap = resolveFoodMap(foodMapOrList);
+    const mealPlan = basePlan.map((day) => scaleDayMeals(day, target, foodMap));
+    const dayCount = Math.max(1, mealPlan.length);
     const actualAvg = mealPlan.reduce((acc, day) => {
       const dt = day.meals.reduce((dm, meal) => {
         const mt = meal.items.reduce((im, it) => ({
@@ -727,10 +784,10 @@ const MacroEngine = (() => {
         return { kcal: dm.kcal + mt.kcal, p: dm.p + mt.p, c: dm.c + mt.c, f: dm.f + mt.f };
       }, { kcal: 0, p: 0, c: 0, f: 0 });
       return {
-        kcal: acc.kcal + dt.kcal / 7,
-        p: acc.p + dt.p / 7,
-        c: acc.c + dt.c / 7,
-        f: acc.f + dt.f / 7
+        kcal: acc.kcal + dt.kcal / dayCount,
+        p: acc.p + dt.p / dayCount,
+        c: acc.c + dt.c / dayCount,
+        f: acc.f + dt.f / dayCount
       };
     }, { kcal: 0, p: 0, c: 0, f: 0 });
 
@@ -760,20 +817,13 @@ const MacroEngine = (() => {
   };
 })();
 
-const PANTRY_ITEMS = [
-  { foodId: 'com_st25', name: 'Gạo trắng ST25 & Bánh tráng mè đen', detail: 'Gạo ST25 nấu cơm hộp, bánh tráng cuốn mè đen Phương Nguyên dùng 2–3 tuần', img: '../assets/images/items/shop_pantry_staples.webp' },
-  { foodId: 'dau_hao', name: 'Bộ sốt & dầu Việt cơ bản', detail: 'Dầu oliu, dầu mè, dầu hào Maggi, nước tương Nhị Ca, tương ớt, mayonnaise, mắm chua ngọt', img: '../assets/images/items/shop_pantry_staples.webp' },
-  { foodId: 'bot_bap', name: 'Bột tạo sánh & gia vị món mới', detail: 'Bột bắp, bột năng, ớt bột Dh Foods, xốt lẩu Thái Chinsu, tương ớt xí muội Cholimex, rong biển Bình Minh, chanh tươi', img: '../assets/images/items/shop_cornstarch.webp' },
-  { foodId: 'hat_bi', name: 'Hạt bí xanh & Mè rang Phú Minh Tâm', detail: 'Hạt bí xanh giàu Magiê & Kẽm; mè trắng / mè đen rang rắc sốt và bánh nướng NCKD', img: '../assets/images/items/shop_pumpkin_seeds.webp' }
-];
+const PANTRY_ITEMS = FOOD_DATABASE.filter((f) => f.isPantry);
 
-const STORE_META = {
-  all: { label: 'Tất cả nơi mua', short: 'Tất cả', tone: 'neutral' },
-  kfm: { label: 'Kingfoodmart', short: 'Kingfoodmart', tone: 'orange' },
-  supermarket: { label: 'Bách Hóa Xanh / Siêu thị', short: 'BHX / Siêu thị', tone: 'emerald' },
-  market: { label: 'Chợ', short: 'Chợ', tone: 'sky' },
-  pantry: { label: 'Tủ đồ khô', short: 'Đồ khô', tone: 'purple' }
-};
+const STORE_META = Object.freeze({
+  all: { id: 'all', label: 'Tất cả nơi mua', short: 'Tất cả', tone: 'neutral', isLooseWeight: false },
+  ...Object.fromEntries(BASE_STORES.map((s) => [s.id, s])),
+  pantry: { id: 'pantry', label: 'Tủ đồ khô', short: 'Đồ khô', tone: 'purple', isLooseWeight: false }
+});
 
 /* ==========================================================================
    4 Bộ Thực Đơn Thuần Việt (không đánh số tuần — chuyển đổi linh hoạt)
@@ -2100,3 +2150,46 @@ const NUTRITION_ARTICLES = [
     tip: 'Sơ chế sẵn gia vị, ướp thịt & thái rau củ vào chủ nhật giúp mỗi bữa ăn trong tuần chỉ tốn 10–15 phút.'
   }
 ];
+
+/* ==========================================================================
+   Normalized Versioned System Template & Shared Read-Only Nutrition Guide
+   ========================================================================== */
+const SYSTEM_TEMPLATE = Object.freeze({
+  version: SYSTEM_TEMPLATE_VERSION,
+  defaultTargets: TARGETS,
+  macroTargetPresets: MacroEngine.PRESETS,
+  days: BASE_DAYS,
+  foodCategories: FOOD_CATEGORIES,
+  stores: BASE_STORES,
+  shoppingTrips: BASE_SHOPPING_TRIPS,
+  kitchenTimerPresets: BASE_TIMER_PRESETS,
+  media: {
+    mealImages: MEAL_IMAGES,
+    itemImages: ITEM_IMAGES
+  },
+  foodItems: FOOD_DATABASE,
+  menuPlans: MENU_PRESETS
+});
+
+const NUTRITION_GUIDE = Object.freeze({
+  articles: NUTRITION_ARTICLES
+});
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    SYSTEM_TEMPLATE,
+    NUTRITION_GUIDE,
+    TARGETS,
+    DAY_IDS,
+    MEAL_IMAGES,
+    ITEM_IMAGES,
+    FOOD_DATABASE,
+    FOOD_MAP,
+    PANTRY_ITEMS,
+    STORE_META,
+    MENU_PRESETS,
+    NUTRITION_ARTICLES,
+    buildMenuShoppingItems,
+    MacroEngine
+  };
+}
