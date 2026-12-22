@@ -28,7 +28,7 @@
   <meta name="twitter:image" content="https://meal-plan-3up.pages.dev/assets/og-share.jpg" />
   <meta name="twitter:image:alt" content="Dinh dưỡng 7 Ngày — 4 bộ thực đơn thuần Việt, đi chợ gọn nhẹ và hướng dẫn sơ chế nhanh" />
   <meta name="theme-color" id="meta-theme-color" content="#f7f6f2" />
-  <meta name="app-build" content="1bf400bb50" />
+  <meta name="app-build" content="6ef9ce53ca" />
   <meta name="color-scheme" content="light dark" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -68,7 +68,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="./styles.css?v=1bf400bb50" />
+  <link rel="stylesheet" href="./styles.css?v=6ef9ce53ca" />
 </head>
 <body>
   <!-- Crisp 1.8px Stroke Inline SVG Symbol Sprite -->
@@ -177,6 +177,15 @@
     </symbol>
     <symbol id="ico-logout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
       <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>
+    </symbol>
+    <symbol id="ico-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M12 5v14"/><path d="M5 12h14"/>
+    </symbol>
+    <symbol id="ico-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/>
+    </symbol>
+    <symbol id="ico-archive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4" width="18" height="4" rx="1.5"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>
     </symbol>
   </svg>
 
@@ -368,8 +377,18 @@
     </div>
   </dialog>
 
-  <script defer src="./data.js?v=1bf400bb50"></script>
-  <script defer src="./domain.js?v=1bf400bb50"></script>
-  <script defer src="./app.js?v=1bf400bb50"></script>
+  <!-- Native <dialog> Bottom Sheet 12: Full Food Item Editor (Create / Edit / Archive / Delete) -->
+  <dialog id="food-editor-dialog" class="bottom-sheet bottom-sheet--tall" closedby="any" aria-labelledby="food-editor-title">
+    <div class="sheet-grabber" aria-hidden="true"><span class="sheet-grabber-bar"></span></div>
+    <div id="food-editor-body" class="sheet-scroll"></div>
+    <div class="sheet-footer sheet-footer--stack">
+      <button id="btn-food-editor-save" type="button" class="app-btn-accent">Lưu thực phẩm</button>
+      <button id="btn-food-editor-close" type="button" class="app-btn-secondary">Đóng</button>
+    </div>
+  </dialog>
+
+  <script defer src="./data.js?v=6ef9ce53ca"></script>
+  <script defer src="./domain.js?v=6ef9ce53ca"></script>
+  <script defer src="./app.js?v=6ef9ce53ca"></script>
 </body>
 </html>

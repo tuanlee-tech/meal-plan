@@ -409,7 +409,7 @@ export async function loadPersonalWorkspace(db, workspaceId) {
     db.prepare('SELECT id, label, short, tone, is_loose_weight, sort_order FROM workspace_stores WHERE workspace_id = ? ORDER BY sort_order ASC, id ASC').bind(workspaceId).all(),
     db.prepare('SELECT id, label, full_label, days_json, sort_order FROM workspace_shopping_trips WHERE workspace_id = ? ORDER BY sort_order ASC, id ASC').bind(workspaceId).all(),
     db.prepare('SELECT id, seconds, short, label, sort_order FROM workspace_timer_presets WHERE workspace_id = ? ORDER BY sort_order ASC, id ASC').bind(workspaceId).all(),
-    db.prepare('SELECT id, source_template_id, name, cat, macro_role, base_qty, base_unit, kcal, p, c, f, shop_id, store_id, pack_size, pack_unit, pack_label, pack_price, buy_ratio, is_pantry, estimated, img, sort_order FROM workspace_food_items WHERE workspace_id = ? ORDER BY sort_order ASC, id ASC').bind(workspaceId).all(),
+    db.prepare('SELECT id, source_template_id, name, cat, macro_role, base_qty, base_unit, kcal, p, c, f, shop_id, store_id, pack_size, pack_unit, pack_label, pack_price, buy_ratio, is_pantry, is_archived, estimated, img, sort_order FROM workspace_food_items WHERE workspace_id = ? ORDER BY sort_order ASC, id ASC').bind(workspaceId).all(),
     db.prepare('SELECT id, source_template_id, name, full_name, subtitle, tone, hero_img, highlights_json, days_meta_json, sort_order FROM workspace_menu_plans WHERE workspace_id = ? ORDER BY sort_order ASC, id ASC').bind(workspaceId).all(),
     db.prepare('SELECT id, menu_plan_id, day_id, meal_type, title, method, img_key, sort_order FROM workspace_meals WHERE workspace_id = ? ORDER BY menu_plan_id ASC, day_id ASC, sort_order ASC, id ASC').bind(workspaceId).all(),
     db.prepare('SELECT id, meal_id, food_id, qty, display_name, sort_order FROM workspace_meal_entries WHERE workspace_id = ? ORDER BY meal_id ASC, sort_order ASC, id ASC').bind(workspaceId).all(),
@@ -461,8 +461,9 @@ export async function loadPersonalWorkspace(db, workspaceId) {
       packLabel: r.pack_label,
       packPrice: r.pack_price,
       isPantry: Boolean(r.is_pantry),
+      isArchived: Boolean(r.is_archived),
       estimated: Boolean(r.estimated),
-      img: r.img || ''
+      img: r.img ?? ''
     };
     if (r.buy_ratio != null) {
       item.buyRatio = r.buy_ratio;

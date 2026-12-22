@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DEFAULT_MIGRATION_PATH = path.resolve(__dirname, '../../migrations/0001_initial_schema.sql');
+const DEFAULT_MIGRATIONS_DIR = path.resolve(__dirname, '../../migrations');
 
 function normalizeBindings(params) {
   return params.map((value, idx) => {
@@ -63,10 +63,15 @@ export function createSqliteD1Database(options = {}) {
   const rawDb = new DatabaseSync(filename);
   rawDb.exec('PRAGMA foreign_keys = ON;');
 
-  const migrationPath = options.migrationPath || DEFAULT_MIGRATION_PATH;
-  if (options.applyMigrations !== false && fs.existsSync(migrationPath)) {
-    const sql = fs.readFileSync(migrationPath, 'utf8');
-    rawDb.exec(sql);
+  const migrationsDir = options.migrationsDir || DEFAULT_MIGRATIONS_DIR;
+  if (options.applyMigrations !== false && fs.existsSync(migrationsDir)) {
+    const files = fs.readdirSync(migrationsDir)
+      .filter((f) => f.endsWith('.sql'))
+      .sort((a, b) => a.localeCompare(b));
+    for (const file of files) {
+      const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
+      rawDb.exec(sql);
+    }
   }
 
   return {

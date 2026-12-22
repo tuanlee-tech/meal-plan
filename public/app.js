@@ -15,6 +15,21 @@ function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+function renderFoodThumb(img, alt, cls, width, height, loading = 'lazy') {
+  if (img) {
+    return `<img src="${escapeHtml(img)}" alt="${escapeHtml(alt)}" width="${width}" height="${height}" class="${cls}" loading="${loading}" />`;
+  }
+  return `<span class="${cls} food-thumb--icon" aria-hidden="true">${icon('package')}</span>`;
+}
+
+const MACRO_ROLE_LABELS = {
+  protein: 'Đạm',
+  carb: 'Carb',
+  fat: 'Fat',
+  dairy: 'Sữa',
+  fixed: 'Cố định'
+};
+
 function reduceMotion() {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 }
@@ -576,7 +591,7 @@ function openItemSheet(itemId, isInStock = false) {
   document.getElementById('item-dialog-body').innerHTML = `
     <div style="padding:8px 16px 16px;display:flex;flex-direction:column;gap:14px">
       <div style="display:flex;align-items:center;gap:14px">
-        <img src="${base.img}" alt="${escapeHtml(base.name)}" width="84" height="84" style="width:84px;height:84px;border-radius:20px;object-fit:cover;border:1px solid var(--app-border);background:var(--app-surface-subtle);flex:none" />
+        ${renderFoodThumb(base.img, base.name, 'food-thumb food-thumb--lg', 84, 84, 'eager')}
         <div style="min-inline-size:0;display:flex;flex-direction:column;gap:5px">
           <div style="display:flex;flex-wrap:wrap;gap:5px">
             <span class="badge badge--${st.tone}">${escapeHtml(st.label)}</span>
@@ -680,7 +695,7 @@ function openEditQtySheet(scopedItem) {
   document.getElementById('edit-qty-body').innerHTML = `
     <div class="sheet-form-wrap">
       <div style="display:flex;align-items:center;gap:12px">
-        <img src="${scopedItem.img}" alt="${escapeHtml(scopedItem.name)}" width="56" height="56" style="width:56px;height:56px;border-radius:16px;object-fit:cover;border:1px solid var(--app-border);flex:none" />
+        ${renderFoodThumb(scopedItem.img, scopedItem.name, 'food-thumb', 56, 56, 'eager')}
         <div style="min-inline-size:0;display:flex;flex-direction:column;gap:4px">
           <span class="badge badge--emerald" style="align-self:flex-start">${escapeHtml(scopedItem.scopeLabel || '')}</span>
           <h1 id="edit-qty-title" class="sheet-title" style="line-height:1.25">${escapeHtml(scopedItem.name)}</h1>
@@ -750,13 +765,52 @@ function openEditQtySheet(scopedItem) {
 }
 
 /* ==========================================================================
-   Bottom Sheet 4: Food Warehouse & Price Editor (Kho & Giá)
+   Bottom Sheet 4: Food Warehouse & Full CRUD (Kho thực phẩm & Đồ khô)
    ========================================================================== */
+const foodEditorState = {
+  editingId: null,
+  selectedImg: '',
+  error: '',
+  conflict: null,
+  busy: false
+};
+
+async function ensureCanEditFood(parentDialog) {
+  if (isGuestMode()) {
+    if (parentDialog?.open) await closeTopLayer(parentDialog);
+    openAuthSheet('Đăng nhập để thêm, sửa hoặc xóa thực phẩm trong Personal Workspace của bạn.', 'login');
+    return false;
+  }
+  if (isOfflineReadOnly()) {
+    showToast('Đang ngoại tuyến (chỉ đọc) — Không thể lưu thay đổi lúc này.');
+    return false;
+  }
+  return true;
+}
+
+async function applyCloudFoodMutation(path, options) {
+  const res = await apiRequest(path, options);
+  if (res.status === 401) {
+    const editor = document.getElementById('food-editor-dialog');
+    const catalog = document.getElementById('catalog-dialog');
+    if (editor?.open) await closeTopLayer(editor);
+    if (catalog?.open) await closeTopLayer(catalog);
+    switchToGuestMode('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+    render();
+    return { handled: true, ok: false };
+  }
+  if (res.ok && res.data?.workspace) {
+    hydrateAuthenticatedWorkspace(cloudState.user, res.data.workspace, false);
+    return { handled: false, ok: true, data: res.data };
+  }
+  return { handled: false, ok: false, status: res.status, data: res.data };
+}
+
 function renderCatalogSheet() {
   const state = MealFacade.getState();
-  const { foods, totalCount, overrideCount, estimatedCount } = MealFacade.getCatalogViewModel();
-  const cats = ['Tất cả', 'Giá ước lượng', ...MealFacade.getFoodCategories()];
-  const storeOptions = [...MealFacade.getStores(), MealFacade.getStoreMeta('pantry')];
+  const { foods, activeCount, pantryCount, archivedCount, overrideCount, estimatedCount } = MealFacade.getCatalogViewModel();
+  const cats = ['Tất cả', 'Đồ khô', 'Giá ước lượng', ...MealFacade.getFoodCategories()];
+  if (archivedCount > 0) cats.push('Đã lưu trữ');
 
   const bodyEl = document.getElementById('catalog-dialog-body');
   const prevScroll = bodyEl.scrollTop;
@@ -764,20 +818,32 @@ function renderCatalogSheet() {
   bodyEl.innerHTML = `
     <div class="sheet-form-wrap" style="gap:12px">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
-        <div>
+        <div style="min-inline-size:0">
           <h1 id="catalog-dialog-title" class="sheet-title">Kho thực phẩm &amp; Giá</h1>
-          <p style="font-size:12px;color:var(--app-muted);margin-top:2px">${totalCount} thực phẩm · ${estimatedCount} giá ước lượng</p>
+          <p style="font-size:12px;color:var(--app-muted);margin-top:2px">${activeCount} thực phẩm · ${pantryCount} đồ khô${archivedCount > 0 ? ` · ${archivedCount} lưu trữ` : ''}</p>
         </div>
-        ${overrideCount > 0 ? `<button id="btn-catalog-reset-all" type="button" class="filter-pill" style="height:32px;min-block-size:32px;font-size:11px;padding:0 10px;color:var(--tone-rose-ink)">Khôi phục (${overrideCount})</button>` : ''}
+        <div style="display:flex;align-items:center;gap:6px;flex:none">
+          ${overrideCount > 0 ? `<button id="btn-catalog-reset-all" type="button" class="filter-pill" style="height:36px;min-block-size:36px;font-size:11px;padding:0 10px;color:var(--tone-rose-ink)">Khôi phục (${overrideCount})</button>` : ''}
+          <button id="btn-catalog-add" type="button" class="btn-catalog-add">${icon('plus')}<span>Thêm</span></button>
+        </div>
       </div>
 
       <div class="search-wrap">
         <span class="search-icon">${icon('search')}</span>
-        <input id="catalog-search-input" class="search-input" type="search" value="${escapeHtml(state.catalogSearch)}" placeholder="Tìm trong ${totalCount} thực phẩm..." aria-label="Tìm thực phẩm trong kho" />
+        <input id="catalog-search-input" class="search-input" type="search" value="${escapeHtml(state.catalogSearch)}" placeholder="Tìm trong ${activeCount} thực phẩm..." aria-label="Tìm thực phẩm trong kho" />
       </div>
 
       <div class="filter-pills-wrap">
-        ${cats.map((c) => `<button type="button" data-catalog-cat="${c}" class="filter-pill ${state.catalogFilter === c ? 'is-active' : ''}">${c}${c === 'Giá ước lượng' ? ` (${estimatedCount})` : ''}</button>`).join('')}
+        ${cats.map((c) => {
+          const suffix = c === 'Giá ước lượng'
+            ? ` (${estimatedCount})`
+            : c === 'Đồ khô'
+              ? ` (${pantryCount})`
+              : c === 'Đã lưu trữ'
+                ? ` (${archivedCount})`
+                : '';
+          return `<button type="button" data-catalog-cat="${escapeHtml(c)}" class="filter-pill ${state.catalogFilter === c ? 'is-active' : ''}">${escapeHtml(c)}${suffix}</button>`;
+        }).join('')}
       </div>
 
       <div class="catalog-list">
@@ -787,21 +853,27 @@ function renderCatalogSheet() {
           </div>
         ` : foods.map((f) => {
           const st = MealFacade.getStoreMeta(f.store);
-          const isEditing = state.editingCatalogId === f.id;
+          const roleLabel = MACRO_ROLE_LABELS[f.macroRole] || f.macroRole;
           return `
-            <div class="catalog-card ${f.isOverridden ? 'is-overridden' : ''}" data-catalog-card="${f.id}">
+            <div class="catalog-card ${f.isOverridden ? 'is-overridden' : ''} ${f.isArchived ? 'is-archived' : ''}" data-catalog-card="${escapeHtml(f.id)}">
               <div class="catalog-card-top">
-                <div style="min-inline-size:0;display:flex;flex-direction:column;gap:4px">
-                  <p style="font-size:14px;font-weight:700;color:var(--app-text);line-height:1.3">${escapeHtml(f.name)}</p>
-                  <div style="display:flex;flex-wrap:wrap;gap:5px">
-                    <span class="badge badge--${st.tone}">${escapeHtml(st.short)}</span>
-                    <span class="badge badge--neutral">${escapeHtml(f.cat)}</span>
-                    ${f.isOverridden ? '<span class="badge badge--emerald">Đã sửa giá</span>' : (f.estimated ? '<span class="badge badge--amber">Giá ước lượng</span>' : '')}
+                <div class="catalog-card-lead">
+                  ${renderFoodThumb(f.img, f.name, 'food-thumb', 44, 44, 'lazy')}
+                  <div style="min-inline-size:0;display:flex;flex-direction:column;gap:4px">
+                    <p style="font-size:14px;font-weight:700;color:var(--app-text);line-height:1.3">${escapeHtml(f.name)}</p>
+                    <div style="display:flex;flex-wrap:wrap;gap:5px">
+                      <span class="badge badge--${st.tone}">${escapeHtml(st.short)}</span>
+                      <span class="badge badge--neutral">${escapeHtml(f.cat)}</span>
+                      <span class="badge badge--sky">${escapeHtml(roleLabel)}</span>
+                      ${f.isPantry ? '<span class="badge badge--purple">Đồ khô</span>' : ''}
+                      ${f.isArchived ? '<span class="badge badge--rose">Đã lưu trữ</span>' : (f.isOverridden ? '<span class="badge badge--emerald">Đã sửa giá</span>' : (f.estimated ? '<span class="badge badge--amber">Giá ước lượng</span>' : ''))}
+                    </div>
                   </div>
                 </div>
-                <button type="button" class="shop-edit-btn ${isEditing || f.isOverridden ? 'is-edited' : ''}" data-catalog-edit="${f.id}" aria-label="Sửa giá ${escapeHtml(f.name)}">
-                  ${icon('edit')}
-                </button>
+                <div class="catalog-card-actions">
+                  ${!f.isArchived ? `<button type="button" class="shop-edit-btn ${f.isPantry ? 'is-edited' : ''}" data-catalog-toggle-pantry="${escapeHtml(f.id)}" title="${f.isPantry ? 'Chuyển sang Đi chợ tuần' : 'Đánh dấu Đồ khô dự trữ'}" aria-label="${f.isPantry ? 'Bỏ khỏi tủ đồ khô' : 'Chuyển sang tủ đồ khô'} ${escapeHtml(f.name)}">${icon('package')}</button>` : ''}
+                  <button type="button" class="shop-edit-btn" data-catalog-edit="${escapeHtml(f.id)}" aria-label="Sửa ${escapeHtml(f.name)}">${icon('edit')}</button>
+                </div>
               </div>
 
               <div class="catalog-macro-row">
@@ -816,38 +888,6 @@ function renderCatalogSheet() {
                 <span style="font-size:12.5px;color:var(--app-text-secondary)">${escapeHtml(f.packLabel)}</span>
                 <strong class="tabular-nums" style="font-size:14px;color:var(--app-accent-ink)">${fmtVnd(f.packPrice)}</strong>
               </div>
-
-              ${isEditing ? `
-                <div class="catalog-edit-panel">
-                  <div class="form-grid-2">
-                    <div class="form-field">
-                      <label class="form-label" for="cat-price-${f.id}">Giá pack (đ)</label>
-                      <input id="cat-price-${f.id}" class="form-input tabular-nums" type="number" inputmode="numeric" step="500" min="0" value="${f.packPrice}" />
-                    </div>
-                    <div class="form-field">
-                      <label class="form-label" for="cat-size-${f.id}">Định lượng (${escapeHtml(f.packUnit)})</label>
-                      <input id="cat-size-${f.id}" class="form-input tabular-nums" type="number" inputmode="decimal" step="any" min="1" value="${fmtNum(f.packSize)}" />
-                    </div>
-                  </div>
-                  <div class="form-grid-2">
-                    <div class="form-field">
-                      <label class="form-label" for="cat-label-${f.id}">Quy cách hiển thị</label>
-                      <input id="cat-label-${f.id}" class="form-input form-input--text" type="text" value="${escapeHtml(f.packLabel)}" />
-                    </div>
-                    <div class="form-field">
-                      <label class="form-label" for="cat-store-${f.id}">Nơi mua</label>
-                      <select id="cat-store-${f.id}" class="form-select">
-                        ${storeOptions.map((opt) => `<option value="${escapeHtml(opt.id)}" ${f.store === opt.id ? 'selected' : ''}>${escapeHtml(opt.short)}</option>`).join('')}
-                      </select>
-                    </div>
-                  </div>
-                  <div style="display:flex;gap:8px">
-                    <button type="button" class="app-btn-accent" style="height:40px;font-size:13px" data-catalog-save="${f.id}">Lưu giá</button>
-                    ${f.isOverridden ? `<button type="button" class="app-btn-secondary" style="height:40px;font-size:13px" data-catalog-restore="${f.id}">Mặc định</button>` : ''}
-                    <button type="button" class="app-btn-secondary" style="height:40px;font-size:13px" data-catalog-cancel="${f.id}">Đóng</button>
-                  </div>
-                </div>
-              ` : ''}
             </div>
           `;
         }).join('')}
@@ -878,67 +918,49 @@ function renderCatalogSheet() {
     });
   });
 
+  document.getElementById('btn-catalog-add')?.addEventListener('click', async () => {
+    if (!(await ensureCanEditFood(document.getElementById('catalog-dialog')))) return;
+    openFoodEditorSheet(null);
+  });
+
   bodyEl.querySelectorAll('[data-catalog-edit]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      if (isGuestMode()) {
-        await closeTopLayer(document.getElementById('catalog-dialog'));
-        openAuthSheet('Đăng nhập để chỉnh giá và quy cách trong Kho thực phẩm của bạn.', 'login');
-        return;
-      }
-      if (isOfflineReadOnly()) {
-        showToast('Đang ngoại tuyến (chỉ đọc) — Không thể lưu thay đổi lúc này.');
-        return;
-      }
-      const id = btn.dataset.catalogEdit;
-      MealFacade.setEditingCatalogId(state.editingCatalogId === id ? null : id);
-      haptic(6);
-      renderCatalogSheet();
+      if (!(await ensureCanEditFood(document.getElementById('catalog-dialog')))) return;
+      openFoodEditorSheet(btn.dataset.catalogEdit);
     });
   });
 
-  bodyEl.querySelectorAll('[data-catalog-cancel]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      MealFacade.setEditingCatalogId(null);
-      renderCatalogSheet();
-    });
-  });
-
-  bodyEl.querySelectorAll('[data-catalog-save]').forEach((btn) => {
+  bodyEl.querySelectorAll('[data-catalog-toggle-pantry]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const id = btn.dataset.catalogSave;
+      const id = btn.dataset.catalogTogglePantry;
+      if (!(await ensureCanEditFood(document.getElementById('catalog-dialog')))) return;
       const base = MealFacade.getFoodById(id);
       if (!base) return;
-      const packPrice = Math.max(0, Math.round(Number(document.getElementById(`cat-price-${id}`)?.value) || 0));
-      const packSize = Math.max(1, Number(document.getElementById(`cat-size-${id}`)?.value) || base.packSize);
-      const packLabel = (document.getElementById(`cat-label-${id}`)?.value || '').trim() || base.packLabel;
-      const store = document.getElementById(`cat-store-${id}`)?.value || base.store;
+      const nextPantry = !base.isPantry;
+      const fallbackStore = MealFacade.getStores()[0]?.id || 'kfm';
+      const nextStore = nextPantry ? 'pantry' : (base.store === 'pantry' ? fallbackStore : base.store);
 
-      const ok = await guardWrite(
-        'lưu giá thực phẩm',
-        () => MealFacade.saveCatalogOverride(id, { packPrice, packSize, packLabel, store }),
-        { activeDialog: document.getElementById('catalog-dialog') }
-      );
-      if (ok === false) return;
-      haptic(12);
-      renderCatalogSheet();
-      render();
-      showToast(`Đã cập nhật giá: ${base.name} (${fmtVnd(packPrice)})`);
-    });
-  });
-
-  bodyEl.querySelectorAll('[data-catalog-restore]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const id = btn.dataset.catalogRestore;
-      const ok = await guardWrite(
-        'khôi phục giá mặc định',
-        () => MealFacade.resetCatalogOverride(id),
-        { activeDialog: document.getElementById('catalog-dialog') }
-      );
-      if (ok === false) return;
+      if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+        const res = await applyCloudFoodMutation(`/api/workspace/foods/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ isPantry: nextPantry, store: nextStore })
+        });
+        if (res.handled) return;
+        if (!res.ok) {
+          showToast(res.data?.error || 'Không thể cập nhật trạng thái đồ khô.');
+          return;
+        }
+      } else {
+        const res = MealFacade.toggleFoodPantry(id);
+        if (!res.ok) {
+          showToast(res.error);
+          return;
+        }
+      }
       haptic(10);
       renderCatalogSheet();
       render();
-      showToast('Đã khôi phục giá mặc định cho món này');
+      showToast(nextPantry ? `Đã chuyển vào Tủ đồ khô: ${base.name}` : `Đã đưa về Đi chợ tuần: ${base.name}`);
     });
   });
 
@@ -963,6 +985,444 @@ function openCatalogSheet() {
   const dialog = document.getElementById('catalog-dialog');
   haptic(8);
   dialog.showModal();
+}
+
+function readFoodEditorFormPayload() {
+  const isPantry = Boolean(document.getElementById('fe-is-pantry')?.checked);
+  const packPrice = document.getElementById('fe-pack-price')?.value;
+  return {
+    name: document.getElementById('fe-name')?.value || '',
+    cat: document.getElementById('fe-cat')?.value || 'Đạm & Trứng',
+    macroRole: document.getElementById('fe-macro-role')?.value || 'fixed',
+    baseQty: document.getElementById('fe-base-qty')?.value,
+    baseUnit: document.getElementById('fe-base-unit')?.value || 'g',
+    kcal: document.getElementById('fe-kcal')?.value,
+    p: document.getElementById('fe-p')?.value,
+    c: document.getElementById('fe-c')?.value,
+    f: document.getElementById('fe-f')?.value,
+    packSize: document.getElementById('fe-pack-size')?.value,
+    packUnit: document.getElementById('fe-pack-unit')?.value || 'g',
+    packLabel: document.getElementById('fe-pack-label')?.value || '',
+    packPrice,
+    store: document.getElementById('fe-store')?.value || (isPantry ? 'pantry' : (MealFacade.getStores()[0]?.id || 'kfm')),
+    isPantry,
+    estimated: Boolean(document.getElementById('fe-estimated')?.checked),
+    img: foodEditorState.selectedImg
+  };
+}
+
+function renderFoodEditorSheet(overrideValues = null) {
+  const bodyEl = document.getElementById('food-editor-body');
+  const saveBtn = document.getElementById('btn-food-editor-save');
+  if (!bodyEl) return;
+
+  const isCreate = !foodEditorState.editingId;
+  const rawFood = isCreate ? null : MealFacade.getFoodById(foodEditorState.editingId);
+  const effectiveFood = rawFood ? MealFacade.getEffectiveFood(rawFood) : null;
+  const defaultStoreId = MealFacade.getStores()[0]?.id || 'kfm';
+
+  const vals = overrideValues || (effectiveFood ? { ...effectiveFood } : {
+    name: '',
+    cat: MealFacade.getFoodCategories()[0] || 'Đạm & Trứng',
+    macroRole: 'protein',
+    baseQty: 100,
+    baseUnit: 'g',
+    kcal: 0,
+    p: 0,
+    c: 0,
+    f: 0,
+    packSize: 500,
+    packUnit: 'g',
+    packLabel: '1 gói 500g',
+    packPrice: 0,
+    store: defaultStoreId,
+    isPantry: false,
+    isArchived: false,
+    estimated: false,
+    img: ''
+  });
+
+  if (!overrideValues) {
+    foodEditorState.selectedImg = vals.img || '';
+  }
+
+  const cats = MealFacade.getFoodCategories();
+  const stores = MealFacade.getStores();
+  const storeOptions = vals.isPantry ? [MealFacade.getStoreMeta('pantry'), ...stores] : stores;
+  const mediaOptions = MealFacade.getBuiltInFoodImages();
+
+  if (saveBtn) {
+    saveBtn.disabled = foodEditorState.busy;
+    saveBtn.textContent = isCreate ? 'Thêm thực phẩm' : 'Lưu thay đổi';
+  }
+
+  const errorHtml = foodEditorState.error ? `
+    <div id="food-editor-error" class="auth-reason-card auth-reason-card--error" role="alert">
+      ${icon('shield')}
+      <span>${escapeHtml(foodEditorState.error)}</span>
+    </div>
+  ` : '';
+
+  const replaceCandidates = !isCreate ? (() => {
+    const savedList = [];
+    const curState = MealFacade.getState();
+    const origFilter = curState.catalogFilter;
+    const origSearch = curState.catalogSearch;
+    curState.catalogFilter = 'Tất cả';
+    curState.catalogSearch = '';
+    const allActive = MealFacade.getCatalogViewModel().foods;
+    curState.catalogFilter = origFilter;
+    curState.catalogSearch = origSearch;
+    for (const f of allActive) {
+      if (f.id !== foodEditorState.editingId && !f.isArchived) {
+        savedList.push(f);
+      }
+    }
+    return savedList;
+  })() : [];
+
+  const conflict = foodEditorState.conflict;
+  const conflictHtml = conflict ? `
+    <div id="food-delete-conflict" class="food-ref-card" role="alert">
+      <div style="font-size:13px;font-weight:700;color:var(--tone-rose-ink)">
+        Đang được dùng trong ${conflict.totalEntries} dòng thực đơn
+      </div>
+      <ul class="food-ref-list">
+        ${conflict.references.slice(0, 12).map((r) => `<li><strong>${escapeHtml(r.menuPlanName)}</strong> · ${escapeHtml(r.dayId)} (${escapeHtml(r.mealType)}): ${escapeHtml(r.mealTitle)}</li>`).join('')}
+        ${conflict.references.length > 12 ? `<li>...và ${conflict.references.length - 12} bữa khác</li>` : ''}
+      </ul>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <button id="btn-food-conflict-archive" type="button" class="app-btn-secondary" style="height:40px;font-size:13px">
+          ${icon('archive')}<span>Lưu trữ thay vì xóa</span>
+        </button>
+        ${replaceCandidates.length > 0 ? `
+          <div class="form-field">
+            <label class="form-label" for="food-replace-select">Hoặc thay thế toàn bộ tham chiếu bằng:</label>
+            <select id="food-replace-select" class="form-select">
+              ${replaceCandidates.map((f) => `<option value="${escapeHtml(f.id)}">${escapeHtml(f.name)}</option>`).join('')}
+            </select>
+          </div>
+          <button id="btn-food-conflict-replace" type="button" class="app-btn-primary" style="height:40px;font-size:13px;background:var(--tone-rose);color:#fff">
+            Thay thế &amp; Xóa
+          </button>
+        ` : ''}
+      </div>
+    </div>
+  ` : '';
+
+  bodyEl.innerHTML = `
+    <div class="sheet-form-wrap" style="gap:12px">
+      <div>
+        <h1 id="food-editor-title" class="sheet-title">${isCreate ? 'Thêm thực phẩm mới' : 'Chỉnh sửa thực phẩm'}</h1>
+        <p style="font-size:12px;color:var(--app-muted);margin-top:2px">Cập nhật đầy đủ dinh dưỡng, quy cách pack, nơi mua và vai trò cân chỉnh macro.</p>
+      </div>
+
+      ${errorHtml}
+
+      <div class="form-field">
+        <label class="form-label" for="fe-name">Tên thực phẩm *</label>
+        <input id="fe-name" class="form-input form-input--text" type="text" maxlength="100" value="${escapeHtml(vals.name)}" placeholder="Ví dụ: Cá hồi Na Uy phi lê" />
+      </div>
+
+      <div class="form-grid-2">
+        <div class="form-field">
+          <label class="form-label" for="fe-cat">Nhóm thực phẩm</label>
+          <select id="fe-cat" class="form-select">
+            ${cats.map((c) => `<option value="${escapeHtml(c)}" ${vals.cat === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="fe-macro-role">Vai trò macro</label>
+          <select id="fe-macro-role" class="form-select">
+            ${Object.entries(MACRO_ROLE_LABELS).map(([k, lbl]) => `<option value="${k}" ${vals.macroRole === k ? 'selected' : ''}>${lbl} (${k})</option>`).join('')}
+          </select>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="form-field">
+          <label class="form-label" for="fe-base-qty">Định lượng chuẩn</label>
+          <input id="fe-base-qty" class="form-input tabular-nums" type="number" inputmode="decimal" step="any" min="0.1" value="${escapeHtml(vals.baseQty)}" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="fe-base-unit">Đơn vị dinh dưỡng</label>
+          <input id="fe-base-unit" class="form-input form-input--text" type="text" maxlength="20" value="${escapeHtml(vals.baseUnit)}" placeholder="g, ml, quả..." />
+        </div>
+      </div>
+
+      <div class="form-grid-4">
+        <div class="form-field">
+          <label class="form-label" for="fe-kcal">Kcal</label>
+          <input id="fe-kcal" class="form-input tabular-nums" type="number" inputmode="decimal" step="any" min="0" value="${escapeHtml(vals.kcal)}" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="fe-p">Đạm (g)</label>
+          <input id="fe-p" class="form-input tabular-nums" type="number" inputmode="decimal" step="any" min="0" value="${escapeHtml(vals.p)}" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="fe-c">Carb (g)</label>
+          <input id="fe-c" class="form-input tabular-nums" type="number" inputmode="decimal" step="any" min="0" value="${escapeHtml(vals.c)}" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="fe-f">Fat (g)</label>
+          <input id="fe-f" class="form-input tabular-nums" type="number" inputmode="decimal" step="any" min="0" value="${escapeHtml(vals.f)}" />
+        </div>
+      </div>
+
+      <label class="toggle-switch-row" for="fe-is-pantry">
+        <span>Đồ khô / Gia vị dự trữ (ẩn khỏi giỏ tuần)</span>
+        <input id="fe-is-pantry" type="checkbox" ${vals.isPantry ? 'checked' : ''} />
+      </label>
+
+      <div class="form-grid-2">
+        <div class="form-field">
+          <label class="form-label" for="fe-store">Nơi mua mặc định</label>
+          <select id="fe-store" class="form-select">
+            ${storeOptions.map((opt) => `<option value="${escapeHtml(opt.id)}" ${vals.store === opt.id ? 'selected' : ''}>${escapeHtml(opt.short)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="fe-pack-price">Giá pack (đ)</label>
+          <input id="fe-pack-price" class="form-input tabular-nums" type="number" inputmode="numeric" step="500" min="0" value="${escapeHtml(vals.packPrice)}" />
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="form-field">
+          <label class="form-label" for="fe-pack-size">Cỡ pack</label>
+          <input id="fe-pack-size" class="form-input tabular-nums" type="number" inputmode="decimal" step="any" min="0.1" value="${escapeHtml(vals.packSize)}" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="fe-pack-unit">Đơn vị pack</label>
+          <input id="fe-pack-unit" class="form-input form-input--text" type="text" maxlength="20" value="${escapeHtml(vals.packUnit)}" placeholder="g, ml, quả..." />
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label" for="fe-pack-label">Quy cách hiển thị *</label>
+        <input id="fe-pack-label" class="form-input form-input--text" type="text" maxlength="80" value="${escapeHtml(vals.packLabel)}" placeholder="Ví dụ: 1 khay 300g" />
+      </div>
+
+      <label class="toggle-switch-row" for="fe-estimated">
+        <span>Đánh dấu giá ước lượng</span>
+        <input id="fe-estimated" type="checkbox" ${vals.estimated ? 'checked' : ''} />
+      </label>
+
+      <div class="form-field">
+        <span class="form-label">Hình minh họa có sẵn</span>
+        <div class="media-picker-grid" role="group" aria-label="Chọn hình minh họa">
+          ${mediaOptions.map((opt) => {
+            const active = foodEditorState.selectedImg === opt.img;
+            return `
+              <button type="button" class="media-picker-opt ${active ? 'is-active' : ''}" data-pick-food-img="${escapeHtml(opt.img)}" title="${escapeHtml(opt.label)}" aria-label="${escapeHtml(opt.label)}" aria-pressed="${active}">
+                ${opt.img
+                  ? `<img src="${escapeHtml(opt.img)}" alt="${escapeHtml(opt.label)}" width="56" height="56" loading="lazy" />`
+                  : icon('package')}
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+
+      ${!isCreate ? `
+        <div class="food-editor-danger-zone">
+          <div style="display:flex;gap:8px">
+            <button id="btn-food-archive" type="button" class="app-btn-secondary" style="height:42px;font-size:13px;gap:6px">
+              ${icon('archive')}<span>${vals.isArchived ? 'Khôi phục' : 'Lưu trữ'}</span>
+            </button>
+            <button id="btn-food-delete" type="button" class="app-btn-secondary" style="height:42px;font-size:13px;color:var(--tone-rose-ink);gap:6px">
+              ${icon('trash')}<span>Xóa thực phẩm</span>
+            </button>
+          </div>
+          ${conflictHtml}
+        </div>
+      ` : ''}
+    </div>
+  `;
+
+  document.getElementById('fe-is-pantry')?.addEventListener('change', () => {
+    const snap = readFoodEditorFormPayload();
+    if (snap.isPantry) {
+      snap.store = 'pantry';
+    } else if (snap.store === 'pantry') {
+      snap.store = defaultStoreId;
+    }
+    renderFoodEditorSheet(snap);
+  });
+
+  bodyEl.querySelectorAll('[data-pick-food-img]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      foodEditorState.selectedImg = btn.dataset.pickFoodImg;
+      bodyEl.querySelectorAll('[data-pick-food-img]').forEach((b) => {
+        const active = b.dataset.pickFoodImg === foodEditorState.selectedImg;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    });
+  });
+
+  const handleArchiveToggle = async () => {
+    if (!foodEditorState.editingId) return;
+    const nextArchived = !vals.isArchived;
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const res = await applyCloudFoodMutation(`/api/workspace/foods/${encodeURIComponent(foodEditorState.editingId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isArchived: nextArchived })
+      });
+      if (res.handled) return;
+      if (!res.ok) {
+        foodEditorState.error = res.data?.error || 'Không thể lưu trữ thực phẩm.';
+        renderFoodEditorSheet(readFoodEditorFormPayload());
+        return;
+      }
+    } else {
+      MealFacade.archiveFoodItem(foodEditorState.editingId, nextArchived);
+    }
+    await closeTopLayer(document.getElementById('food-editor-dialog'));
+    renderCatalogSheet();
+    render();
+    showToast(nextArchived ? 'Đã lưu trữ thực phẩm (vẫn giữ nguyên các bữa ăn).' : 'Đã khôi phục thực phẩm.');
+  };
+
+  document.getElementById('btn-food-archive')?.addEventListener('click', handleArchiveToggle);
+  document.getElementById('btn-food-conflict-archive')?.addEventListener('click', handleArchiveToggle);
+
+  document.getElementById('btn-food-delete')?.addEventListener('click', async () => {
+    if (!foodEditorState.editingId) return;
+    const id = foodEditorState.editingId;
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const res = await applyCloudFoodMutation(`/api/workspace/foods/${encodeURIComponent(id)}`, {
+        method: 'DELETE'
+      });
+      if (res.handled) return;
+      if (!res.ok) {
+        if (res.status === 409 && res.data?.code === 'FOOD_ITEM_REFERENCED') {
+          foodEditorState.conflict = {
+            totalEntries: res.data.totalEntries,
+            references: res.data.references || []
+          };
+          renderFoodEditorSheet(readFoodEditorFormPayload());
+          return;
+        }
+        foodEditorState.error = res.data?.error || 'Không thể xóa thực phẩm.';
+        renderFoodEditorSheet(readFoodEditorFormPayload());
+        return;
+      }
+    } else {
+      const res = MealFacade.deleteFoodItem(id);
+      if (!res.ok) {
+        if (res.code === 'FOOD_ITEM_REFERENCED') {
+          foodEditorState.conflict = {
+            totalEntries: res.totalEntries,
+            references: res.references || []
+          };
+          renderFoodEditorSheet(readFoodEditorFormPayload());
+          return;
+        }
+        foodEditorState.error = res.error || 'Không thể xóa thực phẩm.';
+        renderFoodEditorSheet(readFoodEditorFormPayload());
+        return;
+      }
+    }
+    await closeTopLayer(document.getElementById('food-editor-dialog'));
+    renderCatalogSheet();
+    render();
+    showToast('Đã xóa thực phẩm khỏi Kho.');
+  });
+
+  document.getElementById('btn-food-conflict-replace')?.addEventListener('click', async () => {
+    const replaceWithFoodId = document.getElementById('food-replace-select')?.value;
+    if (!foodEditorState.editingId || !replaceWithFoodId) return;
+    const id = foodEditorState.editingId;
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const res = await applyCloudFoodMutation(
+        `/api/workspace/foods/${encodeURIComponent(id)}?replaceWith=${encodeURIComponent(replaceWithFoodId)}`,
+        { method: 'DELETE' }
+      );
+      if (res.handled) return;
+      if (!res.ok) {
+        foodEditorState.error = res.data?.error || 'Không thể thay thế và xóa thực phẩm.';
+        renderFoodEditorSheet(readFoodEditorFormPayload());
+        return;
+      }
+    } else {
+      const res = MealFacade.deleteFoodItem(id, { replaceWithFoodId });
+      if (!res.ok) {
+        foodEditorState.error = res.error || 'Không thể thay thế và xóa thực phẩm.';
+        renderFoodEditorSheet(readFoodEditorFormPayload());
+        return;
+      }
+    }
+    await closeTopLayer(document.getElementById('food-editor-dialog'));
+    renderCatalogSheet();
+    render();
+    showToast('Đã thay thế tham chiếu và xóa thực phẩm cũ.');
+  });
+}
+
+function openFoodEditorSheet(foodId = null) {
+  foodEditorState.editingId = foodId;
+  foodEditorState.error = '';
+  foodEditorState.conflict = null;
+  foodEditorState.busy = false;
+  renderFoodEditorSheet();
+  haptic(8);
+  document.getElementById('food-editor-dialog')?.showModal();
+}
+
+async function saveFoodEditorSheet() {
+  const payload = readFoodEditorFormPayload();
+  const isCreate = !foodEditorState.editingId;
+  const check = MealFacade.validateFoodItemInput(payload, { partial: false });
+  if (!check.ok) {
+    foodEditorState.error = check.error;
+    renderFoodEditorSheet(payload);
+    return;
+  }
+
+  foodEditorState.busy = true;
+  foodEditorState.error = '';
+  const saveBtn = document.getElementById('btn-food-editor-save');
+  if (saveBtn) saveBtn.disabled = true;
+
+  try {
+    if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
+      const path = isCreate
+        ? '/api/workspace/foods'
+        : `/api/workspace/foods/${encodeURIComponent(foodEditorState.editingId)}`;
+      const res = await applyCloudFoodMutation(path, {
+        method: isCreate ? 'POST' : 'PUT',
+        body: JSON.stringify(check.value)
+      });
+      if (res.handled) return;
+      if (!res.ok) {
+        foodEditorState.busy = false;
+        foodEditorState.error = res.data?.error || 'Không thể lưu thực phẩm.';
+        renderFoodEditorSheet(payload);
+        return;
+      }
+    } else {
+      const res = isCreate
+        ? MealFacade.createFoodItem(check.value)
+        : MealFacade.updateFoodItem(foodEditorState.editingId, check.value, { partial: false });
+      if (!res.ok) {
+        foodEditorState.busy = false;
+        foodEditorState.error = res.error || 'Không thể lưu thực phẩm.';
+        renderFoodEditorSheet(payload);
+        return;
+      }
+    }
+
+    foodEditorState.busy = false;
+    await closeTopLayer(document.getElementById('food-editor-dialog'));
+    renderCatalogSheet();
+    render();
+    showToast(isCreate ? `Đã thêm thực phẩm: ${check.value.name}` : `Đã cập nhật: ${check.value.name}`);
+  } catch {
+    foodEditorState.busy = false;
+    foodEditorState.error = 'Lỗi kết nối máy chủ. Vui lòng thử lại.';
+    renderFoodEditorSheet(payload);
+  }
 }
 
 /* ==========================================================================
@@ -2000,7 +2460,7 @@ function renderShopTab() {
                           <span class="check-circle">${checked ? icon('check') : ''}</span>
                         </button>
                         <button type="button" class="shop-body-btn" data-open-item="${item.id}">
-                          <img src="${item.img}" alt="${escapeHtml(item.name)}" width="48" height="48" class="shop-thumb" loading="${eager ? 'eager' : 'lazy'}" />
+                          ${renderFoodThumb(item.img, item.name, 'shop-thumb', 48, 48, eager ? 'eager' : 'lazy')}
                           <span class="shop-text-col">
                             <span class="shop-head-row">
                               <span class="shop-name">${escapeHtml(item.name)}</span>
@@ -2051,7 +2511,7 @@ function renderShopTab() {
         <div style="display:flex;flex-direction:column;gap:8px">
           ${vm.filteredInStock.map((item) => `
             <button type="button" class="instock-card" data-open-instock="${item.id}" style="width:100%;text-align:left">
-              <img src="${item.img}" alt="${escapeHtml(item.name)}" width="42" height="42" loading="lazy" style="width:42px;height:42px;border-radius:12px;object-fit:cover;border:1px solid var(--app-accent-ring);flex:none" />
+              ${renderFoodThumb(item.img, item.name, 'food-thumb food-thumb--instock', 42, 42, 'lazy')}
               <div style="flex:1;min-inline-size:0;display:flex;flex-direction:column;gap:2px">
                 <p style="font-size:14px;font-weight:600;color:var(--app-text)">${escapeHtml(item.name)}</p>
                 <p style="font-size:12px;color:var(--app-muted)">${escapeHtml(item.activeQty)} · ${escapeHtml(item.shortNote)}</p>
@@ -3251,8 +3711,9 @@ const articleDialog = document.getElementById('article-dialog');
 const menuPickerDialog = document.getElementById('menu-picker-dialog');
 const macroTargetDialog = document.getElementById('macro-target-dialog');
 const authDialog = document.getElementById('auth-dialog');
+const foodEditorDialog = document.getElementById('food-editor-dialog');
 
-[mealDialog, itemDialog, editQtyDialog, catalogDialog, resetDialog, filterDialog, toolsDialog, articleDialog, menuPickerDialog, macroTargetDialog, authDialog].forEach(wireBottomSheet);
+[mealDialog, itemDialog, editQtyDialog, catalogDialog, resetDialog, filterDialog, toolsDialog, articleDialog, menuPickerDialog, macroTargetDialog, authDialog, foodEditorDialog].forEach(wireBottomSheet);
 
 document.getElementById('btn-meal-dialog-close')?.addEventListener('click', () => closeTopLayer(mealDialog));
 document.getElementById('btn-item-dialog-close')?.addEventListener('click', () => closeTopLayer(itemDialog));
@@ -3263,6 +3724,8 @@ document.getElementById('btn-article-close')?.addEventListener('click', () => cl
 document.getElementById('btn-menu-picker-close')?.addEventListener('click', () => closeTopLayer(menuPickerDialog));
 document.getElementById('btn-macro-target-close')?.addEventListener('click', () => closeTopLayer(macroTargetDialog));
 document.getElementById('btn-auth-close')?.addEventListener('click', () => closeTopLayer(authDialog));
+document.getElementById('btn-food-editor-close')?.addEventListener('click', () => closeTopLayer(foodEditorDialog));
+document.getElementById('btn-food-editor-save')?.addEventListener('click', saveFoodEditorSheet);
 
 document.getElementById('btn-macro-target-save')?.addEventListener('click', async () => {
   const kVal = document.getElementById('macro-kcal-input')?.value;

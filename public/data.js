@@ -286,7 +286,7 @@ function buildMenuShoppingItems(mealPlan, options = {}) {
       cat: food.cat,
       store: food.store,
       name: food.name,
-      img: food.img || './assets/images/items/shop_pantry_staples.webp',
+      img: food.img === '' ? '' : (food.img || './assets/images/items/shop_pantry_staples.webp'),
       week: { qty: weekQtyLabel, price: totalPrice },
       packSize: food.packSize,
       packUnit: food.packUnit,

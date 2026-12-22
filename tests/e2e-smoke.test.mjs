@@ -180,6 +180,68 @@ async function run() {
     assert.equal(await page1.locator(`[data-toggle-key="${itemCheckKey}"]`).getAttribute('aria-pressed'), 'true');
     console.log('[e2e] PASS: reload persistence');
 
+    // 3b. Food Item CRUD end-to-end (create, reload persist, referenced 409 guard, delete unreferenced)
+    await page1.click('#btn-tools-open');
+    await page1.waitForSelector('#tools-dialog[open]');
+    await page1.click('#btn-tools-catalog');
+    await page1.waitForSelector('#catalog-dialog[open]');
+    await page1.click('#btn-catalog-add');
+    await page1.waitForSelector('#food-editor-dialog[open]');
+    await page1.fill('#fe-name', 'Cá hồi Na Uy');
+    await page1.selectOption('#fe-cat', 'Đạm & Trứng');
+    await page1.selectOption('#fe-macro-role', 'protein');
+    await page1.fill('#fe-base-qty', '100');
+    await page1.fill('#fe-base-unit', 'g');
+    await page1.fill('#fe-kcal', '208');
+    await page1.fill('#fe-p', '20');
+    await page1.fill('#fe-c', '0');
+    await page1.fill('#fe-f', '13');
+    await page1.fill('#fe-pack-size', '300');
+    await page1.fill('#fe-pack-unit', 'g');
+    await page1.fill('#fe-pack-label', '1 khay 300g');
+    await page1.fill('#fe-pack-price', '145000');
+    await page1.selectOption('#fe-store', 'kfm');
+
+    const [createFoodRes] = await Promise.all([
+      page1.waitForResponse((r) => r.url().includes('/api/workspace/foods') && r.request().method() === 'POST' && r.status() === 201),
+      page1.click('#btn-food-editor-save')
+    ]);
+    const createdFoodJson = await createFoodRes.json();
+    const createdFoodId = createdFoodJson.food.id;
+    await page1.waitForSelector(`[data-catalog-card="${createdFoodId}"]`);
+
+    // Reload and confirm custom Food Item persisted in D1
+    await page1.reload({ waitUntil: 'networkidle' });
+    await page1.click('#btn-tools-open');
+    await page1.waitForSelector('#tools-dialog[open]');
+    await page1.click('#btn-tools-catalog');
+    await page1.waitForSelector('#catalog-dialog[open]');
+    await page1.waitForSelector(`[data-catalog-card="${createdFoodId}"]`);
+
+    // Referenced System Template food delete shows 409 conflict list and does not delete
+    await page1.click('[data-catalog-edit="uc_ga"]');
+    await page1.waitForSelector('#food-editor-dialog[open]');
+    await Promise.all([
+      page1.waitForResponse((r) => r.url().includes('/api/workspace/foods/uc_ga') && r.request().method() === 'DELETE' && r.status() === 409),
+      page1.click('#btn-food-delete')
+    ]);
+    await page1.waitForSelector('#food-delete-conflict');
+    await page1.click('#btn-food-editor-close');
+    await page1.waitForSelector('#food-editor-dialog:not([open])');
+
+    // Delete unreferenced custom Food Item
+    await page1.click(`[data-catalog-edit="${createdFoodId}"]`);
+    await page1.waitForSelector('#food-editor-dialog[open]');
+    await Promise.all([
+      page1.waitForResponse((r) => r.url().includes(`/api/workspace/foods/${createdFoodId}`) && r.request().method() === 'DELETE' && r.status() === 200),
+      page1.click('#btn-food-delete')
+    ]);
+    await page1.waitForSelector('#food-editor-dialog:not([open])');
+    assert.equal(await page1.locator(`[data-catalog-card="${createdFoodId}"]`).count(), 0);
+    await page1.click('#btn-catalog-dialog-close');
+    await page1.waitForSelector('#catalog-dialog:not([open])');
+    console.log('[e2e] PASS: Food Item CRUD (create, reload persist, 409 guard, delete)');
+
     // 4. Second fresh browser context loads the exact same Personal Workspace
     const ctx2 = await browser.newContext({ viewport: { width: 412, height: 915 } });
     const page2 = await ctx2.newPage();

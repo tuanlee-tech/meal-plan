@@ -18,6 +18,13 @@ import {
   loadPersonalWorkspace,
   savePersonalWorkspaceState
 } from './workspace.mjs';
+import {
+  createWorkspaceFood,
+  deleteWorkspaceFood,
+  getWorkspaceFoodReferences,
+  listWorkspaceFoods,
+  updateWorkspaceFood
+} from './foods.mjs';
 
 function formatPublicUser(user) {
   return {
@@ -211,6 +218,96 @@ export async function handleApiRequest(request, env) {
       const user = await getAuthenticatedUser(db, request);
       if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để lưu thay đổi.');
       return handleWorkspaceStateWrite(db, user, request, method);
+    }
+
+    // Food Items CRUD (scoped strictly to authenticated user's Personal Workspace)
+    if (pathname === '/api/workspace/foods' && (method === 'GET' || method === 'POST')) {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để quản lý Kho thực phẩm.');
+      let wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) {
+        await forkPersonalWorkspace(db, user.id, SYSTEM_TEMPLATE);
+        wsRow = await findWorkspaceRowByUserId(db, user.id);
+      }
+
+      if (method === 'GET') {
+        const foods = await listWorkspaceFoods(db, wsRow.id);
+        return jsonResponse({ foods });
+      }
+
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+
+      const result = await createWorkspaceFood(db, wsRow.id, parsed.data);
+      if (!result.ok) {
+        return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
+      }
+      return jsonResponse({ food: result.food, workspace: result.workspace }, { status: 201 });
+    }
+
+    const foodRefsMatch = pathname.match(/^\/api\/workspace\/foods\/([^/]+)\/references$/);
+    if (foodRefsMatch && method === 'GET') {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để xem tham chiếu thực phẩm.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+
+      const foodId = decodeURIComponent(foodRefsMatch[1]);
+      const exists = await db
+        .prepare('SELECT id FROM workspace_food_items WHERE workspace_id = ? AND id = ?')
+        .bind(wsRow.id, foodId)
+        .first();
+      if (!exists) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy thực phẩm trong Personal Workspace.');
+
+      const refs = await getWorkspaceFoodReferences(db, wsRow.id, foodId);
+      return jsonResponse(refs);
+    }
+
+    const foodItemMatch = pathname.match(/^\/api\/workspace\/foods\/([^/]+)$/);
+    if (foodItemMatch && (method === 'PUT' || method === 'PATCH' || method === 'DELETE')) {
+      const user = await getAuthenticatedUser(db, request);
+      if (!user) return errorResponse(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để chỉnh sửa Kho thực phẩm.');
+      const wsRow = await findWorkspaceRowByUserId(db, user.id);
+      if (!wsRow) return errorResponse(404, 'NOT_FOUND', 'Không tìm thấy Personal Workspace.');
+
+      const foodId = decodeURIComponent(foodItemMatch[1]);
+
+      if (method === 'DELETE') {
+        let replaceWithFoodId = url.searchParams.get('replaceWith') || null;
+        if (!replaceWithFoodId) {
+          const parsed = await parseJsonBody(request);
+          if (parsed.ok && typeof parsed.data.replaceWithFoodId === 'string' && parsed.data.replaceWithFoodId.trim()) {
+            replaceWithFoodId = parsed.data.replaceWithFoodId.trim();
+          }
+        }
+        const result = await deleteWorkspaceFood(db, wsRow.id, foodId, { replaceWithFoodId });
+        if (!result.ok) {
+          return errorResponse(result.status, result.code, result.error, {
+            totalEntries: result.totalEntries,
+            references: result.references
+          });
+        }
+        return jsonResponse({
+          deletedId: result.deletedId,
+          replacedWithFoodId: result.replacedWithFoodId,
+          workspace: result.workspace
+        });
+      }
+
+      const parsed = await parseJsonBody(request);
+      if (!parsed.ok) return errorResponse(parsed.status, parsed.code, parsed.error);
+      if (hasSpoofedOwnership(parsed.data, wsRow.id, user.id)) {
+        return errorResponse(403, 'FORBIDDEN', 'Bạn không có quyền truy cập Personal Workspace của người dùng khác.');
+      }
+
+      const result = await updateWorkspaceFood(db, wsRow.id, foodId, parsed.data, { partial: method === 'PATCH' });
+      if (!result.ok) {
+        return errorResponse(result.status, result.code, result.error, { fieldErrors: result.fieldErrors });
+      }
+      return jsonResponse({ food: result.food, workspace: result.workspace });
     }
 
     // Explicit workspace-ID routes enforce strict per-user ownership checks

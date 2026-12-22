@@ -431,8 +431,241 @@ const createMealFacade = (() => {
       },
       getPantryStaples() {
         return foodItems
-          .filter((f) => f.isPantry)
+          .filter((f) => f.isPantry && !f.isArchived)
           .map(Catalog.getEffectiveFood);
+      },
+      validateFoodInput(raw, { existing = null, partial = false } = {}) {
+        const VALID_ROLES = new Set(['protein', 'carb', 'fat', 'dairy', 'fixed']);
+        const src = raw && typeof raw === 'object' ? raw : {};
+        const merged = partial && existing ? { ...existing, ...src } : src;
+        const fieldErrors = {};
+        const toNum = (v) => (v === '' || v === null || v === undefined ? NaN : Number(v));
+
+        const name = typeof merged.name === 'string' ? merged.name.trim() : '';
+        if (!name || name.length > 100) fieldErrors.name = 'Tên thực phẩm phải từ 1 đến 100 ký tự.';
+
+        const cat = typeof merged.cat === 'string' ? merged.cat.trim() : '';
+        if (!cat || cat.length > 60) fieldErrors.cat = 'Vui lòng chọn nhóm thực phẩm hợp lệ.';
+
+        const macroRole = typeof merged.macroRole === 'string' ? merged.macroRole.trim() : '';
+        if (!VALID_ROLES.has(macroRole)) fieldErrors.macroRole = 'Vai trò macro phải là protein, carb, fat, dairy hoặc fixed.';
+
+        const baseQty = toNum(merged.baseQty);
+        if (!Number.isFinite(baseQty) || baseQty <= 0) fieldErrors.baseQty = 'Định lượng chuẩn phải lớn hơn 0.';
+
+        const baseUnit = typeof merged.baseUnit === 'string' ? merged.baseUnit.trim() : '';
+        if (!baseUnit || baseUnit.length > 20) fieldErrors.baseUnit = 'Vui lòng nhập đơn vị dinh dưỡng.';
+
+        const kcal = toNum(merged.kcal);
+        const p = toNum(merged.p);
+        const c = toNum(merged.c);
+        const f = toNum(merged.f);
+        if (!Number.isFinite(kcal) || kcal < 0) fieldErrors.kcal = 'Kcal không được âm.';
+        if (!Number.isFinite(p) || p < 0) fieldErrors.p = 'Đạm (P) không được âm.';
+        if (!Number.isFinite(c) || c < 0) fieldErrors.c = 'Carb (C) không được âm.';
+        if (!Number.isFinite(f) || f < 0) fieldErrors.f = 'Fat (F) không được âm.';
+
+        const packSize = toNum(merged.packSize);
+        if (!Number.isFinite(packSize) || packSize <= 0) fieldErrors.packSize = 'Kích cỡ pack phải lớn hơn 0.';
+
+        const packUnit = typeof merged.packUnit === 'string' ? merged.packUnit.trim() : '';
+        if (!packUnit || packUnit.length > 20) fieldErrors.packUnit = 'Vui lòng nhập đơn vị pack.';
+
+        const packLabel = typeof merged.packLabel === 'string' ? merged.packLabel.trim() : '';
+        if (!packLabel || packLabel.length > 80) fieldErrors.packLabel = 'Vui lòng nhập quy cách hiển thị (tối đa 80 ký tự).';
+
+        const packPrice = toNum(merged.packPrice);
+        if (!Number.isFinite(packPrice) || packPrice < 0) fieldErrors.packPrice = 'Giá pack không được âm.';
+
+        const isPantry = Boolean(merged.isPantry);
+        const isArchived = Boolean(merged.isArchived);
+        const estimated = Boolean(merged.estimated);
+        const validStoreIds = new Set(stores.map((s) => s.id));
+        const store = typeof merged.store === 'string' ? merged.store.trim() : '';
+        if (isPantry) {
+          if (store !== 'pantry' && !validStoreIds.has(store)) fieldErrors.store = 'Cửa hàng không hợp lệ.';
+        } else if (!store || store === 'pantry' || !validStoreIds.has(store)) {
+          fieldErrors.store = 'Vui lòng chọn nơi mua hợp lệ cho thực phẩm đi chợ.';
+        }
+
+        let buyRatio = undefined;
+        if (merged.buyRatio !== undefined && merged.buyRatio !== null && merged.buyRatio !== '') {
+          const parsedRatio = toNum(merged.buyRatio);
+          if (!Number.isFinite(parsedRatio) || parsedRatio <= 0) fieldErrors.buyRatio = 'Tỷ lệ mua phải lớn hơn 0.';
+          else buyRatio = parsedRatio;
+        }
+
+        const img = typeof merged.img === 'string' ? merged.img.trim() : '';
+        const errKeys = Object.keys(fieldErrors);
+        if (errKeys.length > 0) {
+          return { ok: false, error: fieldErrors[errKeys[0]], fieldErrors };
+        }
+        const value = {
+          name,
+          cat,
+          macroRole,
+          baseQty: +baseQty.toFixed(2),
+          baseUnit,
+          kcal: +kcal.toFixed(1),
+          p: +p.toFixed(1),
+          c: +c.toFixed(1),
+          f: +f.toFixed(1),
+          packSize: +packSize.toFixed(2),
+          packUnit,
+          packLabel,
+          packPrice: Math.round(packPrice),
+          store,
+          isPantry,
+          isArchived,
+          estimated,
+          img
+        };
+        if (buyRatio !== undefined) value.buyRatio = buyRatio;
+        return { ok: true, value };
+      },
+      recomputeDerived() {
+        foodMap = Object.fromEntries(foodItems.map((f) => [f.id, f]));
+        const nonPantryCategories = new Set(foodItems.filter((f) => !f.isPantry && !f.isArchived).map((f) => f.cat));
+        shoppingCategories = nonPantryCategories.size > 0
+          ? foodCategories.filter((c) => nonPantryCategories.has(c))
+          : foodCategories;
+
+        for (const plan of menuPlans) {
+          for (const day of plan.mealPlan || []) {
+            for (const meal of day.meals || []) {
+              for (const entry of meal.items || []) {
+                const food = foodMap[entry.foodId];
+                if (!food) continue;
+                const ratio = food.baseQty > 0 ? entry.qty / food.baseQty : 0;
+                entry.kcal = +(food.kcal * ratio).toFixed(1);
+                entry.p = +(food.p * ratio).toFixed(1);
+                entry.c = +(food.c * ratio).toFixed(1);
+                entry.f = +(food.f * ratio).toFixed(1);
+              }
+            }
+          }
+          plan.shoppingItems = buildShoppingItemsFn(plan.mealPlan, {
+            foodMap,
+            dayIds,
+            stores,
+            categories: shoppingCategories
+          });
+        }
+        effectivePresetCache.clear();
+      },
+      getBuiltInImages() {
+        const seen = new Set();
+        const options = [{ img: '', label: 'Biểu tượng nhóm' }];
+        for (const f of foodItems) {
+          if (f.img && !seen.has(f.img)) {
+            seen.add(f.img);
+            options.push({ img: f.img, label: f.name });
+          }
+        }
+        return options;
+      },
+      getReferences(foodId) {
+        const references = [];
+        let totalEntries = 0;
+        for (const plan of menuPlans) {
+          for (const day of plan.mealPlan || []) {
+            for (const meal of day.meals || []) {
+              const count = (meal.items || []).filter((it) => it.foodId === foodId).length;
+              if (count > 0) {
+                totalEntries += count;
+                references.push({
+                  menuPlanId: plan.id,
+                  menuPlanName: plan.name,
+                  dayId: day.id,
+                  mealType: meal.type,
+                  mealTitle: meal.title,
+                  entryCount: count
+                });
+              }
+            }
+          }
+        }
+        return { totalEntries, references };
+      },
+      createFoodItem(input) {
+        const checked = Catalog.validateFoodInput(input, { partial: false });
+        if (!checked.ok) return { ok: false, code: 'VALIDATION_ERROR', error: checked.error, fieldErrors: checked.fieldErrors };
+        const id = `food_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+        const food = { id, shopId: id, sourceTemplateId: null, ...checked.value };
+        foodItems.push(food);
+        Catalog.recomputeDerived();
+        return { ok: true, food: { ...food } };
+      },
+      updateFoodItem(foodId, input, { partial = false } = {}) {
+        const idx = foodItems.findIndex((f) => f.id === foodId);
+        if (idx < 0) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy thực phẩm.' };
+        const existing = foodItems[idx];
+        const checked = Catalog.validateFoodInput(input, { existing, partial });
+        if (!checked.ok) return { ok: false, code: 'VALIDATION_ERROR', error: checked.error, fieldErrors: checked.fieldErrors };
+        const updated = { ...existing, ...checked.value, id: existing.id, shopId: existing.shopId || existing.id };
+        foodItems[idx] = updated;
+        if (state.catalogOverrides && Object.prototype.hasOwnProperty.call(state.catalogOverrides, foodId)) {
+          const nextOv = { ...state.catalogOverrides };
+          delete nextOv[foodId];
+          state.catalogOverrides = nextOv;
+          Store.save();
+        }
+        Catalog.recomputeDerived();
+        return { ok: true, food: { ...updated } };
+      },
+      toggleFoodPantry(foodId) {
+        const existing = foodMap[foodId];
+        if (!existing) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy thực phẩm.' };
+        const nextPantry = !existing.isPantry;
+        const fallbackStore = stores[0]?.id || 'kfm';
+        const nextStore = nextPantry ? 'pantry' : (existing.store === 'pantry' ? fallbackStore : existing.store);
+        return Catalog.updateFoodItem(foodId, { isPantry: nextPantry, store: nextStore }, { partial: true });
+      },
+      archiveFoodItem(foodId, archived = true) {
+        return Catalog.updateFoodItem(foodId, { isArchived: Boolean(archived) }, { partial: true });
+      },
+      deleteFoodItem(foodId, { replaceWithFoodId = null } = {}) {
+        const idx = foodItems.findIndex((f) => f.id === foodId);
+        if (idx < 0) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy thực phẩm.' };
+        const { totalEntries, references } = Catalog.getReferences(foodId);
+        if (totalEntries > 0 && !replaceWithFoodId) {
+          return {
+            ok: false,
+            code: 'FOOD_ITEM_REFERENCED',
+            error: `Thực phẩm đang được dùng trong ${totalEntries} bữa ăn.`,
+            totalEntries,
+            references
+          };
+        }
+        if (totalEntries > 0 && replaceWithFoodId) {
+          if (replaceWithFoodId === foodId) {
+            return { ok: false, code: 'INVALID_REPLACEMENT', error: 'Không thể chọn chính thực phẩm đang xóa.' };
+          }
+          const replacement = foodMap[replaceWithFoodId];
+          if (!replacement || replacement.isArchived) {
+            return { ok: false, code: 'INVALID_REPLACEMENT', error: 'Thực phẩm thay thế không hợp lệ hoặc đã lưu trữ.' };
+          }
+          for (const plan of menuPlans) {
+            for (const day of plan.mealPlan || []) {
+              for (const meal of day.meals || []) {
+                for (const entry of meal.items || []) {
+                  if (entry.foodId === foodId) {
+                    entry.foodId = replaceWithFoodId;
+                  }
+                }
+              }
+            }
+          }
+        }
+        foodItems.splice(idx, 1);
+        if (state.catalogOverrides && Object.prototype.hasOwnProperty.call(state.catalogOverrides, foodId)) {
+          const nextOv = { ...state.catalogOverrides };
+          delete nextOv[foodId];
+          state.catalogOverrides = nextOv;
+          Store.save();
+        }
+        Catalog.recomputeDerived();
+        return { ok: true, deletedId: foodId, replacedWithFoodId: totalEntries > 0 ? replaceWithFoodId : null };
       },
       getOverrideCount() {
         return Object.keys(state.catalogOverrides || {}).length;
@@ -1070,22 +1303,35 @@ const createMealFacade = (() => {
       getCatalogViewModel() {
         const q = (state.catalogSearch || '').trim().toLowerCase();
         const allEffective = foodItems.map(Catalog.getEffectiveFood);
+        const activeFoods = allEffective.filter((f) => !f.isArchived);
+        const archivedCount = allEffective.filter((f) => f.isArchived).length;
+        const pantryCount = activeFoods.filter((f) => f.isPantry).length;
         const foods = allEffective.filter((f) => {
-          if (state.catalogFilter === 'Giá ước lượng') {
-            if (!f.estimated || f.isOverridden) return false;
-          } else if (state.catalogFilter !== 'Tất cả' && f.cat !== state.catalogFilter) {
-            return false;
+          if (state.catalogFilter === 'Đã lưu trữ') {
+            if (!f.isArchived) return false;
+          } else {
+            if (f.isArchived) return false;
+            if (state.catalogFilter === 'Đồ khô') {
+              if (!f.isPantry) return false;
+            } else if (state.catalogFilter === 'Giá ước lượng') {
+              if (!f.estimated || f.isOverridden) return false;
+            } else if (state.catalogFilter !== 'Tất cả' && f.cat !== state.catalogFilter) {
+              return false;
+            }
           }
           if (q) {
-            const hay = `${f.name} ${f.cat} ${f.packLabel} ${getStoreMeta(f.store).label}`.toLowerCase();
+            const hay = `${f.name} ${f.cat} ${f.packLabel} ${f.macroRole || ''} ${getStoreMeta(f.store).label}`.toLowerCase();
             if (!hay.includes(q)) return false;
           }
           return true;
         });
-        const estimatedCount = allEffective.filter((f) => f.estimated && !f.isOverridden).length;
+        const estimatedCount = activeFoods.filter((f) => f.estimated && !f.isOverridden).length;
         return {
           foods,
           totalCount: foodItems.length,
+          activeCount: activeFoods.length,
+          pantryCount,
+          archivedCount,
           overrideCount: Catalog.getOverrideCount(),
           estimatedCount
         };
@@ -1191,6 +1437,14 @@ const createMealFacade = (() => {
       saveCatalogOverride: Catalog.saveOverride,
       resetCatalogOverride: Catalog.resetOverride,
       resetAllCatalogOverrides: Catalog.resetAll,
+      validateFoodItemInput: Catalog.validateFoodInput,
+      getBuiltInFoodImages: Catalog.getBuiltInImages,
+      getFoodReferences: Catalog.getReferences,
+      createFoodItem: Catalog.createFoodItem,
+      updateFoodItem: Catalog.updateFoodItem,
+      toggleFoodPantry: Catalog.toggleFoodPantry,
+      archiveFoodItem: Catalog.archiveFoodItem,
+      deleteFoodItem: Catalog.deleteFoodItem,
       setTab(nextTab) {
         if (VALID_TABS.has(nextTab)) Store.patch({ activeTab: nextTab });
       }
