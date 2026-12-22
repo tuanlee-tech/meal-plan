@@ -10309,6 +10309,12 @@ function switchToGuestMode(reason = '') {
     meta: null,
     mode: 'guest'
   });
+  if (typeof templateSyncState !== 'undefined') {
+    templateSyncState.diff = null;
+    templateSyncState.dismissedNotice = false;
+    templateSyncState.selectedFoodIds.clear();
+    templateSyncState.selectedPlanIds.clear();
+  }
   if (typeof reconcileTimerState === 'function') reconcileTimerState();
   if (reason) {
     openAuthSheet(reason, 'login');
@@ -14068,28 +14074,37 @@ const templateSyncState = {
   busy: false
 };
 
-let templateDiffFetchInFlight = false;
+let templateDiffInFlightPromise = null;
 
-async function refreshTemplateDiffQuietly() {
+async function refreshTemplateDiffQuietly({ force = false } = {}) {
   if (!cloudState.enabled || MealFacade.getMode() !== 'authenticated' || !navigator.onLine) {
     templateSyncState.diff = MealFacade.getTemplateDiff(SYSTEM_TEMPLATE);
-    return;
+    return templateSyncState.diff;
   }
-  if (templateDiffFetchInFlight) return;
-  templateDiffFetchInFlight = true;
-  try {
-    const res = await apiRequest('/api/workspace/template-diff');
-    if (res.ok && res.data) {
-      templateSyncState.diff = res.data;
-      if (res.data.hasUpdate && !templateSyncState.dismissedNotice && MealFacade.getState().activeTab === 'shop') {
-        render();
+  if (templateDiffInFlightPromise && !force) {
+    return templateDiffInFlightPromise;
+  }
+  const run = (async () => {
+    try {
+      const res = await apiRequest('/api/workspace/template-diff');
+      if (res.ok && res.data) {
+        templateSyncState.diff = res.data;
+        if (res.data.hasUpdate && !templateSyncState.dismissedNotice && MealFacade.getState().activeTab === 'shop') {
+          render();
+        }
+        return res.data;
+      }
+    } catch (e) {
+      // Non-intrusive: ignore network failures
+    } finally {
+      if (templateDiffInFlightPromise === run) {
+        templateDiffInFlightPromise = null;
       }
     }
-  } catch (e) {
-    // Non-intrusive: ignore network failures
-  } finally {
-    templateDiffFetchInFlight = false;
-  }
+    return templateSyncState.diff;
+  })();
+  templateDiffInFlightPromise = run;
+  return run;
 }
 
 function renderTemplateSyncSheet() {
@@ -14261,7 +14276,7 @@ function renderTemplateSyncSheet() {
     if (cloudState.enabled && MealFacade.getMode() === 'authenticated') {
       const res = await applyCloudWorkspaceMutation(
         '/api/workspace/template/import',
-        { method: 'POST', body: JSON.stringify({ foodIds, menuPlanIds, acknowledgeVersion: true }) },
+        { method: 'POST', body: JSON.stringify({ foodIds, menuPlanIds, acknowledgeVersion: ackOnly }) },
         ['template-sync-dialog']
       );
       templateSyncState.busy = false;
@@ -14272,7 +14287,7 @@ function renderTemplateSyncSheet() {
         return;
       }
     } else {
-      const res = MealFacade.importFromSystemTemplate(SYSTEM_TEMPLATE, { foodIds, menuPlanIds, acknowledgeVersion: true });
+      const res = MealFacade.importFromSystemTemplate(SYSTEM_TEMPLATE, { foodIds, menuPlanIds, acknowledgeVersion: ackOnly });
       templateSyncState.busy = false;
       if (!res.ok) {
         templateSyncState.error = res.error || 'Không thể nhập dữ liệu mẫu.';
@@ -14282,8 +14297,8 @@ function renderTemplateSyncSheet() {
     }
     templateSyncState.selectedFoodIds.clear();
     templateSyncState.selectedPlanIds.clear();
-    templateSyncState.dismissedNotice = true;
-    await refreshTemplateDiffQuietly();
+    if (ackOnly) templateSyncState.dismissedNotice = true;
+    await refreshTemplateDiffQuietly({ force: true });
     renderTemplateSyncSheet();
     render();
     showToast(ackOnly ? 'Đã đánh dấu đã cập nhật bản mẫu' : 'Đã nhập chọn lọc từ System Template');
@@ -14335,7 +14350,7 @@ function renderTemplateSyncSheet() {
       }
     }
     templateSyncState.confirmingRestore = false;
-    await refreshTemplateDiffQuietly();
+    await refreshTemplateDiffQuietly({ force: true });
     renderTemplateSyncSheet();
     render();
     showToast('Đã khôi phục bộ thực đơn mẫu');
@@ -14393,7 +14408,7 @@ function renderTemplateSyncSheet() {
     templateSyncState.resetInputText = '';
     templateSyncState.dismissedNotice = true;
     reconcileTimerState();
-    await refreshTemplateDiffQuietly();
+    await refreshTemplateDiffQuietly({ force: true });
     await closeTopLayer(dlg);
     render();
     showToast('Đã đặt lại Personal Workspace về System Template');
